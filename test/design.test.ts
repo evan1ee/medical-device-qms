@@ -85,7 +85,7 @@ describe('references to products and parts', () => {
   test('an item in use cannot be withdrawn, unless what refers to it goes too', async () => {
     const p = await part(), o = await output(p.itemId);
     await w.releaseAll(await w.pack([p.revisionId, o.revisionId]));
-    const id = await w.uow.run(w.who.author, async (tx) => { const x = await w.packages.create(tx, { kind: 'change', path: 'minor', title: 'Withdraw', changeRequestRef: 'CR-1' }); await w.packages.addWithdrawal(tx, x, p.itemId, 'old'); return x; });
+    const id = await w.uow.run(w.who.author, async (tx) => { const x = await w.packages.create(tx, { kind: 'change', path: 'minor', title: 'Withdraw', changeRequest: { id: w.uuid(), key: 'CR-1' } }); await w.packages.addWithdrawal(tx, x, p.itemId, 'old'); return x; });
     await expect(w.submit(id)).rejects.toThrow(/DO-\d+ still refers to PRT-\d+/);
     await w.uow.run(w.who.author, (tx) => w.packages.addWithdrawal(tx, id, o.itemId, 'old'));
     await w.releaseAll(id);

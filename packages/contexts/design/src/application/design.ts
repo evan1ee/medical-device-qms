@@ -13,13 +13,13 @@ export class Design {
   readonly outputs: ControlledContent<DesignOutput>;
   readonly #requirements: { [type: string]: (db: Db, revisionId: string) => Promise<Requirement> };
   constructor(items: ItemService, trace: TraceService) {
-    this.userNeeds = new ControlledContent(items, { type: 'design.user_need', prefix: 'UN', approvalClass: 'standard', table: userNeeds, references: [product], problems: needProblems });
+    this.userNeeds = new ControlledContent(items, { type: 'design.user_need', prefix: 'UN', approvalClass: 'standard', table: userNeeds, wording: ['statement', 'source'], references: [product], problems: needProblems });
     this.inputs = new ControlledContent(items, {
-      type: 'design.input', prefix: 'DI', approvalClass: 'standard', table: designInputs, references: [product],
+      type: 'design.input', prefix: 'DI', approvalClass: 'standard', table: designInputs, wording: ['statement', 'otherSource', 'acceptanceCriterion'], references: [product],
       problems: async (content, db, revisionId) => inputProblems(content, (await trace.links(db, { dependentRevisionIds: [revisionId] })).filter((l) => l.type === DERIVED_FROM).length),
     });
     this.outputs = new ControlledContent(items, {
-      type: 'design.output', prefix: 'DO', approvalClass: 'standard', table: designOutputs, references: [product, part], problems: outputProblems, normalize: tidyOutput, files: outputFiles, addedLater: ['drawing'],
+      type: 'design.output', prefix: 'DO', approvalClass: 'standard', table: designOutputs, wording: ['title', 'documentLocation'], references: [product, part], problems: outputProblems, normalize: tidyOutput, files: outputFiles, addedLater: ['drawing'],
       check: async (db, { drawing }) => { if (drawing) { await checkFiles(db, drawing.fileId ? [drawing.fileId] : [], 'pdf'); await checkFiles(db, drawing.cadFileIds, 'cad'); } },
       facts: async (o, db) => (await filesById(db, outputFiles(o))).map((f) => ({ label: f.kind === 'cad' ? 'CAD file' : 'Drawing file', value: fileFact(f) })),
     });

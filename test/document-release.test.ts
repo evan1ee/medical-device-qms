@@ -178,6 +178,14 @@ describe('DOC-5, DOC-6: outdated documents', () => {
     await expect(updates(s.d.revisionId)).rejects.toThrow(/only a released document/);
   });
 
+  test('CHG-7: a corrected text cannot bring changed records into a document with one approval', async () => {
+    const s = await released(p({ text: 'All risk are covered' })), next = await w.revise(s.d.itemId), id = await w.pack([next], 'administrative', { changeRequestRef: 'CR-1' });
+    await documents.edit(w.who.author, next, s.input(p({ text: 'All risks are covered' })), (await read((db) => w.items.revision(db, next))).contentHash);
+    expect(await problems(id)).toEqual([]);
+    await (await changeHazard(s.spare.itemId, 'Passive device'))();
+    expect((await problems(id)).join()).toMatch(/records it shows changed, so this is not an administrative change \(CHG-7\)/);
+  });
+
   test('DOC-6: a decision needs a reason, covers only what the person saw, and is permanent', async () => {
     const s = await released();
     await expect(decide(s.d.revisionId, (await updates(s.d.revisionId)).basedOn)).rejects.toThrow(/not outdated/);

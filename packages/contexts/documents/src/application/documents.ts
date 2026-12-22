@@ -48,7 +48,7 @@ export class Documents {
     this.#d = d; this.#items = items; this.#uow = uow;
     this.templates = new ControlledContent<Template>(items, { type: 'documents.template', prefix: 'TPL', approvalClass: 'settings', table: templates, problems: templateProblems });
     this.documents = new ControlledContent<Document>(items, {
-      type: 'documents.document', prefix: 'DOC', approvalClass: 'standard', table: documents, references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], files: allPictures,
+      type: 'documents.document', prefix: 'DOC', approvalClass: 'standard', table: documents, wording: ['title', 'texts'], references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], files: allPictures,
       problems: async (d, db, revisionId) => {
         const { newest, name } = await this.#templateOf(db, d.templateRevisionId);
         return [
@@ -64,6 +64,10 @@ export class Documents {
       shownClasses: async (db, revisionId): Promise<ApprovalClass[]> => tablesOf(await this.#templateFor(db, revisionId)).map((b) => this.#table(b.table).approvalClass),
       showing: {
         prepare: (packageId, revisionId) => this.#prepare(packageId, revisionId),
+        shownDataChanged: async (db, previousId, revisionId) => {
+          const before = found(await this.#frozen(db, previousId), 'PDF').shown, after = (await this.#live(db, revisionId, await this.#packageOf(db, revisionId))).shown;
+          return changesBetween(stateOf(before), stateOf(after)).length ? ['records it shows changed'] : [];
+        },
         freeze: (tx, packageId, revisionId, prepared) => this.#freeze(tx, packageId, revisionId, prepared as Prepared | undefined),
         frozen: async (db, revisionId) => {
           const f = await this.#frozen(db, revisionId);

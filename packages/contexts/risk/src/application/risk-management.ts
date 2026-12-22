@@ -29,35 +29,35 @@ export class RiskManagement {
   constructor(items: ItemService, trace: TraceService, evidence: EvidenceService) {
     this.#items = items; this.#trace = trace; this.#evidence = evidence;
     this.plans = new ControlledContent(items, {
-      type: 'risk.plan', prefix: 'RP', approvalClass: 'risk_plan', table: riskPlans, references: [product], normalize: fitTables,
+      type: 'risk.plan', prefix: 'RP', approvalClass: 'risk_plan', table: riskPlans, wording: ['scope', 'reviewNeeds'], references: [product], normalize: fitTables,
       problems: async (plan, db, revisionId) => [...planProblems(plan), ...(await this.#linesNotCoveredBy(db, plan, revisionId))],
     });
     this.hazards = new ControlledContent(items, {
-      type: 'risk.hazard', prefix: 'HZ', approvalClass: 'risk', table: hazards, references: [product],
+      type: 'risk.hazard', prefix: 'HZ', approvalClass: 'risk', table: hazards, wording: ['name', 'description', 'rationale'], references: [product],
       problems: async (h, db, revisionId) => [...hazardProblems(h, await this.#linesNaming(db, revisionId)), ...(await this.#unevaluated(db, h.productItemId, revisionId))],
       facts: async (_, db, revisionId) => [{ label: 'FMEA lines', value: (await this.#linesNaming(db, revisionId)).join(', ') || 'None yet' }],
     });
-    this.fmeas = new ControlledContent(items, { type: 'risk.fmea', prefix: 'FM', approvalClass: 'risk', table: fmeas, references: [product], problems: fmeaProblems });
-    this.controls = new ControlledContent(items, { type: 'risk.control', prefix: 'RC', approvalClass: 'risk', table: riskControls, references: [product], problems: controlProblems });
+    this.fmeas = new ControlledContent(items, { type: 'risk.fmea', prefix: 'FM', approvalClass: 'risk', table: fmeas, wording: ['name', 'scope'], references: [product], problems: fmeaProblems });
+    this.controls = new ControlledContent(items, { type: 'risk.control', prefix: 'RC', approvalClass: 'risk', table: riskControls, wording: ['description', 'newHazardsAssessment'], references: [product], problems: controlProblems });
     this.lines = new ControlledContent(items, {
-      type: 'risk.fmea_line', prefix: 'FL', approvalClass: 'risk', table: fmeaLines,
+      type: 'risk.fmea_line', prefix: 'FL', approvalClass: 'risk', table: fmeaLines, wording: ['functionOrStep', 'trigger', 'cause', 'hazardousSituation', 'harm', 'classificationRationale', 'furtherReduction', 'benefitRisk'],
       references: [{ field: 'fmeaItemId', type: 'risk.fmea', label: 'FMEA' }, { field: 'hazardItemId', type: 'risk.hazard', label: 'hazard' }],
       problems: (line, db, revisionId) => this.#lineProblems(db, line, revisionId),
       facts: (line, db, revisionId) => this.#lineFacts(db, line, revisionId),
     });
     this.conclusions = new ControlledContent(items, {
-      type: 'risk.control_conclusion', prefix: 'CC', approvalClass: 'risk', table: controlConclusions, files: (c) => c.fileIds,
+      type: 'risk.control_conclusion', prefix: 'CC', approvalClass: 'risk', table: controlConclusions, wording: ['rationale'], files: (c) => c.fileIds,
       problems: (c, db, revisionId) => this.#conclusionProblems(db, c, revisionId),
       facts: async (c, db, revisionId) => [{ label: 'Concludes on', value: (await this.#conclusionLinks(db, revisionId)).control?.upstreamKey ?? 'No control linked yet' }],
     });
     this.evaluations = new ControlledContent(items, {
-      type: 'risk.evaluation', prefix: 'RE', approvalClass: 'risk', table: riskEvaluations, references: [product],
+      type: 'risk.evaluation', prefix: 'RE', approvalClass: 'risk', table: riskEvaluations, wording: ['rationale'], references: [product],
       problems: async (e, db, revisionId) => evaluationProblems(e, await this.#overview(db, e.productItemId, revisionId)),
       facts: async (e, db, revisionId) => this.#evaluationFacts(await this.#overview(db, e.productItemId, revisionId)),
     });
     // The class of the Risk Plan, so the Risk Owner approves every revision, whatever the package (RSK-9).
     this.mappings = new ControlledContent(items, {
-      type: 'risk.rating_mapping', prefix: 'RM', approvalClass: 'risk_plan', table: ratingMappings, references: [{ field: 'fmeaItemId', type: 'risk.fmea', label: 'FMEA' }],
+      type: 'risk.rating_mapping', prefix: 'RM', approvalClass: 'risk_plan', table: ratingMappings, wording: ['rationale'], references: [{ field: 'fmeaItemId', type: 'risk.fmea', label: 'FMEA' }],
       problems: (m, db, revisionId) => this.#mappingProblems(db, m, revisionId), facts: (m, db) => this.#mappingFacts(db, m),
     });
   }

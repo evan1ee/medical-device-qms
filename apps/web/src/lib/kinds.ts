@@ -7,7 +7,7 @@ export type Field = Base & (
 /** Record types that other records name. The value is the field shown in the list. */
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
-export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Change'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
 
 const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
 const rating = (when: 'initial' | 'residual', text: string): Field[] => [
@@ -91,6 +91,9 @@ export const kinds: Kind[] = [
     { name: 'concernsRisk', label: 'It concerns product risks, so the Risk Owner must approve it too', input: 'check' }] },
   { slug: 'document-templates', type: 'documents.template', group: 'Documents', one: 'Template', many: 'Templates', title: 'name', fields: [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'long', help: 'When this template is used.' }, { name: 'blocks', label: 'Parts', input: 'template parts' }] },
+  { slug: 'classification-questions', type: 'change.questions', group: 'Change', one: 'Classification questions', many: 'Classification questions', title: 'administrative', fields: [
+    { name: 'settings', label: 'Is it only about settings?', input: 'long', required: true, help: 'A yes means the settings path.' }, { name: 'administrative', label: 'Is it only wording?', input: 'long', required: true, help: 'A yes means the administrative path, unless a question below is answered with yes or "not sure".' },
+    { name: 'major', label: 'What makes it major?', input: 'levels', help: 'One question per line, each about one possible effect. One yes or "not sure" makes the change major.' }] },
 ];
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
@@ -101,7 +104,7 @@ export function titleOf(kind: Kind | undefined, content: Record<string, unknown>
   return field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value;
 }
 
-const words: Record<string, string> = { open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
+const words: Record<string, string> = { submitted: 'Waiting for triage', accepted: 'In progress', open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
 export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
 export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;

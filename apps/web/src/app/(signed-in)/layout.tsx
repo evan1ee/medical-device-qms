@@ -5,7 +5,7 @@ import { kinds } from '../../lib/kinds.ts';
 import type { Me } from '../../lib/types.ts';
 import { signOut } from '../actions.ts';
 
-const more: Partial<Record<string, [href: string, name: string][]>> = { Design: [['/reviews', 'Design reviews']], Testing: [['/tests', 'Tests'], ['/deviations', 'Deviations']], Documents: [['/evidence', 'Stored files']] };
+const more: Partial<Record<string, [href: string, name: string][]>> = { Design: [['/reviews', 'Design reviews']], Testing: [['/tests', 'Tests'], ['/deviations', 'Deviations']], Documents: [['/evidence', 'Stored files']], Change: [['/changes', 'Change Requests']] };
 
 export default async function SignedIn({ children }: { children: ReactNode }) {
   const me = await get<Me>('me');
@@ -14,7 +14,7 @@ export default async function SignedIn({ children }: { children: ReactNode }) {
       <header>
         <nav aria-label="Main">
           <div><Link href="/">Overview</Link><Link href="/packages">Packages</Link><Link href="/trace">Traceability</Link><Link href="/imports">Import</Link></div>
-          {(['Product', 'Design', 'Risk', 'Testing', 'Documents'] as const).map((group) => <div key={group}><b>{group}</b>{kinds.filter((k) => k.group === group).map((k) => <Link key={k.slug} href={`/records/${k.slug}`}>{k.many}</Link>)}{(more[group] ?? []).map(([href, name]) => <Link key={href} href={href}>{name}</Link>)}</div>)}
+          {(['Product', 'Design', 'Risk', 'Testing', 'Documents', 'Change'] as const).map((group) => <div key={group}><b>{group}</b>{kinds.filter((k) => k.group === group).map((k) => <Link key={k.slug} href={`/records/${k.slug}`}>{k.many}</Link>)}{(more[group] ?? []).map(([href, name]) => <Link key={href} href={href}>{name}</Link>)}</div>)}
         </nav>
         <form action={signOut}><span>{me.name}</span><button className="quiet">Sign out</button></form>
       </header>

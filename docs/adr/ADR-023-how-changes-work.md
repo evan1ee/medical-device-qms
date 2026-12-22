@@ -1,6 +1,6 @@
 # ADR-023: How Change Requests, plans and gates work
 
-**Status:** Accepted, not built yet · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
+**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
 
 ## Context
 
@@ -55,13 +55,26 @@ ADR-005 decided on two gates for minor changes and three for major ones. The own
 - **Closing at release, or without actions:** nobody would see forgotten training or supplier notices.
 - **Replay as official history:** would show approvals that were never signed here. **Invented example only:** does not show whether the workflow fits.
 
-## Details still proposed
+## Details accepted later
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 1.
 
 - **The Regulatory Lead is appointed in the system** like an approver, with a delegate, so that only they can record the notified body view and decision. It is not an approval signature.
 - **An administrative or settings change that turns out to be more** returns to triage.
 - **The person who decided at triage may also approve later gates.** Triage is not authorship.
 - **Existing references** to Change Requests in the current process stay as text on packages that are already released. New packages need a Change Request in this system.
+
+## Details added while building part 1
+
+The owner has not reviewed these yet.
+
+- **Anyone with an account can draft new questions, as with templates.** Only a Quality approval releases them.
+- **The first two questions only open a path.** One asks whether only settings change, the other whether only wording is corrected. "Not sure" counts as "no" there, and a possible effect beats a correction. A "yes" on settings decides alone, because that package can hold nothing but settings.
+- **Merged requests count together.** The remaining request needs the strictest path of all. Settings cannot be merged with other changes.
+- **A request can be edited only by its submitter and only while it waits.** If the questions were revised since, the submitter answers them again. An accepted request keeps its old answers.
+- **Its submitter or any approver can return an accepted request to triage,** until something was released under it. Its packages stop until it is accepted again on the same path.
+- **A triage decision is recorded with name, time and the exact content, but not signed with a password.** The approval of the package is signed as before.
+- **"Only wording" is checked strictly.** Each kind of record names its plain text fields. Every other field must stay the same, and so must record numbers, other numbers and signs such as "≥" inside the text. Links may be confirmed again only for wording corrected in the same package. Records shown in a document must be unchanged.
+- **Accepted minor and major changes can already get packages.** Gate 1 stops them from part 2 on. Until then the system must not be used for real design changes.
 
 The wording of the questions is a [proposal](../domain/classification-questions-proposal.md) and stays open (OD-8). Urgent safety changes stay open too (OD-10).

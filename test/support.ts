@@ -9,6 +9,7 @@ import { testDatabase } from '@qms/testing';
 class SampleHandler implements ItemTypeHandler {
   readonly type: string; readonly table: string; readonly approvalClass: ItemTypeHandler['approvalClass'];
   failOnRelease = false;
+  wording: string[] = [];
   constructor(type: string, table: string, approvalClass: ItemTypeHandler['approvalClass']) { this.type = type; this.table = table; this.approvalClass = approvalClass; }
   async loadContent(db: Parameters<ItemTypeHandler['loadContent']>[0], id: string): Promise<Json> {
     return (await db.execute<{ text: string }>(sql`select text from ${sql.raw(this.table)} where revision_id = ${id}`)).rows[0] ?? null;
@@ -44,6 +45,7 @@ export async function createWorld() {
   const requirement = new SampleHandler('sample.requirement', 'sample_a.content', 'standard');
   const risk = new SampleHandler('sample.risk', 'sample_b.content', 'risk');
   const protocol = new SampleHandler('sample.protocol', 'sample_a.content', 'protocol');
+  requirement.wording = ['text'];
   for (const h of [requirement, risk, protocol]) items.register(h);
 
   const person = (name: string, ...functions: [RosterEntry['approvalFunction'], RosterEntry['capacity']][]) => ({ username: name, fullName: `Full ${name}`, temporaryPassword: 'temporary-password', systemAdministrator: name === 'admin', functions: functions.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
@@ -65,8 +67,9 @@ export async function createWorld() {
     revise: (itemId: string, actor: Actor = who.author) => uow.run(actor, (tx) => items.revise(tx, itemId)),
     link: (dependentRevisionId: string, upstreamRevisionId: string, actor: Actor = who.author) => uow.run(actor, (tx) => trace.link(tx, { type: 'depends_on', dependentRevisionId, upstreamRevisionId, rationale: 'checked' })),
     assess: (linkId: string, upstreamRevisionId: string, actor: Actor = who.author) => uow.run(actor, (tx) => trace.assess(tx, { linkId, upstreamRevisionId, rationale: 'no change needed' })),
-    pack: (revisionIds: string[], kind: PackageKind = 'baseline', options: { path?: ChangePath; changeRequestRef?: string } = {}, actor: Actor = who.author) => uow.run(actor, async (tx) => {
-      const id = await packages.create(tx, { kind, title: 'Package', ...options });
+    /** Change Requests themselves are tested in change.test.ts. Here, any reference counts as an accepted one. */
+    pack: (revisionIds: string[], kind: PackageKind = 'baseline', { path, changeRequestRef }: { path?: ChangePath; changeRequestRef?: string } = {}, actor: Actor = who.author) => uow.run(actor, async (tx) => {
+      const id = await packages.create(tx, { kind, title: 'Package', path, changeRequest: changeRequestRef ? { id: randomUUID(), key: changeRequestRef } : undefined });
       for (const r of revisionIds) await packages.addDraft(tx, id, r);
       return id;
     }),

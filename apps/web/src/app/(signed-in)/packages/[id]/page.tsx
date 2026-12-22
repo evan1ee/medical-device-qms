@@ -26,7 +26,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
       <section>
         <dl>
           <div><dt>Kind</dt><dd>{label(p.kind)}{p.path && `, ${p.path}`}</dd></div>
-          <div><dt>Change Request</dt><dd>{p.changeRequestRef ?? 'None'}</dd></div>
+          <div><dt>Change Request</dt><dd>{p.changeRequestId ? <Link href={`/changes/${p.changeRequestId}`}>{p.changeRequestRef}</Link> : p.changeRequestRef ?? 'None'}</dd></div>
           <div><dt>Prepared by</dt><dd>{person(p.createdBy)}</dd></div>
           <div><dt>Authors of the content</dt><dd>{p.authors.map(person).join(', ') || 'None yet'}</dd></div>
           <div><dt>Approvals needed</dt><dd>{p.requiredApprovals.map(label).join(', ')}</dd></div>

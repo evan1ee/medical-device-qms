@@ -1,0 +1,36 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
+import { answers, paths } from '@qms/change';
+import { CurrentSession, type Session } from './http.ts';
+import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { Services } from './services.ts';
+
+const questions = z.strictObject({ settings: optional, administrative: optional, major: z.array(z.string().trim().max(1000)).max(50) }), questionsEdit = edit(questions);
+const answer = z.enum(answers), title = z.string().trim().min(1).max(300);
+const request = z.strictObject({ title, description: main, reason: main, origin: optional, questionsRevisionId: id, answers: z.strictObject({ settings: answer, administrative: answer, major: z.array(answer).max(50) }) });
+const requestEdit = z.strictObject({ content: request, basedOn: z.string().max(100) });
+const reason = { basedOn: z.string().max(100), reason: z.string().trim().max(2000) };
+const decision = z.discriminatedUnion('decision', [
+  z.strictObject({ decision: z.literal('accepted'), path: z.enum(paths), ...reason }), z.strictObject({ decision: z.literal('rejected'), ...reason }), z.strictObject({ decision: z.literal('merged'), intoId: id, ...reason })]);
+const returning = z.strictObject({ reason: main }), newPackage = z.strictObject({ title });
+
+/** Classification questions, Change Requests and triage. */
+@ApiBearerAuth()
+@Controller()
+export class ChangeController extends RecordRoutes {
+  constructor(@Inject(Services) s: Services) { super(s); }
+
+  @Get('classification-questions') questions() { return this.listOf(this.s.changes.questions); }
+  @Get('classification-questions/in-force') async inForce() { return { current: await this.s.uow.read((db) => this.s.changes.questionsInForce(db)) }; }
+  @Post('classification-questions') createQuestions(@CurrentSession() u: Session, @Body({ schema: questions }) b: z.infer<typeof questions>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.createQuestions(tx, b)); }
+  @Put('classification-questions/drafts/:id') @HttpCode(204) editQuestions(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: questionsEdit }) b: z.infer<typeof questionsEdit>) { return this.editDraft(u, this.s.changes.questions, r, b); }
+
+  @Get('change-requests') requests() { return this.s.uow.read((db) => this.s.changes.list(db)); }
+  @Get('change-requests/:id') request(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.changes.view(db, r)); }
+  @Post('change-requests') async submit(@CurrentSession() u: Session, @Body({ schema: request }) b: z.infer<typeof request>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.submit(tx, b)) }; }
+  @Put('change-requests/:id') @HttpCode(204) edit(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: requestEdit }) b: z.infer<typeof requestEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.edit(tx, r, b.content, b.basedOn)); }
+  @Post('change-requests/:id/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.decide(tx, r, b)); }
+  @Post('change-requests/:id/return') @HttpCode(204) returnToTriage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: returning }) b: z.infer<typeof returning>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.returnToTriage(tx, r, b.reason)); }
+  @Post('change-requests/:id/packages') async openPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: newPackage }) b: z.infer<typeof newPackage>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openPackage(tx, r, b.title)) }; }
+}

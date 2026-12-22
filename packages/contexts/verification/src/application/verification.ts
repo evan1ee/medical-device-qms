@@ -28,7 +28,7 @@ export class Verification {
   constructor(services: { items: ItemService; trace: TraceService; records: RecordService; evidence: EvidenceService; policy: ApprovalPolicy; requirements: Requirements }) {
     this.#items = services.items; this.#trace = services.trace; this.#records = services.records; this.#evidence = services.evidence; this.#policy = services.policy; this.#requirements = services.requirements;
     this.protocols = new ControlledContent(services.items, {
-      type: 'verification.protocol', prefix: 'PT', approvalClass: 'protocol', table: protocols, references: [product],
+      type: 'verification.protocol', prefix: 'PT', approvalClass: 'protocol', table: protocols, wording: ['title', 'method', 'sampleRationale'], references: [product],
       problems: async (p, db, revisionId) => protocolProblems(p, (await this.#checkLinks(db, revisionId)).length),
     });
     services.records.register({

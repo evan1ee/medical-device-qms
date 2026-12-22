@@ -3,9 +3,10 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { testDatabase } from '@qms/testing';
+import { acceptedRequest } from './accepted-request.ts';
 import { createApp, Services } from '../src/index.ts';
 
-let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, base: string;
+let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, base: string, services: Services;
 const tokens: Record<string, string> = {}, ids: Record<string, string> = {};
 const password = (name: string) => `${name}-own-password`;
 
@@ -17,7 +18,7 @@ async function call(method: string, path: string, as?: string, body?: unknown) {
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  const services = new Services(db.app);
+  services = new Services(db.app);
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
     { username: 'admin', fullName: 'Ada Admin', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
@@ -51,12 +52,13 @@ test('the API description includes request formats', async () => {
 });
 
 test('full flow: change the approver roster, sign with re-authentication, release and read the history', async () => {
+  const user = (name: string) => ({ kind: 'user' as const, id: ids[name]!, name }), request = await acceptedRequest(services, user('admin'), user('qual'), 'settings');
   const roster = (await call('GET', 'approver-roster', 'admin')).body;
   const { revisionId } = (await call('POST', `items/${roster.item.id}/drafts`, 'admin')).body;
   const added = (await call('POST', 'users', 'admin', { username: 'third', fullName: 'Theo Third', temporaryPassword: 'temporary-password' })).body.id;
   const entries = [...roster.revisions[0].content, { userId: added, approvalFunction: 'quality', capacity: 'delegate' }];
   expect((await call('PUT', `approver-roster/drafts/${revisionId}`, 'admin', { entries, reason: 'cover for absence' })).status).toBe(204);
-  const { id } = (await call('POST', 'packages', 'admin', { kind: 'settings', title: 'Add a delegate', changeRequestRef: 'CR-1' })).body;
+  const { id } = (await call('POST', `change-requests/${request}/packages`, 'admin', { title: 'Add a delegate' })).body;
   expect((await call('POST', `packages/${id}/entries`, 'admin', { action: 'release', revisionId })).status).toBe(204);
   expect((await call('POST', `packages/${id}/submission`, 'admin')).status).toBe(204);
 

@@ -31,7 +31,7 @@ button, .button { font: inherit; font-weight: 600; background: var(--main); colo
 button.quiet { background: none; color: var(--main); }
 button:disabled { opacity: .6; cursor: wait; }
 .badge { font-size: .8125rem; font-weight: 600; border: 1px solid currentColor; border-radius: 4px; padding: .05rem .45rem; white-space: nowrap; color: var(--soft); }
-.badge.released, .badge.current, .badge.approved { color: var(--good); } .badge.in_review, .badge.awaiting_release { color: var(--main); } .badge.suspect, .badge.outdated, .badge.cancelled { color: var(--bad); }
+.badge.released, .badge.current, .badge.approved { color: var(--good); } .badge.in_review, .badge.awaiting_release, .badge.submitted, .badge.accepted { color: var(--main); } .badge.suspect, .badge.outdated, .badge.rejected, .badge.cancelled { color: var(--bad); }
 .error { color: var(--bad); font-weight: 600; margin: 0 0 .75rem; } .ok { color: var(--good); margin: 0 0 .75rem; }
 .problems { border-left: 4px solid var(--warn); }
 details { margin: .75rem 0 0; } summary { cursor: pointer; color: var(--main); } details[open] > summary { margin-bottom: .75rem; }
@@ -59,7 +59,7 @@ fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; } legend { fon
 .exact { white-space: pre-wrap; }
 .tools { display: flex; flex-wrap: wrap; gap: .4rem; } .tools button { padding: .2rem .6rem; font-size: .875rem; } .tools select { width: auto; max-width: 16rem; padding: .2rem .4rem; font-size: .875rem; }
 .editor textarea { font-family: inherit; } .reads { border-left: 3px solid var(--line); padding-left: .75rem; }
-.check { font-weight: 400; } fieldset .card { background: none; }
+.check { font-weight: 400; } .answers label { display: inline-block; font-weight: 400; margin-right: 1.25rem; } input[type=radio] { width: auto; } fieldset .card { background: none; }
 .text { white-space: normal; } .text p { margin: .3rem 0; } .text ul, .text ol { margin: .3rem 0; padding-left: 1.5rem; }
 figure { margin: .75rem 0; } figure img { display: block; max-width: 100%; max-height: 24rem; } figcaption { color: var(--soft); font-size: .875rem; }
 .written h4 { margin: .6rem 0 .2rem; font-size: 1rem; } .part { display: grid; gap: .1rem; padding: .3rem 0; }

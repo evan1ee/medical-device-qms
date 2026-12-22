@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/kernel" }, { "path": "packages/contexts/access" }, { "path": "packages/contexts/product" }, { "path": "packages/contexts/design" }, { "path": "packages/contexts/risk" }, { "path": "packages/contexts/verification" }, { "path": "packages/contexts/documents" }, { "path": "packages/testing" }, { "path": "apps/api" }, { "path": "apps/worker" }]
+  "references": [{ "path": "packages/kernel" }, { "path": "packages/contexts/access" }, { "path": "packages/contexts/product" }, { "path": "packages/contexts/design" }, { "path": "packages/contexts/risk" }, { "path": "packages/contexts/verification" }, { "path": "packages/contexts/documents" }, { "path": "packages/contexts/change" }, { "path": "packages/testing" }, { "path": "apps/api" }, { "path": "apps/worker" }]
 }

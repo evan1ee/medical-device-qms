@@ -25,6 +25,10 @@ export interface ItemTypeHandler {
   referrers?(db: Db, itemId: string): Promise<string[]>;
   /** Evidence files this content relies on. A blocked one stops new approvals (FIL-3). */
   files?(db: Db, revisionId: string): Promise<string[]>;
+  /** Plain text fields whose wording an administrative change may correct (CHG-7). Without any, nothing can be corrected that way. */
+  readonly wording?: readonly string[];
+  /** What a reader would find different, for content that shows other records. */
+  shownDataChanged?(db: Db, previousId: string, revisionId: string): Promise<string[]>;
   /** Slow work before a package is submitted, outside any transaction, such as making a PDF. */
   prepare?(packageId: string, revisionId: string): Promise<unknown>;
   /** Fixes the prepared result while the package is submitted. Throws if the content changed in the meantime. */

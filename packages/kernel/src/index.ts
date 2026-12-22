@@ -1,6 +1,7 @@
 export * from './domain/errors.ts';
 export * from './domain/hash.ts';
 export * from './domain/package.ts';
+export * from './domain/correction.ts';
 export * from './domain/trace.ts';
 export * from './domain/record.ts';
 export * from './domain/digest.ts';

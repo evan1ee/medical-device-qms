@@ -176,6 +176,20 @@
       "when": 1797950208616,
       "tag": "0024_controlled_file_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797952559089,
+      "tag": "0025_change_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797952559852,
+      "tag": "0026_change_request_rules",
+      "breakpoints": true
     }
   ]
 }

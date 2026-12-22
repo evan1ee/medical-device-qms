@@ -2,14 +2,15 @@ import Link from 'next/link';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
-import type { EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
+import type { EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
+  const waitingRequests = requests.filter((r) => r.status === 'submitted');
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
   return (
     <>
@@ -24,6 +25,10 @@ export default async function Overview() {
           </ul>
         </section>
       )}
+      <section>
+        <h2>Change Requests waiting for triage</h2>
+        {waitingRequests.length === 0 ? <p className="soft">None.</p> : <ul>{waitingRequests.map((r) => <li key={r.id}><Link href={`/changes/${r.id}`}>{r.key} {r.title}</Link></li>)}</ul>}
+      </section>
       <section>
         <h2>Packages in progress</h2>
         {active.length === 0 ? <p className="soft">None. Start one under <Link href="/packages">Packages</Link>.</p> : <ul>{active.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}

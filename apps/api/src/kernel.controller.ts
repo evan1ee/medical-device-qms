@@ -9,7 +9,7 @@ const id = z.uuid();
 const text = z.string().min(1).max(2000);
 const hash = z.string().max(100);
 const reason = z.strictObject({ reason: text });
-const newPackage = z.strictObject({ kind: z.enum(['baseline', 'administrative', 'settings', 'change']), path: z.enum(['minor', 'major']).optional(), title: z.string().min(1).max(300), changeRequestRef: z.string().max(100).optional() });
+const newPackage = z.strictObject({ kind: z.enum(['baseline', 'settings']), title: z.string().min(1).max(300) }); // First releases. Changes start from their Change Request.
 const entry = z.discriminatedUnion('action', [z.strictObject({ action: z.literal('release'), revisionId: id }), z.strictObject({ action: z.literal('withdraw'), itemId: id, reason: text })]);
 const signature = z.strictObject({ manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved']), approvalFunction: z.string().max(50).optional(), confirmation: z.string().max(200) });
 const newLink = z.strictObject({ type: z.string().regex(/^[a-z_]{2,50}$/), dependentRevisionId: id, upstreamRevisionId: id, upstreamHash: hash, rationale: text });
@@ -64,5 +64,5 @@ export class KernelController {
   unlink(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) linkId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(actor, (tx) => this.s.trace.unlink(tx, linkId, b.reason)); }
 
   @Get('audit/:objectType/:objectId')
-  audit(@Param('objectType', { schema: z.enum(['item', 'package', 'user', 'delegation', 'record', 'evidence', 'file', 'import']) }) objectType: string, @Param('objectId', { schema: id }) objectId: string) { return this.s.uow.read((db) => auditHistory(db, objectType, objectId)); }
+  audit(@Param('objectType', { schema: z.enum(['item', 'package', 'user', 'delegation', 'record', 'evidence', 'file', 'import', 'change_request']) }) objectType: string, @Param('objectId', { schema: id }) objectId: string) { return this.s.uow.read((db) => auditHistory(db, objectType, objectId)); }
 }

@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
+import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews } from '@qms/design';
 import { ControlledFiles, Documents, type PdfPrinter } from '@qms/documents';
 import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileScanner, type FileStore } from '@qms/kernel';
@@ -28,6 +29,7 @@ export class Services {
   readonly documents: Documents;
   readonly controlledFiles: ControlledFiles;
   readonly packages: PackageService;
+  readonly changes: ChangeRequests;
   readonly imports: Imports;
   constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter) {
     this.uow = new UnitOfWork(pool);
@@ -38,6 +40,7 @@ export class Services {
     this.files = new EvidenceFiles(this.uow, store, this.intake);
     this.fileBlocks = new FileBlocks(this.items, this.records, this.approvers);
     this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
+    this.changes = new ChangeRequests(this.items, this.packages, this.approvers);
     this.imports = new Imports(this.items, this.trace, this.packages, store);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id) });

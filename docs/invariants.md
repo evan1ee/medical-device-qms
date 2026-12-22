@@ -2,7 +2,7 @@
 
 Rules that must hold regardless of user, interface or agent. Each needs an automated test naming its ID; see [Principles](principles.md). [`invariants.test.ts`](../test/invariants.test.ts) fails if one is missing, and lists the rules planned for later steps.
 
-CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system requires a reference but cannot check it.
+CHG-1 is checked at release: changed content needs a Change Request that was accepted at triage. Gate 1 and holding drafts for one change follow in later parts of Step 4.
 
 ## Release and revision
 
@@ -98,6 +98,8 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **CHG-3** | Increased scope or reclassification to major returns the change to Gate 1. |
 | **CHG-4** | The combined minor gate applies every Gate 2 and Gate 3 check. |
 | **CHG-5** | A design change cannot be released without a notified body decision and effectivity. |
+| **CHG-6** | One Quality approver, who did not submit the request, decides at triage on exactly the content they were shown. |
+| **CHG-7** | An administrative change releases only corrected wording. Any other difference blocks it, including a changed number in a text, link, file or shown record. |
 
 ## AI work
 

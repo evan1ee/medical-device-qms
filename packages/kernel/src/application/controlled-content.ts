@@ -27,11 +27,13 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #check: ((db: Db, content: C) => Promise<void>) | undefined;
   readonly #addedLater: string[];
   readonly #normalize: (content: C) => C;
+  readonly wording: readonly string[];
   readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
   readonly files?: (db: Db, revisionId: string) => Promise<string[]>;
   readonly shownClasses?: NonNullable<ItemTypeHandler['shownClasses']>;
   readonly prepare?: NonNullable<ItemTypeHandler['prepare']>;
   readonly freeze?: NonNullable<ItemTypeHandler['freeze']>;
+  readonly shownDataChanged?: NonNullable<ItemTypeHandler['shownDataChanged']>;
   readonly frozen?: NonNullable<ItemTypeHandler['frozen']>;
 
   constructor(items: ItemService, options: {
@@ -44,7 +46,9 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     /** More approvals than the kind of record needs, because of what this revision contains. */
     shownClasses?: NonNullable<ItemTypeHandler['shownClasses']>;
     /** Only for content that shows other records. */
-    showing?: Required<Pick<ItemTypeHandler, 'prepare' | 'freeze' | 'frozen'>>;
+    showing?: Required<Pick<ItemTypeHandler, 'prepare' | 'freeze' | 'frozen' | 'shownDataChanged'>>;
+    /** Plain text fields that an administrative change may correct (CHG-7). */
+    wording?: (keyof C & string)[];
     /** Checks what the content refers to before it is stored. */
     check?: (db: Db, content: C) => Promise<void>;
     /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
@@ -53,13 +57,14 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     this.type = options.type; this.approvalClass = options.approvalClass;
     this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
     this.#revisionId = this.#column('revisionId');
+    this.wording = options.wording ?? [];
     this.#normalize = options.normalize ?? ((content) => content);
     this.#check = options.check; this.#addedLater = options.addedLater ?? [];
     const { facts, files, showing, shownClasses } = options;
     if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
     if (files) this.files = async (db, revisionId) => files(await this.load(db, revisionId));
     if (shownClasses) this.shownClasses = shownClasses;
-    if (showing) { this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; }
+    if (showing) { this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; this.shownDataChanged = showing.shownDataChanged; }
     items.register(this);
   }
 

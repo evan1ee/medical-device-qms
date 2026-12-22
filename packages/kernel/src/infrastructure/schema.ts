@@ -44,7 +44,10 @@ export const packages = kernel.table('packages', {
   kind: text().$type<PackageKind>().notNull(),
   path: text().$type<ChangePath>(),
   title: text().notNull(),
+  /** The number of the Change Request. Older packages name one from outside the system. */
   changeRequestRef: text('change_request_ref'),
+  /** The accepted Change Request, which the Change context owns. */
+  changeRequestId: uuid('change_request_id'),
   status: text().$type<PackageStatus>().notNull(),
   /** Increases on every submission, so signatures from an earlier review round never count. */
   round: integer().notNull().default(0),

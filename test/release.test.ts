@@ -77,7 +77,7 @@ test('REL-6: superseded and withdrawn revisions stay readable and cannot be dele
   const next = await w.revise(d.itemId);
   await w.write(next, 'second');
   await w.releaseAll(await w.pack([next], 'change', change));
-  const id = await w.uow.run(w.who.author, async (tx) => { const p = await w.packages.create(tx, { kind: 'change', path: 'minor', title: 'Withdraw', changeRequestRef: 'CR-2' }); await w.packages.addWithdrawal(tx, p, d.itemId, 'no longer used'); return p; });
+  const id = await w.uow.run(w.who.author, async (tx) => { const p = await w.packages.create(tx, { kind: 'change', path: 'minor', title: 'Withdraw', changeRequest: { id: w.uuid(), key: 'CR-2' } }); await w.packages.addWithdrawal(tx, p, d.itemId, 'no longer used'); return p; });
   await w.releaseAll(id);
   const history = await w.uow.read((db) => w.items.history(db, d.itemId));
   expect(history.revisions.map((r) => [r.label, r.status, r.content])).toEqual([['B', 'withdrawn', { text: 'second' }], ['A', 'superseded', { text: 'first' }]]);
@@ -91,7 +91,7 @@ describe('package content rules', () => {
     const baseline = await w.pack([next]);
     await expect(w.submit(baseline)).rejects.toThrow(/cannot be in a baseline/);
     await w.uow.run(w.who.author, (tx) => w.packages.cancel(tx, baseline, 'wrong kind'));
-    await expect(w.submit(await w.pack([next], 'change', { path: 'minor' }))).rejects.toThrow(/Change Request reference is required/);
+    await expect(w.submit(await w.pack([next], 'change', { path: 'minor' }))).rejects.toThrow(/accepted Change Request is required/);
   });
   test('empty packages and content problems stop submission', async () => {
     await expect(w.submit(await w.pack([]))).rejects.toThrow(/empty/);

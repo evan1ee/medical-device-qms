@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { FileChecks } from '@qms/kernel';
 import { samplePng, testDatabase, testScanner } from '@qms/testing';
+import { acceptedRequest } from './accepted-request.ts';
 import { createApp, Services } from '../src/index.ts';
 
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, base: string, services: Services, product: string;
@@ -31,6 +32,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await app?.close(); await db?.close(); });
 
+const actorOf = async (username: string) => { const { rows: [u] } = await db.owner.query('select id, full_name from access.users where username = $1', [username]); return { kind: 'user' as const, id: u.id as string, name: u.full_name as string }; };
 const plain = (text: string) => ({ text, bold: false, italic: false }), p = (text: string) => ({ type: 'paragraph', runs: [plain(text)] });
 const heading = { id: null, type: 'heading', text: 'Scope', level: 1 }, place = (label: string, required = true) => ({ id: null, type: 'text', label, help: '', required });
 const template = (blocks: object[] = [heading, { id: null, type: 'fixed', content: [p('Follows the Risk Plan.')] }, place('Scope')]) => ({ name: 'Risk management report', purpose: '', blocks });
@@ -40,13 +42,13 @@ async function sign(packageId: string, as: string, approvalFunction: string) {
   const { confirmation } = await ok('POST', 'signature-confirmations', { username: as, password: `${as}-own-password`, subjectId: packageId, ...signing }, as);
   return call('POST', `packages/${packageId}/signatures`, { ...signing, confirmation }, as);
 }
-async function pack(revisionId: string, kind = 'settings', changeRequestRef?: string) {
-  const { id } = await ok('POST', 'packages', { kind, title: 'Template', ...(changeRequestRef ? { changeRequestRef } : {}) });
+async function pack(revisionId: string, kind = 'settings', changeRequestId?: string) {
+  const { id } = changeRequestId ? await ok('POST', `change-requests/${changeRequestId}/packages`, { title: 'Template' }) : await ok('POST', 'packages', { kind, title: 'Template' });
   await ok('POST', `packages/${id}/entries`, { action: 'release', revisionId });
   return id as string;
 }
-async function releaseTemplate(revisionId: string, changeRequestRef?: string) {
-  const id = await pack(revisionId, 'settings', changeRequestRef);
+async function releaseTemplate(revisionId: string, changeRequestId?: string) {
+  const id = await pack(revisionId, 'settings', changeRequestId);
   await ok('POST', `packages/${id}/submission`);
   expect((await ok('GET', `packages/${id}`)).requiredApprovals).toEqual(['quality']);
   expect((await sign(id, 'quinn', 'quality')).status).toBe(204);
@@ -101,7 +103,7 @@ describe('documents', () => {
     const next = await revisionOf(t.itemId, 'draft');
     await ok('PUT', `document-templates/drafts/${next.id}`, { content: template([heading, place('Result')]), basedOn: next.contentHash });
     expect((await save(d.itemId, { templateRevisionId: next.id })).body.message).toContain('only take over its released revision');
-    await releaseTemplate(next.id, 'CR-1');
+    await releaseTemplate(next.id, await acceptedRequest(services, await actorOf('ada'), await actorOf('quinn'), 'settings'));
 
     expect(await ok('GET', `documents/revisions/${d.revisionId}/outline`)).toMatchObject({ template: { name: `${t.key}, revision A` }, newer: { revisionId: next.id, label: 'B' }, leftover: [] });
     const id = await pack(d.revisionId, 'baseline');

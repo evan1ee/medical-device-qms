@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
+import { correctionProblems } from '../domain/correction.ts';
 import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type PackageMeaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
 import { userId, type Actor, type Db, type Tx, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
@@ -14,7 +15,7 @@ import type { TraceService } from './trace.ts';
 
 export type Package = typeof packages.$inferSelect;
 /** Returns readable problems for items about to be released. */
-export type Releasing = { kind: PackageKind; path: ChangePath | null; entries: Pick<Entry, 'item' | 'revision'>[] };
+export type Releasing = { kind: PackageKind; path: ChangePath | null; changeRequestId: string | null; entries: Pick<Entry, 'item' | 'revision'>[] };
 export type ReleaseBlocker = (db: Db, releasing: Releasing) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
 
@@ -38,12 +39,12 @@ export class PackageService {
   /** Lets a context stop a release for a reason outside the content itself, such as an open action from a design review. */
   addBlocker(blocker: ReleaseBlocker): void { this.#blockers.push(blocker); }
 
-  async create(tx: Tx, input: { kind: PackageKind; path?: ChangePath | undefined; title: string; changeRequestRef?: string | undefined }): Promise<string> {
+  async create(tx: Tx, input: { kind: PackageKind; path?: ChangePath | undefined; title: string; changeRequest?: { id: string; key: string } | undefined }): Promise<string> {
     ensure((input.kind === 'change') === (input.path !== undefined), 'a change package, and only a change package, needs a minor or major path');
     ensure(input.title.trim(), 'a title is required');
-    const id = randomUUID();
-    await tx.db.insert(packages).values({ id, kind: input.kind, path: input.path ?? null, title: input.title, changeRequestRef: input.changeRequestRef?.trim() || null, status: 'open', createdBy: userId(tx) });
-    await tx.audit({ action: 'package created', objectType: 'package', objectId: id, after: { kind: input.kind, path: input.path ?? null, title: input.title, changeRequestRef: input.changeRequestRef ?? null } });
+    const id = randomUUID(), values = { kind: input.kind, path: input.path ?? null, title: input.title, changeRequestRef: input.changeRequest?.key ?? null, changeRequestId: input.changeRequest?.id ?? null };
+    await tx.db.insert(packages).values({ id, ...values, status: 'open', createdBy: userId(tx) });
+    await tx.audit({ action: 'package created', objectType: 'package', objectId: id, after: values });
     return id;
   }
 
@@ -206,7 +207,7 @@ export class PackageService {
     const sourceOf = (revisionId: string) => { const s = sources.get(revisionId); return s && { importKey: s.importKey, oldNumber: s.oldNumber, document: s.document, documentRevision: s.documentRevision, place: s.place, oldRatings: s.oldRatings }; };
     const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
     const manifest: Json = {
-      package: { id: pkg.id, number: pkg.number, round: pkg.round, kind: pkg.kind, path: pkg.path, title: pkg.title, changeRequestRef: pkg.changeRequestRef },
+      package: { id: pkg.id, number: pkg.number, round: pkg.round, kind: pkg.kind, path: pkg.path, title: pkg.title, changeRequestRef: pkg.changeRequestRef, ...(pkg.changeRequestId ? { changeRequestId: pkg.changeRequestId } : {}) },
       entries: entries.map(({ entry, item, revision }) => ({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, number: revision.number, contentHash: revision.contentHash,
         links: links.filter((l) => l.dependentRevisionId === revision.id).map((l) => ({ type: l.type, upstreamItemId: l.upstreamItemId, upstreamKey: l.upstreamKey, assessedRevisionId: l.lastAssessment?.revisionId ?? null, assessedHash: l.lastAssessment?.hash ?? null })),
@@ -256,7 +257,7 @@ export class PackageService {
     const entries = await this.#entries(db, pkg.id);
     const facts: PackageEntryFacts[] = [];
     for (const { entry, item } of entries) facts.push({ key: item.key, action: entry.action, previouslyReleased: (await this.#items.released(db, item.id)) !== undefined, approvalClass: this.#items.handler(item.type).approvalClass });
-    const problems = packageContentProblems(pkg.kind, pkg.changeRequestRef, facts);
+    const problems = packageContentProblems(pkg.kind, pkg.changeRequestId !== null, facts);
     const projected = new Map<string, string | null>();
     const releasing = new Set<string>();
     for (const { entry, item, revision } of entries) {
@@ -275,12 +276,34 @@ export class PackageService {
       }
     }
     for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
-    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, entries: entries.filter((e) => e.entry.action === 'release') })));
+    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, changeRequestId: pkg.changeRequestId, entries: entries.filter((e) => e.entry.action === 'release') })));
+    if (pkg.kind === 'administrative') problems.push(...(await this.#beyondWording(db, entries, releasing)));
     problems.push(...(await this.#blocked(db, pkg.id, false)));
     // TRC-5: links from the released items, and links to them from items that stay as they are.
     for (const l of await this.#trace.links(db, { dependentRevisionIds: [...releasing] }, projected)) if (l.state === 'suspect') problems.push(`${l.dependentKey} has a suspect link to ${l.upstreamKey} (TRC-5)`);
     for (const l of await this.#trace.links(db, { upstreamItemIds: [...projected.keys()] }, projected)) {
       if (!projected.has(l.dependentItemId) && l.dependentStatus === 'released' && l.state !== 'current') problems.push(`${l.dependentKey} depends on ${l.upstreamKey} and has not been assessed for this change (TRC-5)`);
+    }
+    return problems;
+  }
+
+  /** CHG-7: an administrative change has one approval, so the system itself refuses everything except corrected wording. */
+  async #beyondWording(db: Db, entries: Entry[], releasing: Set<string>): Promise<string[]> {
+    const problems: string[] = [], refuse = (key: string, what: string) => problems.push(`${key}: ${what}, so this is not an administrative change (CHG-7)`);
+    for (const { item, revision } of entries.filter((e) => e.entry.action === 'release')) {
+      const previous = await this.#items.released(db, item.id), handler = this.#items.handler(item.type);
+      if (!previous) continue; // Reported as new content.
+      for (const p of correctionProblems(await handler.loadContent(db, previous.id), await handler.loadContent(db, revision.id), handler.wording ?? [])) refuse(item.key, p);
+      const files = async (id: string) => [...((await handler.files?.(db, id)) ?? [])].sort().join();
+      if ((await files(previous.id)) !== (await files(revision.id))) refuse(item.key, 'its files changed');
+      for (const p of (await handler.shownDataChanged?.(db, previous.id, revision.id)) ?? []) refuse(item.key, p);
+      const links = async (id: string) => new Map((await this.#trace.links(db, { dependentRevisionIds: [id] })).map((l) => [`${l.type} ${l.upstreamItemId}`, l.lastAssessment?.revisionId ?? '']));
+      const before = await links(previous.id), after = await links(revision.id);
+      if ([...before.keys()].sort().join() !== [...after.keys()].sort().join()) refuse(item.key, 'its links changed');
+      // A link may be confirmed again only for wording that is corrected in this same package.
+      else if ([...after].some(([l, seen]) => seen !== before.get(l) && !releasing.has(seen))) refuse(item.key, 'a link was confirmed for another revision');
+      const evidence = async (id: string) => (await this.#evidence.links(db, { dependentRevisionIds: [id] })).map((l) => `${l.recordId} ${l.assessedHash}`).sort().join();
+      if ((await evidence(previous.id)) !== (await evidence(revision.id))) refuse(item.key, 'its evidence changed');
     }
     return problems;
   }

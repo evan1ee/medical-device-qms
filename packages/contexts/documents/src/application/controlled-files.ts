@@ -8,7 +8,7 @@ export class ControlledFiles {
   readonly files: ControlledContent<ControlledFile>;
   constructor(items: ItemService) {
     this.files = new ControlledContent<ControlledFile>(items, {
-      type: 'documents.controlled_file', prefix: 'CF', approvalClass: 'standard', table: controlledFiles, references: [{ field: 'productItemId', type: 'product.product', label: 'product' }],
+      type: 'documents.controlled_file', prefix: 'CF', approvalClass: 'standard', table: controlledFiles, wording: ['title', 'issuer'], references: [{ field: 'productItemId', type: 'product.product', label: 'product' }],
       problems: controlledFileProblems, files: (f) => (f.fileId ? [f.fileId] : []), check: (db, f) => checkFiles(db, f.fileId ? [f.fileId] : []),
       // DOC-7: a file about risks needs the Risk Owner on every path, as the Risk Plan does.
       shownClasses: async (db, revisionId) => ((await this.files.load(db, revisionId)).concernsRisk ? ['risk_plan'] : []),

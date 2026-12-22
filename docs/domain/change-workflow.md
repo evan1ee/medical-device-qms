@@ -20,13 +20,15 @@ stateDiagram-v2
   InExecution --> Cancelled
 ```
 
+Until something is released under it, an accepted request can return to triage.
+
 One Quality approver, who did not submit the request, decides at triage. Triage covers initial review, classification and preliminary impact and risk screening. The detailed assessment is done once. **Gate 1 is the signed approval at Disposition**, not a second assessment.
 
 ## Paths
 
 | Path | When | Control |
 |---|---|---|
-| **Administrative** | Typos or formatting; no change in meaning. Blocked if limits, ratings, risk results, links or files changed | One package, one Quality approval |
+| **Administrative** | Typos or formatting; no change in meaning. Blocked if anything but wording changed, including numbers in the text (CHG-7) | One package, one Quality approval |
 | **Settings** | Templates and controlled settings | One package, one Quality approval |
 | **Minor** | No effect on safety, performance, intended use, regulatory status, risks and their controls, patient-contact material or sterility | Two gates |
 | **Major** | Everything else, and any uncertainty | Three gates |

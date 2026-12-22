@@ -88,12 +88,22 @@ export async function addLink(_: FormState, d: Data) { return attempt(async () =
 export async function assessLink(_: FormState, d: Data) { return attempt(() => api('POST', `links/${text(d, 'linkId')}/assessments`, seen(d))); }
 export async function removeLink(_: FormState, d: Data) { return attempt(() => api('POST', `links/${text(d, 'linkId')}/removal`, { reason: text(d, 'reason') })); }
 
-export async function createPackage(_: FormState, d: Data) {
-  return attempt(async () => {
-    const [kind, path] = text(d, 'kind').split(':'), changeRequestRef = text(d, 'changeRequestRef').trim();
-    return `/packages/${(await api<{ id: string }>('POST', 'packages', { kind, title: text(d, 'title'), ...(path ? { path } : {}), ...(changeRequestRef ? { changeRequestRef } : {}) })).id}`;
-  });
+export async function createPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', 'packages', { kind: text(d, 'kind'), title: text(d, 'title') })).id}`); }
+
+const request = (d: Data) => ({
+  ...Object.fromEntries(['title', 'description', 'reason', 'origin', 'questionsRevisionId'].map((f) => [f, text(d, f)])),
+  answers: { settings: d.get('settings'), administrative: d.get('administrative'), major: Array.from({ length: Number(text(d, 'majorQuestions')) }, (_, i) => d.get(`major-${i}`)) },
+});
+const step = (d: Data, name: string) => `change-requests/${text(d, 'requestId')}/${name}`;
+export async function submitRequest(_: FormState, d: Data) { return attempt(async () => `/changes/${(await api<{ id: string }>('POST', 'change-requests', request(d))).id}`); }
+export async function editRequest(_: FormState, d: Data) { return attempt(() => api('PUT', `change-requests/${text(d, 'requestId')}`, { content: request(d), basedOn: text(d, 'basedOn') })); }
+export async function decideRequest(_: FormState, d: Data) {
+  const [decision, path] = text(d, 'decision').split(':'), intoId = text(d, 'intoId');
+  if (decision === 'merged' && !intoId) return { error: 'Choose the request it is merged into.' };
+  return attempt(() => api('POST', step(d, 'decisions'), { decision, basedOn: text(d, 'basedOn'), reason: text(d, 'reason'), ...(path ? { path } : {}), ...(decision === 'merged' ? { intoId } : {}) }));
 }
+export async function returnRequest(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'return'), { reason: text(d, 'reason') })); }
+export async function openPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'packages'), { title: text(d, 'title') })).id}`); }
 const pkg = (d: Data, step: string) => `packages/${text(d, 'packageId')}/${step}`;
 export async function addDraft(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'entries'), { action: 'release', revisionId: text(d, 'revisionId') })); }
 export async function addWithdrawal(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'entries'), { action: 'withdraw', itemId: text(d, 'itemId'), reason: text(d, 'reason') })); }

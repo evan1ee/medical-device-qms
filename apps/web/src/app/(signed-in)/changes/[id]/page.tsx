@@ -1,0 +1,71 @@
+import Link from 'next/link';
+import { ActionForm } from '../../../../components/action-form.tsx';
+import { answerNames, pathNames, RequestFields } from '../../../../components/change-request.tsx';
+import { Badge, Reason } from '../../../../components/content.tsx';
+import { get } from '../../../../lib/api.ts';
+import { label, time } from '../../../../lib/kinds.ts';
+import type { Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
+import { decideRequest, editRequest, openPackage, returnRequest } from '../../../actions.ts';
+
+export default async function Change({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [r, all, people, me, { current }] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<RequestSummary[]>('change-requests'), get<Person[]>('users'), get<Me>('me'), get<{ current: { revisionId: string; questions: Questions } | null }>('classification-questions/in-force')]);
+  const person = (userId: string) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
+  const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status)), released = r.packages.some((p) => p.status === 'released');
+  const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
+  return (
+    <>
+      <h1>{r.key} {r.title} <Badge code={r.status} /></h1>
+      <section>
+        <dl>
+          <div><dt>What should change</dt><dd>{r.description}</dd></div>
+          <div><dt>Why</dt><dd>{r.reason}</dd></div>
+          {r.origin && <div><dt>NCR, CAPA or complaint</dt><dd>{r.origin}</dd></div>}
+          <div><dt>Submitted by</dt><dd>{person(r.submittedBy)}, {time(r.submittedAt)}</dd></div>
+          {r.path && <div><dt>Path</dt><dd>{pathNames[r.path]}</dd></div>}
+          {r.mergedInto && <div><dt>Merged into</dt><dd><Link href={`/changes/${r.mergedInto.id}`}>{r.mergedInto.key} {r.mergedInto.title}</Link></dd></div>}
+          {r.merged.length > 0 && <div><dt>Includes</dt><dd>{r.merged.map((m) => <div key={m.id}><Link href={`/changes/${m.id}`}>{m.key} {m.title}</Link></div>)}</dd></div>}
+        </dl>
+      </section>
+      <section>
+        <h2>Classification</h2>
+        <div className="scroll"><table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody>{answers.map(([q, a], i) => <tr key={i}><td>{q}</td><td>{a === 'no' ? 'No' : <strong>{answerNames[a]}</strong>}</td></tr>)}</tbody></table></div>
+        <p>Lowest path from these answers: <strong>{pathNames[r.minimumPath]}</strong>{r.merged.length > 0 && r.allowedPaths[0] && r.allowedPaths[0] !== r.minimumPath && <>. A merged request raises it to <strong>{pathNames[r.allowedPaths[0]]}</strong></>}</p>
+        {waiting && !r.questionsCurrent && <p className="error">The questions were revised since. {person(r.submittedBy)} must answer them again.</p>}
+        {waiting && r.allowedPaths.length === 0 && <p className="error">This request and the ones merged into it are different kinds of change, so it can only be rejected or answered again.</p>}
+      </section>
+
+      {waiting && quality && !mine && (
+        <section>
+          <h2>Decide</h2>
+          <ActionForm action={decideRequest} submit="Record decision" hidden={{ ...hidden, basedOn: r.hash }}>
+            <div className="field"><label htmlFor="decision">Decision</label><select id="decision" name="decision">
+              {r.questionsCurrent && r.allowedPaths.map((p) => <option key={p} value={`accepted:${p}`}>Accept: {pathNames[p]!.toLowerCase()} path</option>)}
+              <option value="rejected">Reject</option>{targets.length > 0 && r.allowedPaths.length > 0 && <option value="merged">Merge into another request</option>}
+            </select></div>
+            {targets.length > 0 && <div className="field"><label htmlFor="intoId">Merge into</label><select id="intoId" name="intoId"><option value="">Only when merging</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.key} {t.title}</option>)}</select></div>}
+            <div className="field"><label htmlFor="decision-reason">Reason</label><input id="decision-reason" name="reason" aria-describedby="decision-help" /><small id="decision-help">Not needed if you accept the lowest path.</small></div>
+          </ActionForm>
+        </section>
+      )}
+      {waiting && !(quality && !mine) && <section><h2>Next step</h2><p>A Quality approver{mine && ' other than you'} decides whether this goes ahead, and on which path.</p></section>}
+      {waiting && mine && current && <section><details open={!r.questionsCurrent}><summary>Change this request</summary><ActionForm key={r.hash} action={editRequest} submit="Save" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} /></ActionForm></details></section>}
+
+      {r.status === 'accepted' && (
+        <section>
+          <h2>Packages</h2>
+          {r.packages.length === 0 ? <p className="soft">None yet.</p> : <ul>{r.packages.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}
+          {r.mayOpenPackage && <ActionForm action={openPackage} submit="Create package" hidden={hidden}><div className="field"><label htmlFor="package-title">Title of the package *</label><input id="package-title" name="title" defaultValue={r.title} required /></div></ActionForm>}
+          {!released && (mine || me.approvalFunctions.length > 0) && <details><summary>Return to triage</summary><p className="soft">If it turned out to be another kind of change. Its packages stop until it is accepted again.</p><ActionForm action={returnRequest} submit="Return to triage" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
+        </section>
+      )}
+      {r.decisions.length > 0 && (
+        <section>
+          <h2>Decisions</h2>
+          <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Decision</th><th>Reason</th></tr></thead>
+            <tbody>{r.decisions.map((d) => <tr key={d.id}><td>{time(d.decidedAt)}</td><td>{person(d.decidedBy)}{d.actingForName && ` for ${d.actingForName}`}</td><td>{d.decision === 'accepted' ? `Accepted, ${pathNames[d.path!]!.toLowerCase()} path` : d.decision === 'returned' ? 'Returned to triage' : label(d.decision)}</td><td>{d.reason}</td></tr>)}</tbody></table></div>
+        </section>
+      )}
+    </>
+  );
+}
