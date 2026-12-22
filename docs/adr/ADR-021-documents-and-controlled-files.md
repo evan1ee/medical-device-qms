@@ -90,7 +90,7 @@ These follow from decision 8. The owner accepted them.
 
 ## Details added while building part 4
 
-These follow from decisions 12 to 15. The owner has not reviewed them yet.
+These follow from decisions 12 to 15. The owner accepted them.
 
 - **All files are uploaded in one place,** "Stored files", and are then chosen in a record. Whoever uploads a CAD file says so, which allows 100 MB. PDFs are recognized by their content. CAD files can be used only beside a drawing.
 - **A drawing may have several CAD files,** because an assembly consists of several.
