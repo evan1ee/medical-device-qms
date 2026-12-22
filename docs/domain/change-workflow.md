@@ -1,6 +1,6 @@
 # Change workflow
 
-A Change Request is the entry point for changes to anything already released. Work before the first baseline does not need one.
+A Change Request is the entry point for changes to anything already released. Work before the first baseline does not need one. The decisions are in [ADR-005](../adr/ADR-005-change-workflow.md) and [ADR-023](../adr/ADR-023-how-changes-work.md).
 
 ## Change Request
 
@@ -20,24 +20,24 @@ stateDiagram-v2
   InExecution --> Cancelled
 ```
 
-Triage covers initial review, classification and preliminary impact and risk screening. The detailed assessment is done once. **Gate 1 is the signed approval at Disposition**, not a second assessment.
+One Quality approver, who did not submit the request, decides at triage. Triage covers initial review, classification and preliminary impact and risk screening. The detailed assessment is done once. **Gate 1 is the signed approval at Disposition**, not a second assessment.
 
 ## Paths
 
 | Path | When | Control |
 |---|---|---|
-| **Administrative** | Typos or formatting; no change in meaning | One package, one Quality approval |
+| **Administrative** | Typos or formatting; no change in meaning. Blocked if limits, ratings, risk results, links or files changed | One package, one Quality approval |
 | **Settings** | Templates and controlled settings | One package, one Quality approval |
-| **Minor** | No effect on safety, performance, intended use or regulatory status | Two gates |
+| **Minor** | No effect on safety, performance, intended use, regulatory status, risks and their controls, patient-contact material or sterility | Two gates |
 | **Major** | Everything else, and any uncertainty | Three gates |
 
-Predefined questions set the minimum path. A person may raise it but not lower it.
+[Predefined questions](classification-questions-proposal.md) (OD-8) set the minimum path. A person may raise it but not lower it.
 
 ## Gates
 
 | Gate | What is signed | Main checks |
 |---|---|---|
-| **1. Plan** | Package containing the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision |
+| **1. Plan** | Package containing the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision; first view on the notified body recorded |
 | **2. Evidence** | Evidence Set | Results adequate; deviations dispositioned; controls confirmed; residual risk evaluated |
 | **3. Release** | Final release package | No suspect links in scope; notified body decision and effectivity recorded; [approval and independence rules](roles-and-permissions.md) met |
 
@@ -47,10 +47,12 @@ Required approvers are defined in the [approval matrix](roles-and-permissions.md
 
 ## During execution
 
+- Drafts may start after triage. A record's draft belongs to one change at a time.
 - Protocols are released in their own package before testing. This happens after Gate 1.
 - Prototypes and test units may be made after Gate 1 and are marked not for sale. Production use waits for release and effectivity.
-- If scope grows, the Change Plan is revised and returns to Gate 1.
+- If a record must change that the plan does not list as changing, the Change Plan is revised and returns to Gate 1.
 - A minor change found to be major returns to Gate 1. Evidence is kept, but its relevance is reconfirmed.
+- After release, the change stays open until its follow-up actions are done and a Quality approver closes it.
 - A cancelled change keeps its history. Its open drafts are discarded.
 
 ## Example

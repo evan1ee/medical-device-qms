@@ -11,7 +11,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Pilot data runs on a test installation inside the company until then. Storage must support versioning and write protection | Project owner | Step 6 |
 | **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
 | **OD-7** | Approved AI tools, contracts and data rules | Project owner and quality lead | Step 5 |
-| **OD-8** | Questions that classify changes as administrative, minor or major | Quality and regulatory leads | Step 4 |
+| **OD-8** | Questions that classify changes as administrative, minor or major. [ADR-023](adr/ADR-023-how-changes-work.md) settles what makes a change major; a [proposal](domain/classification-questions-proposal.md) for the wording is ready to confirm or change | Quality and regulatory leads | Step 4 |
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |

@@ -58,6 +58,8 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 
 | Action | Who |
 |---|---|
+| Decide on a Change Request at triage, and close a finished change | A Quality approver or their delegate; at triage not the submitter |
+| Record the first view and final decision on the notified body | The Regulatory Lead |
 | Release an approved package | A Quality approver or their delegate |
 | Return or cancel a package, with a reason | Its creator or any approver |
 | Set up or end a delegation | The approver represented, or a Quality approver |

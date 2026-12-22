@@ -32,6 +32,15 @@ Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-ex
 
 All four parts are built. A risk management report can be written, approved and released with its PDF, and is marked when its data changes. Drawings with CAD files, supplier and external files and existing own documents can be controlled. The real document of Step 3 needs the pilot data; until then, an invented one is used.
 
+**Proposed order for Step 4** ([ADR-023](adr/ADR-023-how-changes-work.md)), each part with its screens and tests:
+
+1. Classification questions as a setting, Change Requests and triage, and the administrative and settings paths
+2. Change Plan with the impact search and the first view on the notified body, then Gate 1
+3. Execution: drafts held by a change, scope growth, Gate 2, the combined minor gate, effectivity and release
+4. Follow-up actions, closing, and the replay
+
+Nothing is built yet. Parts 1 to 3 use invented data and invented questions. The real questions need OD-8, and the replay needs OD-1 and OD-2.
+
 ### Choosing the pilot (OD-2)
 
 The owner chose **pilot part A** with **tolerance change 1**:
