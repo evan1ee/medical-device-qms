@@ -2,17 +2,28 @@ import Link from 'next/link';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
-import type { EvidenceLink, EvidenceSet, Link as TraceLink, ListedRecord, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
+import type { EvidenceLink, EvidenceSet, FileBlocks, Link as TraceLink, ListedRecord, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
+  const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
   return (
     <>
       <h1>Overview</h1>
+      {(blocked.length > 0 || files.overdue || unchecked > 0) && (
+        <section>
+          <h2>Problems with stored files</h2>
+          <ul>
+            {blocked.map((b) => <li key={b.id}><Link href="/evidence#blocked">{b.file.key} {b.file.name}</Link> is blocked, because malware was found in it</li>)}
+            {files.overdue && <li>The nightly malware check has not run for two days. Tell IT.</li>}
+            {unchecked > 0 && <li>The last nightly malware check had problems. See <Link href="/evidence#blocked">Evidence files</Link>.</li>}
+          </ul>
+        </section>
+      )}
       <section>
         <h2>Packages in progress</h2>
         {active.length === 0 ? <p className="soft">None. Start one under <Link href="/packages">Packages</Link>.</p> : <ul>{active.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}

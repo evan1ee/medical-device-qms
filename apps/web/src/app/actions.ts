@@ -183,6 +183,7 @@ export async function importRecords(_: FormState, d: Data): Promise<FormState> {
 export async function undoImport(_: FormState, d: Data) { return attempt(() => api('POST', `imports/${text(d, 'importId')}/undo`, { reason: text(d, 'reason') })); }
 export async function addImport(_: FormState, d: Data) { return attempt(async () => { await api('POST', `packages/${text(d, 'packageId')}/imports`, { importId: text(d, 'importId') }); }); }
 
+export async function liftBlock(_: FormState, d: Data) { return attempt(() => api('POST', `file-blocks/${text(d, 'blockId')}/lifting`, { reason: text(d, 'reason') })); }
 export async function uploadFile(_: FormState, d: Data) {
   const file = d.get('file');
   if (!(file instanceof File) || !file.name) return { error: 'Choose a file.' };

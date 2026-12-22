@@ -7,7 +7,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser test needs Chrome; set `CHROME_PATH` if it is not found. The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them.
+`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser test needs Chrome; set `CHROME_PATH` if it is not found. The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program.
 
 ## Running the API
 
@@ -34,13 +34,14 @@ npm run check
    | `FILE_S3_BUCKET` | Bucket, `qms-evidence` if not set |
    | `FILE_S3_KEY`, `FILE_S3_SECRET` | Credentials that can read and write objects, but not delete them |
 
-6. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
+6. Set up the [malware scanner](#malware-scanner). Without it no file is accepted. Tell the API where it is with `CLAMAV_HOST` and, if it is not 3310, `CLAMAV_PORT`.
+7. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
 
    ```bash
    DATABASE_URL=postgres://app@localhost/qms node apps/api/dist/main.js
    ```
 
-7. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
+8. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
 
    ```bash
    npm start -w @qms/web
@@ -71,10 +72,32 @@ Real pilot data is loaded only on a computer or server inside the company (ADR-0
 1. Install as described above, with a new database, storage bucket and passwords. Allow access only from the company network, over HTTPS.
 2. Back up the database with `pg_dump` and the storage bucket every day, to another machine. The two belong together: the database holds the hash of every file.
 3. Restore both to a second, empty installation once and open a record and a file there. A backup that was never restored doesn't count.
-4. Settle OD-1, OD-2, OD-3 and OD-15 in [open decisions](open-decisions.md).
+4. Settle OD-1, OD-2 and OD-3 in [open decisions](open-decisions.md).
 5. Enter the product, Risk Plan and FMEAs on screen and release them. Then import the template from the **Import** page.
 
 Never copy this database or its files to a development workspace or the code repository.
+
+## Malware scanner
+
+[ADR-020](adr/ADR-020-malware-scanning.md) explains the decision. The scanner is ClamAV's `clamd`. It needs 3 to 4 GB of memory.
+
+1. Install ClamAV and its updater, for example `clamav-daemon` and `clamav-freshclam` on Ubuntu.
+2. Use [`deploy/clamav/clamd.conf`](../deploy/clamav/clamd.conf) as its settings. ClamAV's own defaults are not enough: they accept protected files, macros and files above the size limits.
+3. Allow the updater to reach `database.clamav.net` every day. Signatures older than 3 days stop all uploads.
+4. If the scanner runs on another machine, change `TCPAddr` and allow only the QMS server to reach it, because the connection is not encrypted. Use the same time zone on both, because ClamAV gives its signature date without one.
+5. Keep any other antivirus away from the file storage. It could remove evidence.
+
+After every signature update, the QMS first sends harmless test files to the scanner. If it misses one of them, no file is accepted, and the message says what it missed.
+
+Every night, after the signature update, run the check of all stored files. A non-zero exit code means that a file was blocked or could not be checked.
+
+```bash
+node apps/worker/dist/main.js check-files
+```
+
+It needs `DATABASE_URL`, `CLAMAV_HOST`, `CLAMAV_PORT` if it is not 3310, and all five `FILE_S3_` settings. The Overview warns when the check has not run for two days.
+
+**Known limit:** ClamAV does not look at content above 2 GB inside an archive, and doesn't say so. The QMS refuses ZIP and Office files with such content, but cannot see it in a compressed archive inside another archive.
 
 ## Daily digest
 

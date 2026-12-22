@@ -62,6 +62,7 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Set up or end a delegation | The approver represented, or a Quality approver |
 | Record, sign and correct a test | The person who started it |
 | Close a deviation | A Quality approver or their delegate, but not the tester |
+| Lift the block of a file with a malware finding | A Quality approver or their delegate, after IT checked the file |
 | Sign a design review | Its participants |
 | Close a blocking review action | An Engineering or Quality approver or delegate, but not the action's owner |
 | Close another review action | Any signed-in user |

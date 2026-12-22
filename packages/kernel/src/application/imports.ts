@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import type { OldRatings } from '../domain/import.ts';
 import { auditEntries, imports, importSources, itemRevisions, items, revisionAuthors } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
-import type { FileStore } from './evidence-files.ts';
+import { ensureNotBlocked } from './file-blocks.ts';
+import { sha256Of, type CheckedFile, type FileStore } from './file-intake.ts';
 import { sourcesOf } from './import-sources.ts';
 import { nextKey, type ItemService } from './items.ts';
 import type { PackageService } from './packages.ts';
@@ -23,20 +23,20 @@ export class Imports {
   constructor(items: ItemService, trace: TraceService, packages: PackageService, store: FileStore | undefined) { this.#items = items; this.#trace = trace; this.#packages = packages; this.#store = store; }
 
   /** Stored before the import is recorded. If the import fails, an unused copy remains, but never an import without its file. */
-  async keepFile(importId: string, bytes: Uint8Array): Promise<void> { await this.#needStore().put(importId, bytes); }
+  async keepFile(importId: string, file: CheckedFile): Promise<void> { await this.#needStore().put(importId, file.bytes); }
 
   /** Records an import in the same transaction that created its drafts, so either everything exists or nothing does (IMP-1). */
-  async register(tx: Tx, input: { id: string; fileName: string; bytes: Uint8Array; authorIds: string[]; records: ImportedRecord[] }): Promise<string> {
-    const importedBy = userId(tx), authorIds = [...new Set(input.authorIds)].filter((id) => id !== importedBy), sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  async register(tx: Tx, input: { id: string; file: CheckedFile; authorIds: string[]; records: ImportedRecord[] }): Promise<string> {
+    const importedBy = userId(tx), authorIds = [...new Set(input.authorIds)].filter((id) => id !== importedBy), { name: fileName, bytes, sha256 } = input.file;
     ensure(input.records.length > 0, 'the file has no records');
     const key = await nextKey(tx, imports, 'IMP');
-    await tx.db.insert(imports).values({ id: input.id, key, fileName: input.fileName, size: input.bytes.length, sha256, authorIds, importedBy });
+    await tx.db.insert(imports).values({ id: input.id, key, fileName, size: bytes.length, sha256, authorIds, importedBy });
     for (const r of input.records) {
       ensure(r.document.trim() && r.documentRevision.trim() && r.place.trim() && r.oldNumber.trim(), 'every imported record needs its source', 'IMP-2');
       await tx.db.insert(importSources).values({ ...r, importId: input.id, contentHash: (await this.#items.revision(tx.db, r.revisionId)).contentHash });
       for (const author of authorIds) await tx.db.insert(revisionAuthors).values({ revisionId: r.revisionId, userId: author }).onConflictDoNothing(); // IND-1
     }
-    await tx.audit({ action: 'records imported', objectType: 'import', objectId: input.id, after: { key, fileName: input.fileName, sha256, authorIds, revisionIds: input.records.map((r) => r.revisionId) } });
+    await tx.audit({ action: 'records imported', objectType: 'import', objectId: input.id, after: { key, fileName, sha256, authorIds, revisionIds: input.records.map((r) => r.revisionId) } });
     return key;
   }
 
@@ -83,11 +83,13 @@ export class Imports {
       .innerJoin(itemRevisions, eq(itemRevisions.id, importSources.revisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId))
       .where(inArray(items.id, db.select({ id: itemRevisions.itemId }).from(itemRevisions).where(inArray(itemRevisions.status, [...inUse]))));
   }
-  /** Returns the original only if it still matches its recorded hash. */
-  async download(imported: Import): Promise<Uint8Array> {
+  /** Returns the original only if it is not blocked and still matches its recorded hash. */
+  async download(db: Db, importId: string): Promise<{ imported: Import; bytes: Uint8Array }> {
+    const imported = await this.import(db, importId);
+    await ensureNotBlocked(db, { importIds: [importId] });
     const bytes = await this.#needStore().get(imported.id);
-    if (createHash('sha256').update(bytes).digest('hex') !== imported.sha256) throw new DomainError(`the file of ${imported.key} no longer matches its recorded hash; tell the quality lead`);
-    return bytes;
+    if (sha256Of(bytes) !== imported.sha256) throw new DomainError(`the file of ${imported.key} no longer matches its recorded hash; tell the quality lead`);
+    return { imported, bytes };
   }
 
   async #records(db: Db, importId: string) {

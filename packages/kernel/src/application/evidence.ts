@@ -5,6 +5,7 @@ import { contentHash, type Json } from '../domain/hash.ts';
 import { evidenceState } from '../domain/record.ts';
 import { evidenceAssessments, evidenceLinks, evidenceSetEntries, evidenceSets, itemRevisions, items, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { nextKey, type ItemService } from './items.ts';
 import type { ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
 import type { RecordService } from './records.ts';
@@ -38,6 +39,16 @@ export class EvidenceService {
     return rows.some((r) => r.hash === current);
   }
 
+  /** FIL-3: blocked files that this record, or a record judged with it, relies on. */
+  async blocked(db: Db, recordId: string): Promise<string[]> {
+    if (!(await anyFileBlocked(db))) return [];
+    const fileIds: string[] = [];
+    for (const id of [recordId, ...(await (await this.#kind(db, recordId)).related(db, recordId))]) {
+      fileIds.push(...((await this.#records.handler((await this.#records.record(db, id)).type).files?.(db, (await this.#records.latest(db, id)).id)) ?? []));
+    }
+    return blockedFiles(db, { fileIds });
+  }
+
   /** Sends completed records for approval. The set is fixed from here on. */
   async submit(tx: Tx, input: { title: string; recordIds: string[] }): Promise<string> {
     ensure(input.title.trim(), 'a title is required');
@@ -60,7 +71,7 @@ export class EvidenceService {
     if (record.cancelledAt) return [`${record.key} was cancelled`];
     if ((await this.#records.latest(db, recordId)).status !== 'complete') problems.push(`${record.key} is not signed yet`);
     for (const id of rules.related) if ((await this.#records.latest(db, id)).status !== 'complete') problems.push(`${(await this.#records.record(db, id)).key} is still open`);
-    problems.push(...rules.problems.map((p) => `${record.key}: ${p}`));
+    problems.push(...[...rules.problems, ...(await this.blocked(db, recordId))].map((p) => `${record.key}: ${p}`));
     if (await this.approved(db, recordId)) problems.push(`${record.key} is already approved`);
     const [other] = await db.select({ key: evidenceSets.key }).from(evidenceSetEntries).innerJoin(evidenceSets, eq(evidenceSets.id, evidenceSetEntries.setId)).where(and(eq(evidenceSetEntries.recordId, recordId), eq(evidenceSets.status, 'in_review')));
     if (other) problems.push(`${record.key} is already in ${other.key}`);
@@ -73,6 +84,7 @@ export class EvidenceService {
     ensure(set.manifestHash === input.manifestHash, 'the content is not what was shown to the signer', 'SIG-1');
     const changed = await this.#changed(tx.db, set.id);
     ensure(changed.length === 0, `changed after it was submitted, so return ${set.key}: ${changed.join(', ')}`, 'SIG-2');
+    for (const e of await this.#entries(tx.db, set.id)) { const blocked = await this.blocked(tx.db, e.recordId); ensure(blocked.length === 0, blocked.join('; '), 'FIL-3'); }
     const facts = await this.#facts(tx.db, set.id), given = await this.#approvals(tx.db, set);
     ensure(this.#policy.required(facts).includes(input.approvalFunction), `${input.approvalFunction} approval is not needed for evidence`);
     ensure(!given.some((a) => a.approvalFunction === input.approvalFunction), `${input.approvalFunction} approval was already given`);
@@ -138,7 +150,8 @@ export class EvidenceService {
     ensure(dependent.status === 'draft' || dependent.status === 'released', 'this link can no longer be assessed');
     ensure(input.evidenceHash === (await this.evidenceHash(tx.db, record.id)), `${record.key} changed after you opened it; read it again`, 'REL-5');
     ensure(await this.approved(tx.db, record.id), `${record.key} is not approved as evidence`);
-    const { limits } = await this.#rules(tx.db, record.id);
+    const blocked = await this.blocked(tx.db, record.id), { limits } = await this.#rules(tx.db, record.id);
+    ensure(blocked.length === 0, `${record.key} cannot support a conclusion: ${blocked.join('; ')}`, 'FIL-3');
     ensure(limits.length === 0, `${record.key} cannot support a conclusion: ${limits.join('; ')}`, 'TST-3');
     await tx.db.insert(evidenceAssessments).values({ linkId: link.id, evidenceHash: input.evidenceHash, rationale: input.rationale, assessedBy: userId(tx) });
     if (dependent.status === 'draft') await this.#items.addAuthor(tx, dependent.id);
@@ -178,7 +191,7 @@ export class EvidenceService {
   }
   async #rules(db: Db, recordId: string) {
     const rules = await this.#kind(db, recordId);
-    return { related: await rules.related(db, recordId), problems: await rules.problems(db, recordId), performers: await rules.performers(db, recordId), limits: await rules.limits(db, recordId) };
+    return { related: await rules.related(db, recordId), problems: await rules.problems(db, recordId), performers: await rules.performers(db, recordId), limits: [...(await rules.limits(db, recordId)), ...(await this.blocked(db, recordId))] };
   }
   async #entries(db: Db, setId: string) { return db.select().from(evidenceSetEntries).where(eq(evidenceSetEntries.setId, setId)).orderBy(evidenceSetEntries.recordId); }
   async #changed(db: Db, setId: string): Promise<string[]> {

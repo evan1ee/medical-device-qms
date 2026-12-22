@@ -4,6 +4,7 @@ import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { records, recordVersions, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import { blockedFiles } from './file-blocks.ts';
 import { nextKey } from './items.ts';
 import type { Fact, IdentityConfirmations, RecordTypeHandler } from './ports.ts';
 
@@ -24,6 +25,7 @@ export class RecordService {
     if (this.#handlers.has(handler.type)) throw new Error(`record type already registered: ${handler.type}`);
     this.#handlers.set(handler.type, handler);
   }
+  handlers(): RecordTypeHandler[] { return [...this.#handlers.values()]; }
   handler(type: string): RecordTypeHandler {
     const handler = this.#handlers.get(type);
     if (!handler) throw new Error(`no handler for record type: ${type}`);
@@ -90,7 +92,7 @@ export class RecordService {
     const signer = userId(tx), version = await this.version(tx.db, input.versionId), record = await this.record(tx.db, version.recordId), handler = this.handler(record.type);
     ensure(version.status === 'open' && !record.cancelledAt, `${record.key} is not open for signature`, 'SIG-1');
     ensure(version.contentHash === input.contentHash && contentHash(await handler.loadContent(tx.db, version.id)) === version.contentHash, 'the content is not what was shown to the signer', 'SIG-1');
-    const problems = await handler.completionProblems(tx.db, version.id);
+    const problems = await this.#problems(tx.db, handler, version.id);
     ensure(problems.length === 0, `${record.key} is not ready to sign: ${problems.join('; ')}`);
     const { actingFor } = await handler.signer(tx.db, version.id, signer);
     const given = (await tx.db.select().from(signatures).where(and(eq(signatures.recordVersionId, version.id), eq(signatures.manifestHash, version.contentHash)))).map((s) => s.userId);
@@ -114,7 +116,7 @@ export class RecordService {
     const record = await this.record(db, recordId), handler = this.handler(record.type), versions: FullVersion[] = [];
     for (const v of await db.select().from(recordVersions).where(eq(recordVersions.recordId, recordId)).orderBy(desc(recordVersions.number))) versions.push(await this.full(db, v));
     const open = versions[0]!.status === 'open' && !record.cancelledAt;
-    return { record, versions, meaning: handler.meaning, problems: open ? await handler.completionProblems(db, versions[0]!.id) : [] };
+    return { record, versions, meaning: handler.meaning, problems: open ? await this.#problems(db, handler, versions[0]!.id) : [] };
   }
   async list(db: Db, type: string) {
     const result = [];
@@ -122,6 +124,7 @@ export class RecordService {
     return result;
   }
 
+  async #problems(db: Db, handler: RecordTypeHandler, versionId: string): Promise<string[]> { return [...(await handler.completionProblems(db, versionId)), ...(await blockedFiles(db, { fileIds: (await handler.files?.(db, versionId)) ?? [] }))]; }
   async #writable(tx: Tx, versionId: string): Promise<RecordVersion> {
     const version = await this.version(tx.db, versionId), record = await this.record(tx.db, version.recordId);
     if (version.status !== 'open' || record.cancelledAt) throw new DomainError(`${record.key} is closed; correct it instead`, { rule: 'REL-5' });

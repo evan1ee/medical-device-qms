@@ -34,6 +34,11 @@ export type Me = { id: string; name: string; approvalFunctions: string[] };
 export type Person = { id: string; name: string; active: boolean };
 
 export type EvidenceFile = { id: string; key: string; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string };
+export type FileBlock = {
+  id: string; file: { kind: 'evidence' | 'import'; id: string; key: string; name: string }; finding: string; foundAt: string;
+  lifted: { by: string; at: string; reason: string } | null; usedBy: { kind: 'item' | 'record'; id: string; key: string; label: string; status: string }[];
+};
+export type FileBlocks = { blocks: FileBlock[]; lastCheck: { checkedAt: string; files: number; clean: number; problems: string[] } | null; overdue: boolean };
 export type QualityRecord = { id: string; type: string; key: string; createdBy: string; createdAt: string; cancelledAt: string | null; cancelReason: string | null };
 export type Version<C = unknown> = { id: string; number: number; status: 'open' | 'complete'; contentHash: string; correctionReason: string | null; completedAt: string | null; content: C; facts: Fact[]; signatures: Signature[] };
 export type ListedRecord<C = unknown> = { record: QualityRecord; latest: Version<C> };

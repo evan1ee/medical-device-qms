@@ -9,7 +9,13 @@
 
 A hash proves that a file has not changed since upload. It does not prove that the content was true.
 
-Files are untrusted. They are only ever downloaded, never opened in the page, and are not yet scanned for malware. [ADR-020](../adr/ADR-020-malware-scanning.md) decides how they will be. Until this is built, only invented files may be uploaded.
+Files are untrusted. They are only ever downloaded, never opened in the page, and are [checked for malware](../adr/ADR-020-malware-scanning.md):
+
+- **At upload,** only a file that the scanner clearly found clean is stored.
+- **Every night,** all stored files are checked again. A file with a finding is blocked but stays unchanged. A file that could not be checked is reported, not blocked.
+- **A blocked file** cannot be downloaded. It stops signatures on quality records, evidence approvals, new conclusions, and the approval and release of packages that rely on it. For an imported draft, this includes its Excel file.
+- **What was already approved** stays valid. The **Evidence files** page lists everything that uses the file.
+- **A block ends** when a Quality approver lifts it, or when the records use another file. A blocked import is undone and imported again.
 
 ## Signing
 

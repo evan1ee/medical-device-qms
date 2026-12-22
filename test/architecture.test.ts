@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 const root = join(import.meta.dirname, '..');
 const files = globSync(['packages/**/src/**/*.ts', 'apps/*/src/**/*.{ts,tsx}'], { cwd: root, exclude: (f) => String(f).includes('node_modules') }).map((path) => {
   const text = readFileSync(join(root, path), 'utf8');
-  return { path, imports: [...text.matchAll(/\b(?:from|import)\b\s*\(?\s*'([^']+)'/g)].map((m) => m[1]!) };
+  return { path, imports: [...text.matchAll(/(?<!')\b(?:from|import)\b\s*\(?\s*'([^']+)'/g)].map((m) => m[1]!) };
 });
 const violations = (inside: RegExp, forbidden: (target: string) => boolean) => files.filter((f) => inside.test(f.path)).flatMap((f) => f.imports.filter(forbidden).map((i) => `${f.path} imports ${i}`));
 

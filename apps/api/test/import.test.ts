@@ -3,9 +3,9 @@ import { sql } from 'drizzle-orm';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
-import type { Actor, Tx } from '@qms/kernel';
+import { FileChecks, type Actor, type Tx } from '@qms/kernel';
 import type { MappingEntry } from '@qms/risk';
-import { testDatabase } from '@qms/testing';
+import { eicar, testDatabase, testScanner } from '@qms/testing';
 import { ExcelImport, ImportRefused } from '../src/import/excel-import.ts';
 import { createApp, Services } from '../src/index.ts';
 import { examplePlan } from '../../../packages/contexts/risk/test/example-plan.ts';
@@ -14,10 +14,10 @@ import { holder, importFile, type Rows } from './import-file.ts';
 type Person = Extract<Actor, { kind: 'user' }>;
 let db: Awaited<ReturnType<typeof testDatabase>>, s: Services, excel: ExcelImport, who: Record<'ada' | 'eva' | 'quinn' | 'ben', Person>;
 let app: INestApplication, base: string, product: string, fmea: string;
-const stored = new Map<string, Uint8Array>(), password = 'temporary-password';
+const stored = new Map<string, Uint8Array>(), scanner = testScanner(), password = 'temporary-password';
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  s = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! });
+  s = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, scanner);
   excel = new ExcelImport(s);
   const user = (username: string, ...functions: ('engineering' | 'risk' | 'quality')[]) => ({ username, fullName: `Full ${username}`, temporaryPassword: password, systemAdministrator: username === 'ada', functions: functions.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [user('ada'), user('eva', 'engineering', 'risk'), user('quinn', 'quality'), user('ben')] });
@@ -36,10 +36,10 @@ const run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = who.ada) => s.uow.r
 const newFmea = async () => (await run((tx) => s.risk.fmeas.create(tx, { productItemId: product, name: 'Holder design', type: 'design', scope: 'All' }))).key;
 const newProduct = async () => { product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId; };
 const input = (authorIds: string[] = []) => ({ fileName: 'old.xlsx', productItemId: product, authorIds });
-const preview = async (rows: Rows) => excel.preview(input(), await importFile(rows));
+const preview = async (rows: Rows) => excel.preview(who.ada, input(), await importFile(rows));
 /** Previews a file and imports it. */
 async function load(rows: Rows, authorIds: string[] = []) {
-  const bytes = await importFile(rows), { hash, problems } = await excel.preview(input(authorIds), bytes);
+  const bytes = await importFile(rows), { hash, problems } = await excel.preview(who.ada, input(authorIds), bytes);
   if (!hash) throw new ImportRefused(problems);
   return excel.run(who.ada, { ...input(authorIds), previewHash: hash }, bytes);
 }
@@ -86,7 +86,7 @@ describe('the preview', () => {
   });
   test('IMP-1: only what was previewed is imported', async () => {
     const need = (await view((await load({ 'User needs': [{ oldNumber: 'UN 5', statement: 'Quiet' }] })).id)).records[0]!;
-    const file = (statement: string) => importFile({ 'Design inputs': [{ ...holder()['Design inputs'][0]!, statement, riskControls: '', userNeeds: need.key }] }), bytes = await file('One'), { hash } = await excel.preview(input(), bytes);
+    const file = (statement: string) => importFile({ 'Design inputs': [{ ...holder()['Design inputs'][0]!, statement, riskControls: '', userNeeds: need.key }] }), bytes = await file('One'), { hash } = await excel.preview(who.ada, input(), bytes);
     const before = await count(), attempt = (over: Partial<ReturnType<typeof input>> = {}, b = bytes) => excel.run(who.ada, { ...input(), ...over, previewHash: hash! }, b);
     await expect(attempt({}, await file('Two'))).rejects.toMatchObject({ rule: 'IMP-1' });
     await expect(attempt({ authorIds: [who.ben.id] })).rejects.toMatchObject({ rule: 'IMP-1' });
@@ -337,10 +337,10 @@ describe('IMP-2: approvers sign the record together with its source', () => {
     await expect(run((tx) => tx.db.execute(sql`insert into kernel.import_sources values (${released}, ${id}, 'Parts', 9, 'x', ${product}, 'x', 'x', 'x', null, 'x')`))).rejects.toMatchObject({ cause: { message: expect.stringContaining('REL-1') } });
   });
   test('the original file is kept, and a changed copy is noticed', async () => {
-    const { id } = await load({ 'Parts': [{ oldNumber: 'P-4' }] }), imported = await s.uow.read((d) => s.imports.import(d, id));
-    expect(await s.imports.download(imported)).toEqual(stored.get(id));
+    const { id } = await load({ 'Parts': [{ oldNumber: 'P-4' }] }), download = () => s.uow.read((d) => s.imports.download(d, id));
+    expect((await download()).bytes).toEqual(stored.get(id));
     stored.set(id, new Uint8Array([1]));
-    await expect(s.imports.download(imported)).rejects.toThrow('no longer matches its recorded hash');
+    await expect(download()).rejects.toThrow('no longer matches its recorded hash');
   });
 });
 
@@ -386,4 +386,31 @@ test('over HTTP: template, import, listed errors and download', async () => {
     expect(new Uint8Array(await back.arrayBuffer())).toEqual(file);
     expect((await fetch(`${base}imports/${id}/undo`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{"reason":"again"}' })).status).toBe(204);
   }
+});
+
+describe('malware in import files', () => {
+  test('FIL-1, FIL-2: a file is checked before it is read, for the preview and for the import', async () => {
+    const bytes = await importFile({ 'Parts': [{ oldNumber: 'M-1' }] }), { hash } = await excel.preview(who.ada, input(), bytes), before = await count(), files = stored.size;
+    const attempts = [() => excel.preview(who.ada, input(), bytes), () => excel.run(who.ada, { ...input(), previewHash: hash! }, bytes)];
+    scanner.down = true;
+    try { for (const attempt of attempts) await expect(attempt()).rejects.toMatchObject({ rule: 'FIL-1' }); } finally { scanner.down = false; }
+    expect(await count()).toBe(before);
+    await expect(excel.preview(who.ada, input(), eicar)).rejects.toMatchObject({ rule: 'FIL-2' });
+    await expect(excel.run(who.ada, { ...input(), previewHash: 'x' }, eicar)).rejects.toMatchObject({ rule: 'FIL-2' });
+    expect([await count(), stored.size]).toEqual([before + 2, files]); // Only the two audit entries.
+  });
+  test('FIL-3: the records of a blocked import cannot be submitted, and its file cannot be downloaded', async () => {
+    const { id } = await load({ 'User needs': [{ oldNumber: 'M-2', statement: 'Need', source: 'Study' }] }), key = (await view(id)).key;
+    const p = await run(async (tx) => { const pkg = await s.packages.create(tx, { kind: 'baseline', title: 'Baseline' }); await s.imports.addToPackage(tx, id, pkg); return pkg; });
+    const problems = async () => (await s.uow.read((d) => s.packages.view(d, p))).problems.filter((t) => t.includes('FIL-3'));
+    expect(await problems()).toEqual([]);
+    const store = { put: async () => {}, get: async (k: string) => stored.get(k)! };
+    await new FileChecks(s.uow, store, { scan: async (b) => (b === stored.get(id) ? { result: 'malware', finding: 'Test.Late', signatures: 'Test/2' } : { result: 'clean', signatures: 'Test/2' }) }).run({ kind: 'system', name: 'Nightly file check' });
+    expect(await problems()).toEqual([expect.stringContaining(key)]);
+    await expect(s.uow.read((d) => s.imports.download(d, id))).rejects.toMatchObject({ rule: 'FIL-3' });
+    const { blocks } = await s.uow.read((d) => s.fileBlocks.overview(d));
+    expect(blocks).toMatchObject([{ file: { kind: 'import', key }, usedBy: [{ kind: 'item', status: 'draft' }] }]);
+    await run((tx) => s.fileBlocks.lift(tx, blocks[0]!.id, 'IT checked it: false alarm'), who.quinn);
+    expect(await problems()).toEqual([]);
+  });
 });

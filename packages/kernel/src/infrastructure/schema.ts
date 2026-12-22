@@ -222,3 +222,27 @@ export const importSources = kernel.table('import_sources', {
   /** The content as imported, to show whether someone changed it since. */
   contentHash: text('content_hash').notNull(),
 }, (t) => [index('import_sources_import').on(t.importId)]);
+
+/** Malware found in a stored file. One row for each file and finding; lifting it covers only that finding (FIL-4). */
+export const fileBlocks = kernel.table('file_blocks', {
+  id: uuid().primaryKey(),
+  evidenceFileId: uuid('evidence_file_id').references(() => evidenceFiles.id),
+  importId: uuid('import_id').references(() => imports.id),
+  finding: text().notNull(),
+  /** The scanner and its signature version. */
+  signatures: text().notNull(),
+  foundAt: at('found_at').notNull().defaultNow(),
+  liftedBy: uuid('lifted_by'),
+  liftedAt: at('lifted_at'),
+  liftReason: text('lift_reason'),
+}, (t) => [uniqueIndex('file_blocks_evidence_finding').on(t.evidenceFileId, t.finding), uniqueIndex('file_blocks_import_finding').on(t.importId, t.finding)]);
+
+/** Each nightly check of all stored files. */
+export const fileChecks = kernel.table('file_checks', {
+  id: uuid().primaryKey(),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+  files: integer().notNull(),
+  clean: integer().notNull(),
+  /** Files that could not be checked, and why. */
+  problems: text().array().notNull(),
+});

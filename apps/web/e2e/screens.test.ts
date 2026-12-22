@@ -7,19 +7,21 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
+import { FileChecks } from '@qms/kernel';
 import { holder, importFile } from '../../api/test/import-file.ts';
-import { freePort, testDatabase } from '@qms/testing';
+import { eicar, freePort, testDatabase, testScanner } from '@qms/testing';
 
 // CHROME_PATH, or the browser of the development container, or an installed Chrome.
 const container = '/opt/pw-browsers/chromium', executablePath = process.env.CHROME_PATH ?? (existsSync(container) ? container : undefined);
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
-const errors: string[] = [], stored = new Map<string, Uint8Array>();
-let control: string;
+const errors: string[] = [], stored = new Map<string, Uint8Array>(), scanner = testScanner();
+let control: string, checkFiles: () => Promise<unknown>;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  const services = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! });
+  const store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner);
+  checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
@@ -308,6 +310,12 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Raw data.csv' }).click()]);
   expect(download.suggestedFilename()).toBe('Raw data.csv');
 
+  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Infected.txt', mimeType: 'text/plain', buffer: eicar });
+  await ada.getByLabel('What it is').fill('Report'); await ada.getByLabel('Where it comes from').fill('Laboratory');
+  await ada.getByRole('button', { name: 'Upload' }).click();
+  await ada.locator('p[role=alert]', { hasText: 'malware' }).waitFor();
+  expect(await ada.getByRole('cell', { name: 'Infected.txt' }).count()).toBe(0);
+
   const run = async (second: string, result: string) => {
     await nav(ada, 'Tests');
     await choose(ada, 'Protocol', protocol); await choose(ada, 'Tested item', output);
@@ -377,6 +385,29 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await nav(quinn, 'Traceability');
   await quinn.getByText('passed, approved').first().waitFor();
   await shot(quinn, 'trace-tests');
+
+  // Later, the nightly check recognizes malware in the raw data that both tests rely on.
+  scanner.known.set('1'.repeat(1_000_000), 'Test.Late');
+  await checkFiles();
+  await nav(quinn, 'Overview');
+  await quinn.getByText(/relies on .*is blocked because malware/).first().waitFor();
+  await shot(quinn, 'overview-blocked');
+  await quinn.getByRole('link', { name: 'EF-001 Raw data.csv' }).click();
+  await quinn.getByRole('heading', { name: 'EF-001 Raw data.csv is blocked' }).waitFor();
+  expect(await quinn.getByRole('link', { name: 'Raw data.csv', exact: true }).count()).toBe(0);
+  await quinn.getByRole('link', { name: passed.key }).waitFor();
+  await quinn.getByText('Lift the block', { exact: true }).first().click();
+  await shot(quinn, 'file-blocked');
+  await nav(ada, 'Evidence files');
+  await ada.getByText('Lift the block', { exact: true }).first().click();
+  await ada.getByLabel('Reason', { exact: false }).first().fill('Looks fine');
+  await ada.getByRole('button', { name: 'Lift the block' }).click();
+  await ada.locator('p[role=alert]', { hasText: 'only a Quality approver' }).waitFor();
+  await quinn.getByLabel('Reason', { exact: false }).first().fill('Ida from IT checked it on 2026-03-05: false alarm');
+  await quinn.getByRole('button', { name: 'Lift the block' }).click();
+  await quinn.getByRole('link', { name: 'Raw data.csv', exact: true }).waitFor();
+  await quinn.getByText('Lifted blocks').click();
+  await quinn.getByText(/Lifted by Quinn Quality/).waitFor();
   expect(errors).toEqual([]);
 });
 

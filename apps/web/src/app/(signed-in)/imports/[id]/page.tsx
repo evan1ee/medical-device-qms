@@ -3,11 +3,11 @@ import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindByType, time } from '../../../../lib/kinds.ts';
-import type { ImportView, Person } from '../../../../lib/types.ts';
+import type { FileBlocks, ImportView, Person } from '../../../../lib/types.ts';
 import { undoImport } from '../../../actions.ts';
 
 export default async function ImportPage({ params }: { params: Promise<{ id: string }> }) {
-  const [i, people] = await Promise.all([get<ImportView>(`imports/${(await params).id}`), get<Person[]>('users')]);
+  const [i, people, { blocks }] = await Promise.all([get<ImportView>(`imports/${(await params).id}`), get<Person[]>('users'), get<FileBlocks>('file-blocks')]);
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? 'Unknown';
   return (
     <>
@@ -16,7 +16,7 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
         <dl>
           <div><dt>Imported by</dt><dd>{name(i.importedBy)}, {time(i.importedAt)}</dd></div>
           <div><dt>Other authors</dt><dd>{i.authorIds.map(name).join(', ') || 'None named'}</dd></div>
-          <div><dt>Original file</dt><dd><a href={`/files/imports/${i.id}`} download>Download</a></dd></div>
+          <div><dt>Original file</dt><dd>{blocks.some((b) => b.file.id === i.id && !b.lifted) ? <>Blocked, because malware was found in it. See <Link href="/evidence#blocked">Evidence files</Link>.</> : <a href={`/files/imports/${i.id}`} download>Download</a>}</dd></div>
           {i.undoneAt && <div><dt>Undone by</dt><dd>{name(i.undoneBy!)}, {time(i.undoneAt)}: {i.undoReason}</dd></div>}
         </dl>
       </section>

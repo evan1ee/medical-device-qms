@@ -46,7 +46,7 @@ export class RiskManagement {
       facts: (line, db, revisionId) => this.#lineFacts(db, line, revisionId),
     });
     this.conclusions = new ControlledContent(items, {
-      type: 'risk.control_conclusion', prefix: 'CC', approvalClass: 'risk', table: controlConclusions,
+      type: 'risk.control_conclusion', prefix: 'CC', approvalClass: 'risk', table: controlConclusions, files: (c) => c.fileIds,
       problems: (c, db, revisionId) => this.#conclusionProblems(db, c, revisionId),
       facts: async (c, db, revisionId) => [{ label: 'Concludes on', value: (await this.#conclusionLinks(db, revisionId)).control?.upstreamKey ?? 'No control linked yet' }],
     });

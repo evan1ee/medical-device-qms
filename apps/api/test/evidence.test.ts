@@ -4,7 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { S3FileStore } from '@qms/kernel';
-import { startObjectStore, testDatabase } from '@qms/testing';
+import { startObjectStore, testDatabase, testScanner } from '@qms/testing';
 import { createApp, Services } from '../src/index.ts';
 
 // Needs Versity S3 Gateway; CI always runs this. Set VERSITYGW to its path.
@@ -13,7 +13,7 @@ describe.skipIf(!process.env.VERSITYGW && !process.env.CI)('evidence files over 
   beforeAll(async () => {
     [db, storage] = await Promise.all([testDatabase(inject('postgresUrl')), startObjectStore()]);
     await storage.s3.send(new CreateBucketCommand({ Bucket: 'evidence' }));
-    const services = new Services(db.app, new S3FileStore(storage.s3, 'evidence'));
+    const services = new Services(db.app, new S3FileStore(storage.s3, 'evidence'), testScanner());
     await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
       { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
       { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },

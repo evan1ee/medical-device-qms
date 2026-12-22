@@ -21,7 +21,7 @@ Each step ends with something demonstrable. No dates are given, because staffing
 
 Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-excel-import-and-pilot-data.md)). All of it uses invented data. What remains:
 
-- **Load the pilot subsystem** on a test installation inside the company. This needs OD-1, OD-2 and OD-3, and OD-15 before the first real file.
+- **Load the pilot subsystem** on a test installation inside the company. This needs OD-1, OD-2 and OD-3, and the [malware scanner](development.md#malware-scanner) running there.
 
 ### Choosing the pilot (OD-2)
 

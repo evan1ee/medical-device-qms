@@ -17,7 +17,7 @@ flowchart LR
 
 - **Next.js** contains UI only and never connects to the database. It calls the API as the signed-in person; the session stays in a cookie that page scripts cannot read.
 - **NestJS** exposes REST and MCP. Both call the same use cases.
-- **Worker** shares the backend code and handles PDFs, notifications, digests and the outbox.
+- **Worker** shares the backend code and handles PDFs, notifications, digests, the nightly malware check and the outbox.
 - **Polling** is enough at first; no real-time channel is needed.
 
 ## Repository layout
@@ -78,7 +78,7 @@ PDFs are produced before signing, so no slow file work happens in this transacti
 - Agents use short-lived access tokens limited to one task, never a user's password.
 - Region, endpoints and storage locations are configuration, so the system can run in the EU or elsewhere.
 - The application's database account cannot alter audit entries or change table definitions.
-- Uploaded files are scanned and treated as untrusted.
+- Uploaded files are treated as untrusted and [checked for malware](adr/ADR-020-malware-scanning.md) by a ClamAV service inside the company network.
 - Development, test and validated production are separate. Production data is not copied down.
 - Database and files can be restored to a consistent point, and this is tested before go-live and periodically.
 - Supabase is only a PostgreSQL host, with its Data API disabled. Development, tests and production use [PostgreSQL 17](adr/ADR-012-postgresql-17.md); automated tests run on the standard version.

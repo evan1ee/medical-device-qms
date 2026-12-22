@@ -20,6 +20,8 @@ export interface ItemTypeHandler {
   facts?(db: Db, revisionId: string): Promise<Fact[]>;
   /** Revisions of this type whose content refers to the item. Stops an item in use from being withdrawn. */
   referrers?(db: Db, itemId: string): Promise<string[]>;
+  /** Evidence files this content relies on. A blocked one stops new approvals (FIL-3). */
+  files?(db: Db, revisionId: string): Promise<string[]>;
   /** Optional work in the release transaction. An error cancels the whole release. */
   onRelease?(tx: Tx, revisionId: string): Promise<void>;
 }
@@ -48,6 +50,8 @@ export interface RecordTypeHandler {
   /** Whether these signatures complete the record. */
   isComplete(db: Db, versionId: string, signers: string[]): Promise<boolean>;
   facts?(db: Db, versionId: string): Promise<Fact[]>;
+  /** Evidence files this record relies on. A blocked one stops new signatures (FIL-3). */
+  files?(db: Db, versionId: string): Promise<string[]>;
   /** Present only if the record is approved as evidence. */
   evidence?: {
     /** Records that belong to this one and are judged with it. */

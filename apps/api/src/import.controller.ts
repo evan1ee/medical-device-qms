@@ -30,9 +30,9 @@ export class ImportController {
 
   /** Shows what an import would do. It stores nothing. */
   @Post('imports/preview') @HttpCode(200) @ApiConsumes('multipart/form-data') @UseInterceptors(file())
-  preview(@Body({ schema: details }) b: z.infer<typeof details>, @UploadedFile() file?: Uploaded) {
+  preview(@CurrentSession() u: Session, @Body({ schema: details }) b: z.infer<typeof details>, @UploadedFile() file?: Uploaded) {
     if (!file) throw new BadRequestException('choose a file');
-    return this.#excel.preview(input(b), file.buffer);
+    return this.#excel.preview(u.actor, input(b), file.buffer);
   }
   @Post('imports') @ApiConsumes('multipart/form-data') @UseInterceptors(file())
   async run(@CurrentSession() u: Session, @Body({ schema: confirmed }) b: z.infer<typeof confirmed>, @UploadedFile() file?: Uploaded) {
@@ -48,7 +48,7 @@ export class ImportController {
   @Post('packages/:id/imports') async addToPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) packageId: string, @Body({ schema: chosen }) b: z.infer<typeof chosen>) { return { added: await this.s.uow.run(u.actor, (tx) => this.s.imports.addToPackage(tx, b.importId, packageId)) }; }
   @Get('imports/:id/content') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')
   async content(@Param('id', { schema: id }) importId: string) {
-    const imported = await this.s.uow.read((db) => this.s.imports.import(db, importId));
-    return new StreamableFile(await this.s.imports.download(imported), attachment(imported.fileName));
+    const { imported, bytes } = await this.s.uow.read((db) => this.s.imports.download(db, importId));
+    return new StreamableFile(bytes, attachment(imported.fileName));
   }
 }

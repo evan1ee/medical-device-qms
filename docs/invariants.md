@@ -67,6 +67,15 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **IMP-2** | Every imported record keeps its original document, revision and place. They never change, and approvers sign them with the record. |
 | **IMP-3** | An import refers to existing records only by system number, and only to one record of the right kind and product that is in use. A system number never changes. |
 
+## Uploaded files
+
+| ID | Rule |
+|---|---|
+| **FIL-1** | A file gets in only after a scanner with current signatures clearly found it clean. No clear result means refusal. |
+| **FIL-2** | A file with malware is never stored. The attempt is recorded in the audit trail. |
+| **FIL-3** | A file found infected later is blocked, not changed. While blocked it cannot be downloaded, and nothing that relies on it can be signed, approved or released. |
+| **FIL-4** | Only a Quality approver lifts a block, with a reason. It covers only that file and that finding. Blocks are never deleted. |
+
 ## Change
 
 | ID | Rule |

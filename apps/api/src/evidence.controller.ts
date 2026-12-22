@@ -47,6 +47,10 @@ export class EvidenceController {
   @Post('evidence-links/:id/assessments') @HttpCode(204) assess(@CurrentSession() u: Session, @Param('id', { schema: id }) linkId: string, @Body({ schema: assessment }) b: z.infer<typeof assessment>) { return this.s.uow.run(u.actor, (tx) => this.s.evidence.assess(tx, { ...b, linkId })); }
   @Post('evidence-links/:id/removal') @HttpCode(204) unlink(@CurrentSession() u: Session, @Param('id', { schema: id }) linkId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.evidence.remove(tx, linkId, b.reason)); }
 
+  /** Files in which malware was found after they were stored, and the last nightly check. */
+  @Get('file-blocks') blocks() { return this.s.uow.read((db) => this.s.fileBlocks.overview(db)); }
+  @Post('file-blocks/:id/lifting') @HttpCode(204) lift(@CurrentSession() u: Session, @Param('id', { schema: id }) blockId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.fileBlocks.lift(tx, blockId, b.reason)); }
+
   @Get('evidence-files') files() { return this.s.uow.read((db) => this.s.files.list(db)); }
   @Post('evidence-files') @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxFileBytes, files: 1, fields: 10, fieldSize: 20_000 } }))
   upload(@CurrentSession() u: Session, @Body({ schema: fileDetails }) b: z.infer<typeof fileDetails>, @UploadedFile() file?: { buffer: Uint8Array }) {

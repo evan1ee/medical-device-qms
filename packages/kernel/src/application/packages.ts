@@ -6,6 +6,7 @@ import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePa
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { EvidenceService } from './evidence.ts';
+import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { sourcesOf } from './import-sources.ts';
 import type { ItemService } from './items.ts';
 import type { Approval, ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
@@ -109,6 +110,7 @@ export class PackageService {
     const { hash } = await this.manifest(tx.db, pkg.id);
     ensure(hash === input.manifestHash, 'the content is not what was shown to the signer', 'SIG-1');
     ensure((input.meaning === 'approved') === (approvalFunction !== null), 'an approval, and only an approval, names the function it is given for', 'SIG-1');
+    if (approvalFunction) { const blocked = await this.#blocked(tx.db, pkg.id, true); ensure(blocked.length === 0, blocked.join('; '), 'FIL-3'); }
     await this.#identity.consume(tx, input.confirmation, { subjectId: pkg.id, manifestHash: hash, meaning: input.meaning, approvalFunction });
 
     let actingFor: { id: string; name: string } | null = null;
@@ -243,6 +245,7 @@ export class PackageService {
     }
     for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
     for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, entries: entries.filter((e) => e.entry.action === 'release') })));
+    problems.push(...(await this.#blocked(db, pkg.id, false)));
     // TRC-5: links from the released items, and links to them from items that stay as they are.
     for (const l of await this.#trace.links(db, { dependentRevisionIds: [...releasing] }, projected)) if (l.state === 'suspect') problems.push(`${l.dependentKey} has a suspect link to ${l.upstreamKey} (TRC-5)`);
     for (const l of await this.#trace.links(db, { upstreamItemIds: [...projected.keys()] }, projected)) {
@@ -251,6 +254,17 @@ export class PackageService {
     return problems;
   }
 
+  /** FIL-3: blocked files that items about to be released rely on. A release already reports evidence through its links. */
+  async #blocked(db: Db, packageId: string, withEvidence: boolean): Promise<string[]> {
+    if (!(await anyFileBlocked(db))) return [];
+    const entries = (await this.#entries(db, packageId)).filter((e) => e.entry.action === 'release'), sources = await sourcesOf(db, entries.map((e) => e.revision.id)), problems: string[] = [];
+    for (const { item, revision } of entries) {
+      const source = sources.get(revision.id), blocked = await blockedFiles(db, { fileIds: (await this.#items.handler(item.type).files?.(db, revision.id)) ?? [], importIds: source ? [source.importId] : [] });
+      if (withEvidence) for (const l of await this.#evidence.links(db, { dependentRevisionIds: [revision.id] })) blocked.push(...(await this.#evidence.blocked(db, l.recordId)));
+      problems.push(...blocked.map((p) => `${item.key}: ${p}`));
+    }
+    return problems;
+  }
   async #open(db: Db, packageId: string): Promise<Package> {
     const pkg = await this.package(db, packageId);
     ensure(pkg.status === 'open', 'the package is not open for changes', 'SIG-2');

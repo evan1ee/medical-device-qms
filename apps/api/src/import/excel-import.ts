@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { DERIVED_FROM, FULFILLS } from '@qms/design';
-import { contentHash, ensure, revisionLabel, type Actor, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
+import { contentHash, ensure, revisionLabel, type Actor, type CheckedFile, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
 import { REDUCED_BY, type Classification, type ControlType, type Hazard, type NewHazards, type TriggerType } from '@qms/risk';
 import type { Services } from '../services.ts';
 import { columnsOf, numbersIn, readRows, type Field, type Row } from './rows.ts';
@@ -38,8 +38,8 @@ export class ExcelImport {
   constructor(private readonly s: Services) {}
 
   /** What an import would do, or why it is refused. Nothing is stored. */
-  async preview(input: Input, bytes: Uint8Array): Promise<Preview> {
-    const { rows, resolved, problems, hash } = await this.#check(input, bytes), existing = new Map<string, Preview['existing'][number]>();
+  async preview(actor: Actor, input: Input, bytes: Uint8Array): Promise<Preview> {
+    const file = await this.s.intake.check(actor, 'import', input.fileName, bytes), { rows, resolved, problems, hash } = await this.#check(input, file), existing = new Map<string, Preview['existing'][number]>();
     const system = ({ itemId, key, title, label, status }: Existing) => ({ itemId, key, title, label, status });
     const records = rows.map((r) => {
       const fmea = resolved.fmeaOf.get(r), columns = columnsOf(r.sheet), links: PreviewLink[] = [];
@@ -62,15 +62,15 @@ export class ExcelImport {
       if (plan.problems.length) throw new ImportRefused(plan.problems);
       ensure(plan.hash === input.previewHash, 'the file, your choices or a linked record changed after the preview; preview the import again', 'IMP-1');
     };
-    const checked = await this.#check(input, bytes);
+    const file = await this.s.intake.check(actor, 'import', input.fileName, bytes), checked = await this.#check(input, file);
     confirm(checked);
     const id = randomUUID();
-    await this.s.imports.keepFile(id, bytes);
+    await this.s.imports.keepFile(id, file);
     return this.s.uow.run(actor, async (tx) => {
-      const plan = await this.#plan(tx.db, input, bytes, checked.rows, []), { rows, resolved } = plan; // Again, because records can change in between.
+      const plan = await this.#plan(tx.db, input, file, checked.rows, []), { rows, resolved } = plan; // Again, because records can change in between.
       confirm(plan);
       const created = await this.#create(tx, rows, resolved);
-      const key = await this.s.imports.register(tx, { id, fileName: input.fileName, bytes, authorIds: input.authorIds, records: rows.map((r) => {
+      const key = await this.s.imports.register(tx, { id, file, authorIds: input.authorIds, records: rows.map((r) => {
         const v = r.values, old = { severity: v.oldSeverity ?? '', occurrence: v.oldOccurrence ?? '', detection: v.oldDetection ?? '', rpn: v.oldRPN ?? '' };
         return { revisionId: created.get(r)!.revisionId, sheet: r.sheet, row: r.row, oldNumber: v.oldNumber!, scopeItemId: resolved.fmeaOf.get(r)?.itemId ?? resolved.product, document: v.document!, documentRevision: v.documentRevision!, place: v.place!, oldRatings: Object.values(old).some(Boolean) ? old : null };
       }) });
@@ -78,19 +78,19 @@ export class ExcelImport {
     });
   }
 
-  async #check(input: Input, bytes: Uint8Array): Promise<Plan> {
+  async #check(input: Input, file: CheckedFile): Promise<Plan> {
     const active = new Set((await this.s.accounts.list()).filter((u) => u.active).map((u) => u.id));
     ensure(input.authorIds.every((a) => active.has(a)), 'every named author needs an active account');
     let rows: Row[] = [], problems: Problem[];
     try {
-      const workbook = await readWorkbook(bytes);
+      const workbook = await readWorkbook(file.bytes);
       problems = workbook.problems;
       if (!problems.some((p) => p.row === null)) { const read = readRows(workbook.sheets); rows = read.rows; problems = [...problems, ...read.problems]; }
     } catch (e) {
       if (!(e instanceof UnreadableFile)) throw e;
       problems = [{ sheet: 'File', row: null, message: e.message }];
     }
-    return this.s.uow.read((db) => this.#plan(db, input, bytes, rows, problems));
+    return this.s.uow.read((db) => this.#plan(db, input, file, rows, problems));
   }
 
   #kinds(): Record<SheetName | 'FMEAs', ControlledContent<never>> {
@@ -99,7 +99,7 @@ export class ExcelImport {
   }
 
   /** Finds every record the rows refer to (IMP-3). */
-  async #plan(db: Db, input: Input, bytes: Uint8Array, rows: Row[], found: Problem[]): Promise<Plan> {
+  async #plan(db: Db, input: Input, file: CheckedFile, rows: Row[], found: Problem[]): Promise<Plan> {
     const problems = [...found], product = input.productItemId, resolved: Resolved = { product, fmeaOf: new Map(), targets: new Map() }, kinds = this.#kinds();
     ensure((await this.s.product.products.list(db)).some((p) => p.item.id === product), 'choose a product');
     const system = new Map<string, Existing & { kind: string; productItemId: unknown }>();
@@ -146,7 +146,7 @@ export class ExcelImport {
     }
     const seen = (t: Target | undefined) => (t === undefined ? null : isRow(t) ? { sheet: t.sheet, row: t.row } : { revisionId: t.revisionId, contentHash: t.contentHash });
     const hash = contentHash({
-      file: createHash('sha256').update(bytes).digest('hex'), fileName: input.fileName, product, authors: [...new Set(input.authorIds)].sort(),
+      file: file.sha256, fileName: input.fileName, product, authors: [...new Set(input.authorIds)].sort(),
       rows: rows.map((r) => ({ sheet: r.sheet, row: r.row, values: r.values, fmea: seen(resolved.fmeaOf.get(r)), targets: Object.fromEntries(Object.entries(resolved.targets.get(r)!).map(([k, list]) => [k, list.map(seen)])) })),
     });
     const order = ['File', ...sheets.map((s) => s.name as string)];

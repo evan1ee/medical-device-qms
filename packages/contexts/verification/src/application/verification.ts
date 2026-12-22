@@ -33,7 +33,7 @@ export class Verification {
     });
     services.records.register({
       type: TEST, meaning: 'performed',
-      loadContent: (db, id) => this.#tests.load(db, id), copyContent: (tx, from, to) => this.#tests.copy(tx, from, to),
+      loadContent: (db, id) => this.#tests.load(db, id), copyContent: (tx, from, to) => this.#tests.copy(tx, from, to), files: async (db, id) => (await this.#tests.load(db, id)).fileIds,
       mayWrite: async (db, id, user) => { if ((await this.#tests.load(db, id)).testerId !== user) throw new DomainError('only the tester records and corrects this test', { kind: 'forbidden' }); },
       mayCancel: async (db, id) => { const t = await this.#tests.load(db, id); ensure(outcome(t) !== 'failed' && t.changedFailures.length === 0, 'this test has a recorded failure, so it must be finished', 'TST-3'); },
       completionProblems: async (db, id) => { const t = await this.#tests.load(db, id); return [...testProblems(t, new Date().toISOString().slice(0, 10)), ...(await this.#correctionProblems(db, id, t))]; },
@@ -49,7 +49,7 @@ export class Verification {
     });
     services.records.register({
       type: DEVIATION, meaning: 'closed',
-      loadContent: (db, id) => this.#deviations.load(db, id), copyContent: (tx, from, to) => this.#deviations.copy(tx, from, to),
+      loadContent: (db, id) => this.#deviations.load(db, id), copyContent: (tx, from, to) => this.#deviations.copy(tx, from, to), files: async (db, id) => (await this.#deviations.load(db, id)).fileIds,
       completionProblems: async (db, id) => {
         const d = await this.#deviations.load(db, id), t = await this.#test(db, d.testId), problems = deviationProblems(d);
         if (!t.complete) problems.push(`${t.record.key} must be signed by its tester first`);

@@ -28,6 +28,7 @@ export class ItemService {
     if (this.#handlers.has(handler.type)) throw new Error(`item type already registered: ${handler.type}`);
     this.#handlers.set(handler.type, handler);
   }
+  handlers(): ItemTypeHandler[] { return [...this.#handlers.values()]; }
   handler(type: string): ItemTypeHandler {
     const handler = this.#handlers.get(type);
     if (!handler) throw new Error(`no handler for item type: ${type}`);

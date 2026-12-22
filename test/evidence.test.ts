@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { Design, DesignReviews, type DesignInput, type ReviewEntries } from '@qms/design';
-import { EvidenceFiles, type Actor, type FileStore, type Tx } from '@qms/kernel';
+import { EvidenceFiles, FileBlocks, FileChecks, FileIntake, type Actor, type FileStore, type Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, type FmeaLine } from '@qms/risk';
+import { eicar, testScanner } from '@qms/testing';
 import { Verification, type DeviationEntries, type Entry, type TestEntries } from '@qms/verification';
 import { examplePlan } from '../packages/contexts/risk/test/example-plan.ts';
 import { createWorld, type World } from './support.ts';
@@ -342,14 +343,32 @@ describe('design reviews', () => {
   });
 });
 
-describe('evidence files', () => {
-  const store = (): FileStore & { files: Map<string, Uint8Array> } => { const files = new Map<string, Uint8Array>(); return { files, put: async (k, b) => { files.set(k, b); }, get: async (k) => files.get(k)! }; };
+/** File storage in memory with the use cases around it. */
+function fileSystem() {
+  const disk = new Map<string, Uint8Array>(), store: FileStore = { put: async (k, b) => { disk.set(k, b); }, get: async (k) => { const b = disk.get(k); if (!b) throw new Error('missing'); return b; } }, scanner = testScanner();
+  const files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner)), checks = new FileChecks(w.uow, store, scanner), blocks = new FileBlocks(w.items, w.records, w.approvers);
   const meta = { name: 'report.pdf', description: 'Sterilization report', origin: 'Test laboratory' };
+  let n = 0;
+  return {
+    disk, store, scanner, files, meta,
+    upload: (text = `original ${++n} ${randomUUID()}`) => files.upload(w.who.author, meta, Buffer.from(text)),
+    night: () => checks.run({ kind: 'system', name: 'Nightly file check' }),
+    overview: () => read((db) => blocks.overview(db)),
+    /** The scanner learns to recognize something in this one file, and the nightly check runs. */
+    async infect(fileId: string, finding = 'Test.Late') { scanner.known.set(Buffer.from(disk.get(fileId)!).toString(), finding); return checks.run({ kind: 'system', name: 'Nightly file check' }); },
+    blockOf: async (fileId: string) => (await read((db) => blocks.overview(db))).blocks.find((b) => b.file.id === fileId && !b.lifted)!,
+    lift: (blockId: string, actor: Actor = w.who.qual, reason = 'IT checked it on 2026-03-05: false alarm') => run((tx) => blocks.lift(tx, blockId, reason), actor),
+  };
+}
+// Files that other tests stored elsewhere are not in this storage.
+const forgetFiles = () => w.db.owner.query("set session_replication_role = replica; delete from kernel.file_blocks; delete from kernel.file_checks; delete from kernel.evidence_files; set session_replication_role = origin");
+
+describe('evidence files', () => {
   test('an original is kept unchanged, and a damaged copy is never handed out', async () => {
-    const disk = store(), files = new EvidenceFiles(w.uow, disk), bytes = Buffer.from('original');
+    const { disk, files, meta } = fileSystem(), bytes = Buffer.from('original');
     const f = await files.upload(w.who.author, meta, bytes);
     expect(Buffer.from((await files.download(f.id)).bytes).toString()).toBe('original');
-    disk.files.set(f.id, Buffer.from('changed'));
+    disk.set(f.id, Buffer.from('changed'));
     await expect(files.download(f.id)).rejects.toThrow(/no longer matches/);
     await expect(w.db.owner.query(`update kernel.evidence_files set sha256 = 'x' where id = $1`, [f.id])).rejects.toThrow(/permanent/);
     const next = await files.upload(w.who.author, { ...meta, replacesFileId: f.id, replacementReason: 'Signed copy' }, bytes);
@@ -357,5 +376,124 @@ describe('evidence files', () => {
     await expect(files.upload(w.who.author, { ...meta, replacesFileId: f.id }, bytes)).rejects.toThrow(/reason/);
     await expect(files.upload(w.who.author, meta, new Uint8Array())).rejects.toThrow(/empty/);
   });
-  test('without storage, uploads are refused with a clear message', async () => { await expect(new EvidenceFiles(w.uow, undefined).upload(w.who.author, meta, Buffer.from('x'))).rejects.toThrow(/not set up/); });
+  test('without storage, uploads are refused with a clear message', async () => {
+    const { meta, scanner } = fileSystem();
+    await expect(new EvidenceFiles(w.uow, undefined, new FileIntake(w.uow, scanner)).upload(w.who.author, meta, Buffer.from('x'))).rejects.toThrow(/not set up/);
+  });
+});
+
+describe('malware', () => {
+  beforeEach(async () => { await forgetFiles(); });
+  test('FIL-1: without a working scanner, no file is stored', async () => {
+    const f = fileSystem();
+    f.scanner.down = true;
+    await expect(f.upload()).rejects.toMatchObject({ rule: 'FIL-1', message: expect.stringContaining('tell IT') });
+    await expect(new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, undefined)).upload(w.who.author, f.meta, Buffer.from('x'))).rejects.toMatchObject({ rule: 'FIL-1' });
+    expect(f.disk.size).toBe(0);
+  });
+  test('FIL-2: a file with malware is not stored, and the attempt is recorded', async () => {
+    const f = fileSystem();
+    await expect(f.files.upload(w.who.author, f.meta, eicar)).rejects.toMatchObject({ rule: 'FIL-2', message: expect.stringContaining('Test.EICAR') });
+    expect([f.disk.size, (await read((db) => f.files.list(db))).length]).toEqual([0, 0]);
+    const { rows } = await w.db.owner.query("select actor_id, after from kernel.audit_entries where action = 'file with malware refused' order by id desc limit 1");
+    expect(rows[0]).toMatchObject({ actor_id: w.who.author.id, after: { name: 'report.pdf', use: 'evidence', finding: 'Test.EICAR', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) } });
+  });
+
+  test('the nightly check blocks what is recognized later, leaves the file unchanged and reports what it could not check', async () => {
+    const f = fileSystem(), good = await f.upload(), bad = await f.upload(), gone = await f.upload(), damaged = await f.upload(), before = f.disk.get(bad.id);
+    f.disk.delete(gone.id); f.disk.set(damaged.id, Buffer.from('changed'));
+    expect(await f.infect(bad.id)).toMatchObject({ files: 4, clean: 1, newlyBlocked: [bad.key], problems: [expect.stringMatching(`${gone.key}: .*read from storage`), expect.stringMatching(`${damaged.key}: .*recorded hash`)] });
+    expect(f.disk.get(bad.id)).toBe(before);
+    await expect(f.files.download(bad.id)).rejects.toMatchObject({ rule: 'FIL-3' });
+    expect((await f.files.download(good.id)).file.key).toBe(good.key);
+    expect((await f.night()).newlyBlocked).toEqual([]); // Reported once.
+    expect(await f.overview()).toMatchObject({ overdue: false, lastCheck: { files: 4 }, blocks: [{ file: { key: bad.key }, finding: 'Test.Late', lifted: null }] });
+  });
+  test('a scanner that stops working ends the check and blocks nothing', async () => {
+    const f = fileSystem();
+    for (let i = 0; i < 5; i++) await f.upload();
+    expect((await f.overview()).overdue).toBe(true); // No check has run yet.
+    f.scanner.down = true;
+    const r = await f.night();
+    expect(r).toMatchObject({ files: 5, clean: 0, newlyBlocked: [] });
+    expect(r.problems).toHaveLength(4);
+  });
+
+  test('FIL-3: a blocked file stops signing, evidence approval and conclusions until the block is lifted', async () => {
+    const f = fileSystem(), file = await f.upload(), t = await start();
+    await record(t.recordId, entries(undefined, { fileIds: [file.id] }));
+    await f.infect(file.id);
+    await expect(sign(t.recordId, w.who.author)).rejects.toThrow(/FIL-3/);
+    await f.lift((await f.blockOf(file.id)).id);
+    await sign(t.recordId, w.who.author);
+
+    await f.infect(file.id, 'Test.Second');
+    await expect(submit(t.recordId)).rejects.toThrow(/FIL-3/);
+    await f.lift((await f.blockOf(file.id)).id);
+    const set = await submit(t.recordId);
+    await f.infect(file.id, 'Test.Third');
+    await expect(approve(set, w.who.eng, 'engineering')).rejects.toMatchObject({ rule: 'FIL-3' });
+    await f.lift((await f.blockOf(file.id)).id);
+    await approve(set, w.who.eng, 'engineering'); await approve(set, w.who.qual, 'quality');
+
+    const c = await run((tx) => risk.createConclusion(tx, { aspect: 'effective', result: 'yes', rationale: 'Shown', fileIds: [] }));
+    const rely = () => run(async (tx) => w.evidence.rely(tx, { dependentRevisionId: c.revisionId, recordId: t.recordId, evidenceHash: await w.evidence.evidenceHash(tx.db, t.recordId), rationale: 'Shows it' }));
+    await f.infect(file.id, 'Test.Fourth');
+    await expect(rely()).rejects.toMatchObject({ rule: 'FIL-3' });
+    await f.lift((await f.blockOf(file.id)).id);
+    await rely();
+    const suspect = async () => (await read((db) => w.evidence.suspect(db))).filter((l) => l.dependentKey === c.key);
+    expect(await suspect()).toEqual([]);
+    await f.infect(file.id, 'Test.Fifth');
+    expect(await suspect()).toMatchObject([{ dependentKey: c.key, reasons: [expect.stringContaining(file.key)] }]);
+    expect((await f.blockOf(file.id)).usedBy).toMatchObject([{ kind: 'record', id: t.recordId, status: 'complete' }]);
+    expect(await isApproved(t.recordId)).toBe(true); // What was approved stays approved.
+  });
+  test('FIL-3: a blocked file stops package approval and release; released records stay valid and are listed', async () => {
+    const f = fileSystem(), file = await f.upload(), control = await run((tx) => risk.controls.create(tx, { productItemId: s.productItemId, description: 'Second clip', type: 'design', newHazards: 'none', newHazardsAssessment: 'Same material' }));
+    const c = await run((tx) => risk.createConclusion(tx, { aspect: 'effective', result: 'yes', rationale: 'Shown', fileIds: [file.id] }));
+    await link('concludes_on', c.revisionId, control.revisionId);
+    const p = await w.pack([control.revisionId, c.revisionId]), hash = async () => (await read((db) => w.packages.manifest(db, p))).hash;
+    const sign = async (actor: Actor, approvalFunction: string) => { const manifestHash = await hash(); await run((tx) => w.packages.sign(tx, { packageId: p, manifestHash, meaning: 'approved', approvalFunction, confirmation: 'x' }), actor); };
+    await f.infect(file.id);
+    await expect(run((tx) => w.packages.submit(tx, p))).rejects.toThrow(/FIL-3/);
+    await f.lift((await f.blockOf(file.id)).id);
+    await run((tx) => w.packages.submit(tx, p));
+    await f.infect(file.id, 'Test.Second');
+    await expect(sign(w.who.eng, 'risk')).rejects.toMatchObject({ rule: 'FIL-3' });
+    await f.lift((await f.blockOf(file.id)).id);
+    for (const approvalFunction of (await read((db) => w.packages.view(db, p))).requiredApprovals) await sign(approvalFunction === 'quality' ? w.who.qual : w.who.eng, approvalFunction);
+    await f.infect(file.id, 'Test.Third');
+    await expect(run((tx) => w.packages.release(tx, p), w.who.qual)).rejects.toThrow(/FIL-3/);
+    await f.lift((await f.blockOf(file.id)).id);
+    await run((tx) => w.packages.release(tx, p), w.who.qual);
+    await f.infect(file.id, 'Test.Fourth');
+    expect((await f.blockOf(file.id)).usedBy).toMatchObject([{ kind: 'item', id: c.itemId, key: c.key, label: 'A', status: 'released' }]);
+  });
+
+  test('FIL-4: only a Quality approver lifts a block, with a reason, and only for that finding', async () => {
+    const f = fileSystem(), file = await f.upload(), other = await f.upload();
+    await f.infect(file.id); await f.infect(other.id);
+    const { id } = await f.blockOf(file.id);
+    for (const actor of [w.who.admin, w.who.author, w.who.eng]) await expect(f.lift(id, actor)).rejects.toMatchObject({ kind: 'forbidden', rule: 'FIL-4' });
+    await expect(f.lift(id, w.who.qual, ' ')).rejects.toMatchObject({ rule: 'FIL-4' });
+    await f.lift(id);
+    await expect(f.lift(id)).rejects.toThrow(/already lifted/);
+    expect((await f.files.download(file.id)).file.key).toBe(file.key);
+    await expect(f.files.download(other.id)).rejects.toMatchObject({ rule: 'FIL-3' });
+    expect((await f.night()).newlyBlocked).toEqual([]);
+    expect((await f.infect(file.id, 'Test.Different')).newlyBlocked).toEqual([file.key]);
+    await expect(f.files.download(file.id)).rejects.toMatchObject({ rule: 'FIL-3' });
+    const { rows } = await w.db.owner.query("select actor_id, reason from kernel.audit_entries where action = 'file block lifted' order by id desc limit 1");
+    expect(rows[0]).toEqual({ actor_id: w.who.qual.id, reason: 'IT checked it on 2026-03-05: false alarm' });
+  });
+  test('FIL-4: the database keeps every block and every check', async () => {
+    const f = fileSystem(), file = await f.upload();
+    await f.infect(file.id);
+    const { id } = await f.blockOf(file.id);
+    for (const [change, error] of [['delete from kernel.file_blocks', /never deleted/], [`update kernel.file_blocks set finding = 'x' where id = '${id}'`, /only be lifted/], [`update kernel.file_blocks set lifted_at = now() where id = '${id}'`, /file_blocks_lifted/], ['delete from kernel.file_checks', /permanent/]] as const) await expect(w.db.owner.query(change)).rejects.toThrow(error);
+    await f.lift(id);
+    await expect(w.db.owner.query(`update kernel.file_blocks set lifted_by = null, lifted_at = null, lift_reason = null where id = '${id}'`)).rejects.toThrow(/only be lifted/);
+    await expect(w.db.app.query(`insert into kernel.file_blocks (id, evidence_file_id, finding, signatures) values (gen_random_uuid(), '${file.id}', 'x', 'x')`)).rejects.toThrow(/AUD-1/);
+  });
 });

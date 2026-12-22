@@ -1,5 +1,5 @@
 import { GetObjectCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
-import type { FileStore } from '../application/evidence-files.ts';
+import type { FileStore } from '../application/file-intake.ts';
 
 /** Needs a bucket with versioning. How long files are locked is set on the bucket, because retention is open (OD-6). */
 export class S3FileStore implements FileStore {

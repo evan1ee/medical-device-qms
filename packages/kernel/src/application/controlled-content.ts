@@ -26,6 +26,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
 
   readonly #normalize: (content: C) => C;
   readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
+  readonly files?: (db: Db, revisionId: string) => Promise<string[]>;
 
   constructor(items: ItemService, options: {
     type: string; prefix: string; approvalClass: ItemTypeHandler['approvalClass']; table: PgTable; references?: Reference[];
@@ -33,13 +34,15 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     /** Brings entered content into a consistent form before it is stored. */
     normalize?: (content: C) => C;
     facts?: (content: C, db: Db, revisionId: string) => Promise<Fact[]>;
+    files?: (content: C) => string[];
   }) {
     this.type = options.type; this.approvalClass = options.approvalClass;
     this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
     this.#revisionId = this.#column('revisionId');
     this.#normalize = options.normalize ?? ((content) => content);
-    const facts = options.facts;
+    const { facts, files } = options;
     if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
+    if (files) this.files = async (db, revisionId) => files(await this.load(db, revisionId));
     items.register(this);
   }
 

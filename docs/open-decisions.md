@@ -21,7 +21,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 
 | ID | Decision | Result |
 |---|---|---|
-| **OD-15** | Malware scanner for uploaded files, and where it runs | ClamAV inside the company network. See [ADR-020](adr/ADR-020-malware-scanning.md). It must be built before the first real file |
+| **OD-15** | Malware scanner for uploaded files, and where it runs | ClamAV inside the company network. See [ADR-020](adr/ADR-020-malware-scanning.md). |
 | **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
 | **OD-11** | Device characteristics | Sterile and patient-contacting; not implantable. See [Product scope](product.md) |
 

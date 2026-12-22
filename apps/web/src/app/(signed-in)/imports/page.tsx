@@ -18,7 +18,7 @@ export default async function Imports() {
       </section>
       <section>
         <h2>2. Preview and import the file</h2>
-        <p className="soft">The preview shows what will happen before anything is stored. Then every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first.</p>
+        <p className="soft">The preview shows what will happen before anything is stored. Then every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first. It is checked for malware before it is read.</p>
         {products.length === 0 ? <p>Enter a <Link href="/records/products/new">product</Link> first.</p> : (
           <ImportForm>
             <div className="field"><label htmlFor="file">Excel file, up to 10 MB *</label><input id="file" name="file" type="file" accept=".xlsx" required /></div>
