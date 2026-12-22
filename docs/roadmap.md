@@ -5,7 +5,7 @@ Each step ends with something demonstrable. No dates are given, because staffing
 | Step | Build | Done when |
 |---|---|---|
 | **0. Risk spikes** | Signing re-authentication, agent sign-in over MCP, template PDF, sealed storage | Each works with the intended provider or tool |
-| **1. Kernel** | Access, items, packages, signatures, links, audit trail | REL, SIG, TRC and AUD kernel rules pass, including concurrent edits |
+| **1. Kernel** | Access, items, packages, signatures, links, audit trail | REL, SIG, IND, DEL, TRC and AUD kernel rules pass, including concurrent edits |
 | **2. Design, risk and V&V** | Product references, inputs, outputs, FMEA, protocols, test records | The pilot subsystem's baseline is loaded and reviewed |
 | **3. Documents** | Templates, linked tables, controlled files, frozen PDF | One real document is released on the test system |
 | **4. Change** | CR, administrative, minor and major paths | A completed past change is replayed |

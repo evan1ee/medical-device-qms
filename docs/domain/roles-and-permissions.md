@@ -1,31 +1,60 @@
 # Roles and permissions
 
-**OPEN (OD-4).** The roles and independence rules below are candidates for discussion, not decisions. Do not implement them until the quality lead decides. Only the agent limits at the end are settled.
+**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md).
 
-## Candidate roles
+## Approval matrix
+
+| Decision | Engineering | Quality | Risk Owner |
+|---|---|---|---|
+| Administrative change | | Required | |
+| Minor: Gate 1 and combined gate | Required | Required | |
+| Major: Gates 1, 2 and 3 | Required | Required | Required |
+| Validation of the QMS software | | Required | |
+
+The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature.
+
+Who approves baseline packages, protocols released during a change, and the Risk Plan is OPEN (OD-12).
+
+## Independence rules
+
+| ID | Rule |
+|---|---|
+| **IND-1** | An **author** is anyone who wrote or edited content in the package, or accepted an AI suggestion into it. Comments alone don't count. The system determines this from history. |
+| **IND-2** | For minor and major changes, an author may approve only if at least one other required approver is not an author. |
+| **IND-3** | A person who performed a test may approve its evidence only if at least one other required approver did not perform it. |
+| **IND-4** | Engineering and Quality approvals on the same decision come from two different people. |
+| **IND-5** | The Risk Owner may also sign for Engineering or Quality. Each function needs its own signature. |
+| **IND-6** | An author cannot approve an administrative change. |
+| **IND-7** | Anyone who developed the QMS cannot approve its validation. |
+
+## Delegation
+
+| ID | Rule |
+|---|---|
+| **DEL-1** | A delegate is named in advance, is qualified for the function, and is recorded with a start and end date. |
+| **DEL-2** | One delegation lasts at most 30 days. Renewal is a new recorded decision. |
+| **DEL-3** | A delegate's signature shows whom they act for. All independence rules apply to the delegate as a person. |
+
+## What this means with 2–3 approvers
+
+- **Two approvers:** changes can be approved when both are present. If either is absent, minor and major changes stop, because IND-4 needs two people.
+- **Three approvers:** one absence can be covered if the third person is qualified as delegate for both Engineering and Quality.
+- If every available approver is an author, the change is blocked until an independent approver joins. Plan this at Gate 1.
+
+At least three qualified people are therefore needed for reliable operation.
+
+## Other permissions
+
+These are candidates and remain OPEN (OD-4).
 
 | Role | Main permissions |
 |---|---|
 | **Contributor** | Raise CRs, edit drafts, create agent tasks, review proposals |
 | **Tester** | Record test executions and evidence |
 | **Reviewer** | Comment, return and sign as reviewed |
-| **Engineering Approver** | Approve technical content |
-| **Risk Owner** | Approve risk plan and risk conclusions |
-| **Quality Approver** | Approve gates and release |
-| **Regulatory Lead** | Record the notified body decision |
-| **Quality Administrator** | Manage approver matrix, applicability questions and due dates through controlled change |
+| **Quality Administrator** | Maintain approver assignments and classification questions through controlled change |
 | **System Administrator** | Manage accounts and operations; no approval authority from this role |
 | **Auditor** | Read released records and prepared audit packages |
-
-## Independence questions to decide
-
-1. May the release approver be the sole author of the change?
-2. May one person supply two required approvals on the same package?
-3. May a tester alone approve the evidence they produced?
-4. May the QMS developer alone approve its validation?
-5. When is delegation allowed, for how long, and with what limits?
-
-For each, the architecture review suggested answering no to 1–4, and making delegation explicit, time-limited and recorded. In a small team, check that enough people exist to follow the chosen rules.
 
 ## Agents
 

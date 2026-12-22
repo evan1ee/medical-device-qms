@@ -12,14 +12,14 @@ The company is responsible for validating this software for its intended use. Th
 
 ## Requirements to tests
 
-- Every [invariant](invariants.md) is a requirement and maps to at least one automated test by ID.
+- Every [invariant](invariants.md), including the [IND and DEL rules](domain/roles-and-permissions.md), is a requirement and maps to at least one automated test by ID.
 - CI produces a report for the exact build: ID, tests, results and software version.
 - An invariant without a passing test blocks a production release.
 - Workflow requirements are covered by the pilot scenario below.
 
 | Group | Main test type |
 |---|---|
-| REL, SIG, AUD | Integration tests on PostgreSQL, including direct write attempts and concurrency |
+| REL, SIG, IND, DEL, AUD | Integration tests on PostgreSQL, including direct write attempts and concurrency |
 | TRC, DES, TST, RSK, CHG | Domain tests, plus integration tests at release |
 | AIW | API and MCP tests, including forbidden operations and hostile file content |
 
@@ -32,7 +32,7 @@ The company is responsible for validating this software for its intended use. Th
 5. No agent-facing route changes a draft or official record.
 6. Altering a sealed audit entry on a test system is detected.
 7. Database and files are restored, and their hashes match.
-8. The validation report is approved under the independence rules decided in OD-4.
+8. The validation report is approved under IND-7.
 
 ## After go-live
 

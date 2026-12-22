@@ -7,7 +7,7 @@ Every item here is **OPEN**. Don't assume answers. Record the result here and in
 | **OD-1** | Pilot product's certificate: MDR or older MDD | Regulatory lead | Before choosing the pilot change |
 | **OD-2** | Pilot subsystem and completed change to replay | Engineering | Step 2 |
 | **OD-3** | Severity and probability scales; acceptability criteria | Risk owner | Step 2 |
-| **OD-4** | Roles, approver matrix and independence rules | Quality lead | Step 1 |
+| **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | Identity provider, hosting, file storage and sealed storage | Project owner | Step 0 |
 | **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
 | **OD-7** | Approved AI tools, contracts and data rules | Project owner and quality lead | Step 5 |
@@ -15,6 +15,7 @@ Every item here is **OPEN**. Don't assume answers. Record the result here and in
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-11** | Whether the device is sterile, patient-contacting or implantable | Engineering and regulatory | Step 2 |
+| **OD-12** | Approvers for baseline packages, protocols released during a change, and the Risk Plan | Quality lead | Step 1 |
 
 ## Regulatory points to confirm
 

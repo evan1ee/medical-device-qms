@@ -26,7 +26,7 @@ Triage covers initial review, classification and preliminary impact and risk scr
 
 | Path | When | Control |
 |---|---|---|
-| **Administrative** | Typos or formatting; no change in meaning | One package, one approval |
+| **Administrative** | Typos or formatting; no change in meaning | One package, one Quality approval |
 | **Minor** | No effect on safety, performance, intended use or regulatory status | Two gates |
 | **Major** | Everything else, and any uncertainty | Three gates |
 
@@ -38,9 +38,11 @@ Predefined questions set the minimum path. A person may raise it but not lower i
 |---|---|---|
 | **1. Plan** | Package containing the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision |
 | **2. Evidence** | Evidence Set | Results adequate; deviations dispositioned; controls confirmed; residual risk evaluated |
-| **3. Release** | Final release package | No suspect links in scope; notified body decision and effectivity recorded; independence rules met (OPEN, OD-4) |
+| **3. Release** | Final release package | No suspect links in scope; notified body decision and effectivity recorded; [approval and independence rules](roles-and-permissions.md) met |
 
 For **minor** changes, Gates 2 and 3 become one review of the final package and its evidence. All checks from both still apply.
+
+Required approvers are defined in the [approval matrix](roles-and-permissions.md).
 
 ## During execution
 

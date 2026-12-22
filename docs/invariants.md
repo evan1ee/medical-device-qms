@@ -20,7 +20,7 @@ Rules that must hold regardless of user, interface or agent. They are prose for 
 | **SIG-1** | A signature covers one exact package or evidence set, and one meaning. |
 | **SIG-2** | Any change to signed content stops its signatures from counting. |
 | **SIG-3** | Every signature requires fresh re-authentication, usable once. |
-| **SIG-4** | The approved independence rules are checked at signing and again at release. *The rules themselves are OPEN (OD-4).* |
+| **SIG-4** | The [IND and DEL rules](domain/roles-and-permissions.md) are checked at signing and again at release. |
 
 ## Traceability
 

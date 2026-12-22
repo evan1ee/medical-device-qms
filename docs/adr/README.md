@@ -13,5 +13,6 @@
 | [007](ADR-007-electronic-signatures.md) | Re-authentication for every signature | Accepted |
 | [008](ADR-008-audit-integrity.md) | Daily sealed digest of the audit trail | Accepted |
 | [009](ADR-009-database-and-storage.md) | Portable PostgreSQL and independent file storage | Accepted |
+| [010](ADR-010-approval-and-independence.md) | Approval matrix by change path; author not sole approver | Accepted; quality lead to confirm |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.
