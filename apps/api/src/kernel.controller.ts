@@ -7,12 +7,13 @@ import { Services } from './services.ts';
 
 const id = z.uuid();
 const text = z.string().min(1).max(2000);
+const hash = z.string().max(100);
 const reason = z.strictObject({ reason: text });
 const newPackage = z.strictObject({ kind: z.enum(['baseline', 'administrative', 'settings', 'change']), path: z.enum(['minor', 'major']).optional(), title: z.string().min(1).max(300), changeRequestRef: z.string().max(100).optional() });
 const entry = z.discriminatedUnion('action', [z.strictObject({ action: z.literal('release'), revisionId: id }), z.strictObject({ action: z.literal('withdraw'), itemId: id, reason: text })]);
 const signature = z.strictObject({ manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved']), approvalFunction: z.string().max(50).optional(), confirmation: z.string().max(200) });
-const newLink = z.strictObject({ type: z.string().regex(/^[a-z_]{2,50}$/), dependentRevisionId: id, upstreamRevisionId: id, rationale: text });
-const assessment = z.strictObject({ upstreamRevisionId: id, rationale: text });
+const newLink = z.strictObject({ type: z.string().regex(/^[a-z_]{2,50}$/), dependentRevisionId: id, upstreamRevisionId: id, upstreamHash: hash, rationale: text });
+const assessment = z.strictObject({ upstreamRevisionId: id, upstreamHash: hash, rationale: text });
 
 @ApiBearerAuth()
 @Controller()
@@ -21,6 +22,8 @@ export class KernelController {
 
   @Get('items/:id')
   item(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.items.history(db, itemId)); }
+  @Get('items/:id/links')
+  itemLinks(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.trace.around(db, itemId)); }
   @Post('items/:id/drafts')
   async revise(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) itemId: string) { return { revisionId: await this.s.uow.run(actor, (tx) => this.s.items.revise(tx, itemId)) }; }
   @Post('drafts/:id/discard') @HttpCode(204)
@@ -28,6 +31,8 @@ export class KernelController {
 
   @Post('packages')
   async createPackage(@CurrentSession() { actor }: Session, @Body({ schema: newPackage }) b: z.infer<typeof newPackage>) { return { id: await this.s.uow.run(actor, (tx) => this.s.packages.create(tx, b)) }; }
+  @Get('packages')
+  packages() { return this.s.uow.read((db) => this.s.packages.list(db)); }
   @Get('packages/:id')
   package(@Param('id', { schema: id }) packageId: string) { return this.s.uow.read((db) => this.s.packages.view(db, packageId)); }
   @Post('packages/:id/entries') @HttpCode(204)
@@ -49,6 +54,8 @@ export class KernelController {
 
   @Post('links')
   async link(@CurrentSession() { actor }: Session, @Body({ schema: newLink }) b: z.infer<typeof newLink>) { return { id: await this.s.uow.run(actor, (tx) => this.s.trace.link(tx, b)) }; }
+  @Get('links')
+  links() { return this.s.uow.read((db) => this.s.trace.current(db)); }
   @Get('links/suspect')
   suspect() { return this.s.uow.read((db) => this.s.trace.suspect(db)); }
   @Post('links/:id/assessments') @HttpCode(204)

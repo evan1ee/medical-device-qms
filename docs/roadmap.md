@@ -19,7 +19,7 @@ Each step ends with something demonstrable. No dates are given, because staffing
 3. Protocols, test records, deviations and evidence upload
 4. Excel import and loading the pilot subsystem
 
-Parts 1 to 3 use invented data. Loading real data needs OD-2 and OD-3.
+Part 1 is built. Parts 1 to 3 use invented data. Loading real data needs OD-2 and OD-3.
 
 After go-live, the first real change is run on the marketed product. The product in development then tests design control from a clean start.
 

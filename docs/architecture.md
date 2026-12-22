@@ -15,7 +15,7 @@ flowchart LR
   A -.->|future option| I[OIDC provider]
 ```
 
-- **Next.js** contains UI only and never connects to the database.
+- **Next.js** contains UI only and never connects to the database. It calls the API as the signed-in person; the session stays in a cookie that page scripts cannot read.
 - **NestJS** exposes REST and MCP. Both call the same use cases.
 - **Worker** shares the backend code and handles PDFs, notifications, digests and the outbox.
 - **Polling** is enough at first; no real-time channel is needed.

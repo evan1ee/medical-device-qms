@@ -1,0 +1,84 @@
+import { eq, getTableColumns } from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { ensure, found } from '../domain/errors.ts';
+import type { Json } from '../domain/hash.ts';
+import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
+import type { ItemService } from './items.ts';
+import type { ItemTypeHandler } from './ports.ts';
+
+export type Content = { [field: string]: string | number | boolean | null };
+/** A field that names another item without a trace link, such as the product a requirement belongs to. */
+export type Reference = { field: string; type: string; label: string };
+
+/**
+ * One item type whose content is one row per revision in a table of the owning context.
+ * The context supplies the table and its own release rules; identity, history and references work the same everywhere.
+ */
+export class ControlledContent<C extends Content> implements ItemTypeHandler {
+  readonly type: string;
+  readonly approvalClass: ItemTypeHandler['approvalClass'];
+  readonly #items: ItemService;
+  readonly #table: PgTable;
+  readonly #revisionId: AnyPgColumn;
+  readonly #prefix: string;
+  readonly #references: Reference[];
+  readonly #problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
+
+  constructor(items: ItemService, options: {
+    type: string; prefix: string; approvalClass: ItemTypeHandler['approvalClass']; table: PgTable; references?: Reference[];
+    problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
+  }) {
+    this.type = options.type; this.approvalClass = options.approvalClass;
+    this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
+    this.#revisionId = this.#column('revisionId');
+    items.register(this);
+  }
+
+  async create(tx: Tx, content: C): Promise<{ itemId: string; revisionId: string; key: string }> {
+    await this.#checkReferences(tx.db, content);
+    const key = await this.#items.nextKey(tx, this.#prefix);
+    return { key, ...(await this.#items.create(tx, { type: this.type, key }, (revisionId) => this.#insert(tx, revisionId, content))) };
+  }
+  /** `basedOn` is the hash of the content the editor saw, so nobody silently overwrites someone else's edit. */
+  async edit(tx: Tx, revisionId: string, content: C, basedOn: string, reason?: string): Promise<void> {
+    const item = await this.#items.item(tx.db, (await this.#items.revision(tx.db, revisionId)).itemId);
+    ensure(item.type === this.type, `${item.key} is a different kind of record`);
+    await this.#checkReferences(tx.db, content);
+    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set(content as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
+  }
+  list(db: Db) { return this.#items.list(db, this.type); }
+
+  async loadContent(db: Db, revisionId: string): Promise<Json> { return this.#load(db, revisionId); }
+  async copyContent(tx: Tx, from: string, to: string): Promise<void> { await this.#insert(tx, to, await this.#load(tx.db, from)); }
+  async releaseProblems(db: Db, revisionId: string): Promise<string[]> {
+    const content = await this.#load(db, revisionId), problems = [...(await this.#problems(content, db, revisionId))];
+    for (const r of this.#references) {
+      const target = content[r.field];
+      if (typeof target === 'string' && !(await this.#items.inForceWith(db, target, revisionId))) problems.push(`its ${r.label} ${(await this.#items.item(db, target)).key} is neither released nor in this package`);
+    }
+    return problems;
+  }
+  async referrers(db: Db, itemId: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (const r of this.#references) ids.push(...(await db.select({ id: this.#revisionId }).from(this.#table).where(eq(this.#column(r.field), itemId))).map((row) => row.id as string));
+    return [...new Set(ids)];
+  }
+
+  async #load(db: Db, revisionId: string): Promise<C> {
+    const [row] = await db.select().from(this.#table).where(eq(this.#revisionId, revisionId));
+    const { revisionId: _, ...content } = found(row, 'content') as Content;
+    return content as C;
+  }
+  async #insert(tx: Tx, revisionId: string, content: C) { await tx.db.insert(this.#table).values({ ...content, revisionId } as never); }
+  async #checkReferences(db: Db, content: C) {
+    for (const r of this.#references) {
+      const target = content[r.field];
+      if (typeof target === 'string') ensure((await this.#items.item(db, target)).type === r.type, `that is not a ${r.label}`);
+    }
+  }
+  #column(field: string): AnyPgColumn {
+    const column = getTableColumns(this.#table)[field];
+    if (!column) throw new Error(`no column for ${field}`);
+    return column;
+  }
+}

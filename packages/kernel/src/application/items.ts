@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { ensure, found } from '../domain/errors.ts';
-import { contentHash } from '../domain/hash.ts';
+import { contentHash, type Json } from '../domain/hash.ts';
 import { revisionLabel } from '../domain/package.ts';
 import { itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
@@ -9,6 +9,8 @@ import type { ItemTypeHandler } from './ports.ts';
 
 export type Item = typeof items.$inferSelect;
 export type Revision = typeof itemRevisions.$inferSelect;
+
+export type ContentRevision = Revision & { label: string; content: Json };
 
 export class ItemService {
   readonly #handlers = new Map<string, ItemTypeHandler>();
@@ -36,6 +38,37 @@ export class ItemService {
   async revision(db: Db, revisionId: string): Promise<Revision> {
     return found((await db.select().from(itemRevisions).where(eq(itemRevisions.id, revisionId)))[0], 'revision');
   }
+  /** Current items of one type, each with its released revision and open draft, if any. */
+  async list(db: Db, type: string) {
+    const handler = this.handler(type);
+    const rows = await db.select({ item: items, revision: itemRevisions }).from(items).innerJoin(itemRevisions, eq(itemRevisions.itemId, items.id))
+      .where(and(eq(items.type, type), inArray(itemRevisions.status, ['draft', 'in_review', 'released']))).orderBy(items.key, itemRevisions.number);
+    const byItem = new Map<string, { item: Item; released: ContentRevision | null; open: ContentRevision | null }>();
+    for (const { item, revision } of rows) {
+      const entry = byItem.get(item.id) ?? { item, released: null, open: null };
+      entry[revision.status === 'released' ? 'released' : 'open'] = { ...revision, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id) };
+      byItem.set(item.id, entry);
+    }
+    return [...byItem.values()];
+  }
+  /** The next free number, such as UN-007. Safe because controlled writes run one at a time (ADR-014). */
+  async nextKey(tx: Tx, prefix: string): Promise<string> {
+    const pattern = `^${prefix}-(\\d{1,9})$`;
+    const { rows } = await tx.db.execute<{ n: number }>(sql`select coalesce(max(substring(key from ${pattern})::int), 0) + 1 as n from ${items} where key ~ ${pattern}`);
+    return `${prefix}-${String(rows[0]!.n).padStart(3, '0')}`;
+  }
+  /** Whether an item will be in force once the package holding `revisionId` is released. */
+  async inForceWith(db: Db, itemId: string, revisionId: string): Promise<boolean> {
+    if (await this.released(db, itemId)) return true;
+    const target = await this.item(db, itemId), holder = await this.item(db, (await this.revision(db, revisionId)).itemId);
+    return target.heldByPackageId !== null && target.heldByPackageId === holder.heldByPackageId;
+  }
+  /** Revisions whose content refers to this item without a trace link. */
+  async referrers(db: Db, itemId: string): Promise<Revision[]> {
+    const ids: string[] = [];
+    for (const handler of this.#handlers.values()) ids.push(...((await handler.referrers?.(db, itemId)) ?? []));
+    return ids.length ? db.select().from(itemRevisions).where(inArray(itemRevisions.id, ids)) : [];
+  }
   async released(db: Db, itemId: string): Promise<Revision | undefined> {
     return (await db.select().from(itemRevisions).where(and(eq(itemRevisions.itemId, itemId), eq(itemRevisions.status, 'released'))))[0];
   }
@@ -46,7 +79,9 @@ export class ItemService {
   async history(db: Db, itemId: string) {
     const item = await this.item(db, itemId);
     const revisions = await db.select().from(itemRevisions).where(eq(itemRevisions.itemId, itemId)).orderBy(desc(itemRevisions.number));
-    return { item, revisions: await Promise.all(revisions.map(async (r) => ({ ...r, label: revisionLabel(r.number), content: await this.handler(item.type).loadContent(db, r.id) }))) };
+    const full: ContentRevision[] = [];
+    for (const r of revisions) full.push({ ...r, label: revisionLabel(r.number), content: await this.handler(item.type).loadContent(db, r.id) });
+    return { item, revisions: full };
   }
 
   /** Creates an item with its first draft. `write` stores the content in the owning context's tables. */
@@ -87,9 +122,10 @@ export class ItemService {
     return revisionId;
   }
 
-  async edit(tx: Tx, revisionId: string, write: () => Promise<void>, reason?: string): Promise<void> {
+  async edit(tx: Tx, revisionId: string, write: () => Promise<void>, reason?: string, basedOn?: string): Promise<void> {
     const revision = await this.revision(tx.db, revisionId);
     ensure(revision.status === 'draft', `a revision that is ${revision.status.replace('_', ' ')} cannot be edited`, 'REL-1');
+    ensure(basedOn === undefined || basedOn === revision.contentHash, 'someone changed this draft after you opened it; reload it and try again');
     const handler = this.handler((await this.item(tx.db, revision.itemId)).type);
     const before = await handler.loadContent(tx.db, revisionId);
     await write();

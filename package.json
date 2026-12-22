@@ -12,10 +12,11 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build -w @qms/web",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run build && npm test",
+    "test:screens": "vitest run --config vitest.screens.config.ts",
+    "check": "npm run typecheck && npm run build && npm test && npm run test:screens",
     "db:generate": "drizzle-kit generate --config db/drizzle.config.ts",
     "db:migrate": "node apps/api/dist/migrate.js",
     "db:setup": "node apps/api/dist/setup.js"

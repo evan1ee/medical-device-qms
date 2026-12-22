@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "composite": false, "declaration": false, "rewriteRelativeImportExtensions": false },
-  "include": ["packages/*/src", "packages/*/test", "packages/contexts/*/src", "packages/contexts/*/test", "apps/*/src", "apps/*/test", "db/*.ts", "test", "*.ts"],
-  "exclude": ["**/node_modules", "**/dist", "spikes"]
+  "include": ["packages/*/src", "packages/*/test", "packages/contexts/*/src", "packages/contexts/*/test", "apps/*/src", "apps/*/test", "apps/web/e2e", "db/*.ts", "test", "*.ts"],
+  "exclude": ["**/node_modules", "**/dist", "spikes", "apps/web/src"]
 }

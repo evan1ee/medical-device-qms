@@ -15,6 +15,20 @@
       "when": 1797925865759,
       "tag": "0001_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797928073542,
+      "tag": "0002_design_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797928074143,
+      "tag": "0003_design_rules",
+      "breakpoints": true
     }
   ]
 }

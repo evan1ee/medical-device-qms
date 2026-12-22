@@ -3,6 +3,7 @@ import { Module, StandardSchemaValidationPipe, type DynamicModule, type INestApp
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AccessController } from './access.controller.ts';
+import { DesignController } from './design.controller.ts';
 import { ErrorFilter, SessionGuard } from './http.ts';
 import { KernelController } from './kernel.controller.ts';
 import { Services } from './services.ts';
@@ -12,7 +13,7 @@ class AppModule {
   static with(services: Services): DynamicModule {
     return {
       module: AppModule,
-      controllers: [AccessController, KernelController],
+      controllers: [AccessController, KernelController, DesignController],
       providers: [{ provide: Services, useValue: services }, { provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: ErrorFilter }],
     };
   }

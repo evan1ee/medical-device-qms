@@ -8,7 +8,9 @@ import type { ItemService } from './items.ts';
 
 export type LinkView = {
   id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string;
-  upstreamItemId: string; upstreamKey: string; lastAssessment: { revisionId: string; hash: string } | null; state: LinkState;
+  upstreamItemId: string; upstreamKey: string; lastAssessment: { revisionId: string; hash: string } | null; rationale: string | null; state: LinkState;
+  /** What can be assessed now. */
+  upstreamReleased: { revisionId: string; hash: string } | null; upstreamOpen: { revisionId: string; hash: string } | null;
 };
 
 export class TraceService {
@@ -16,7 +18,7 @@ export class TraceService {
   constructor(itemService: ItemService) { this.#items = itemService; }
 
   /** Links a draft to an upstream item, judged against one exact upstream revision (TRC-1). */
-  async link(tx: Tx, input: { type: string; dependentRevisionId: string; upstreamRevisionId: string; rationale: string }): Promise<string> {
+  async link(tx: Tx, input: { type: string; dependentRevisionId: string; upstreamRevisionId: string; upstreamHash?: string; rationale: string }): Promise<string> {
     const dependent = await this.#items.revision(tx.db, input.dependentRevisionId);
     const upstream = await this.#items.revision(tx.db, input.upstreamRevisionId);
     ensure(dependent.status === 'draft', 'links can be changed only on a draft', 'REL-1');
@@ -26,7 +28,7 @@ export class TraceService {
     await tx.db.insert(traceLinks).values({ id, type: input.type, dependentRevisionId: dependent.id, upstreamItemId: upstream.itemId });
     await this.#items.addAuthor(tx, dependent.id);
     await tx.audit({ action: 'link added', objectType: 'item', objectId: dependent.itemId, after: { linkId: id, type: input.type, revisionId: dependent.id, upstreamItemId: upstream.itemId } });
-    await this.assess(tx, { linkId: id, upstreamRevisionId: upstream.id, rationale: input.rationale });
+    await this.assess(tx, { ...input, linkId: id });
     return id;
   }
 
@@ -43,8 +45,9 @@ export class TraceService {
   /**
    * A person confirms that the dependent item is right for this upstream content, with a rationale (TRC-3).
    * Assessing an upstream draft in advance is allowed. It counts at release only if the draft is still the same (TRC-4).
+   * `upstreamHash` is the content the person saw. If it changed since, the assessment is refused (TRC-1).
    */
-  async assess(tx: Tx, input: { linkId: string; upstreamRevisionId: string; rationale: string }): Promise<void> {
+  async assess(tx: Tx, input: { linkId: string; upstreamRevisionId: string; upstreamHash?: string; rationale: string }): Promise<void> {
     const assessedBy = userId(tx);
     ensure(input.rationale.trim(), 'a rationale is required', 'TRC-3');
     const link = found((await tx.db.select().from(traceLinks).where(eq(traceLinks.id, input.linkId)))[0], 'link');
@@ -53,6 +56,7 @@ export class TraceService {
     const upstream = await this.#items.revision(tx.db, input.upstreamRevisionId);
     ensure(upstream.itemId === link.upstreamItemId, 'that revision belongs to another item');
     ensure(['draft', 'in_review', 'released'].includes(upstream.status), 'only a current upstream revision can be assessed', 'TRC-1');
+    ensure(input.upstreamHash === undefined || input.upstreamHash === upstream.contentHash, 'the linked content changed after you opened it; read it again', 'TRC-1');
     await tx.db.insert(linkAssessments).values({ linkId: link.id, upstreamRevisionId: upstream.id, upstreamHash: upstream.contentHash, rationale: input.rationale, assessedBy });
     if (dependent.status === 'draft') await this.#items.addAuthor(tx, dependent.id);
     await tx.audit({ action: 'link assessed', objectType: 'item', objectId: dependent.itemId, after: { linkId: link.id, upstreamRevisionId: upstream.id, upstreamHash: upstream.contentHash }, reason: input.rationale });
@@ -68,20 +72,30 @@ export class TraceService {
     for (const { link, dependent, dependentKey } of rows) {
       const upstream = await this.#items.item(db, link.upstreamItemId);
       // Assessments of a draft that was later discarded no longer say anything.
-      const [last] = await db.select({ revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash }).from(linkAssessments)
+      const [last] = await db.select({ revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
         .innerJoin(itemRevisions, eq(itemRevisions.id, linkAssessments.upstreamRevisionId))
         .where(and(eq(linkAssessments.linkId, link.id), ne(itemRevisions.status, 'discarded'))).orderBy(desc(linkAssessments.id)).limit(1);
-      const released = projected.has(upstream.id) ? projected.get(upstream.id)! : (await this.#items.released(db, upstream.id))?.contentHash ?? null;
-      const draft = projected.has(upstream.id) ? null : (await this.#items.open(db, upstream.id))?.contentHash ?? null;
+      const releasedRevision = await this.#items.released(db, upstream.id), openRevision = await this.#items.open(db, upstream.id);
+      const released = projected.has(upstream.id) ? projected.get(upstream.id)! : releasedRevision?.contentHash ?? null;
+      const draft = projected.has(upstream.id) ? null : openRevision?.contentHash ?? null;
       views.push({ id: link.id, type: link.type, dependentRevisionId: dependent.id, dependentItemId: dependent.itemId, dependentKey, dependentStatus: dependent.status,
-        upstreamItemId: upstream.id, upstreamKey: upstream.key, lastAssessment: last ?? null, state: linkState(last?.hash ?? null, { released, draft }) });
+        upstreamItemId: upstream.id, upstreamKey: upstream.key, lastAssessment: last ? { revisionId: last.revisionId, hash: last.hash } : null, rationale: last?.rationale ?? null, state: linkState(last?.hash ?? null, { released, draft }),
+        upstreamReleased: releasedRevision ? { revisionId: releasedRevision.id, hash: releasedRevision.contentHash } : null, upstreamOpen: openRevision ? { revisionId: openRevision.id, hash: openRevision.contentHash } : null });
     }
     return views;
   }
 
-  /** Links of current items that need a human decision. */
-  async suspect(db: Db): Promise<LinkView[]> {
+  /** Links of every draft, reviewed or released revision. */
+  async current(db: Db): Promise<LinkView[]> {
     const current = await db.select({ id: itemRevisions.id }).from(itemRevisions).where(inArray(itemRevisions.status, ['draft', 'in_review', 'released']));
-    return (await this.links(db, { dependentRevisionIds: current.map((r) => r.id) })).filter((l) => l.state === 'suspect');
+    return this.links(db, { dependentRevisionIds: current.map((r) => r.id) });
+  }
+  /** Links of current items that need a human decision. */
+  async suspect(db: Db): Promise<LinkView[]> { return (await this.current(db)).filter((l) => l.state === 'suspect'); }
+  /** Links from and to one item, for its current revisions. */
+  async around(db: Db, itemId: string): Promise<{ upstream: LinkView[]; downstream: LinkView[] }> {
+    const own = [await this.#items.open(db, itemId), await this.#items.released(db, itemId)].flatMap((r) => (r ? [r.id] : []));
+    const downstream = await this.links(db, { upstreamItemIds: [itemId] });
+    return { upstream: await this.links(db, { dependentRevisionIds: own }), downstream: downstream.filter((l) => ['draft', 'in_review', 'released'].includes(l.dependentStatus)) };
   }
 }

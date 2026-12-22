@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/kernel" }, { "path": "packages/contexts/access" }, { "path": "packages/testing" }, { "path": "apps/api" }, { "path": "apps/worker" }]
+  "references": [{ "path": "packages/kernel" }, { "path": "packages/contexts/access" }, { "path": "packages/contexts/product" }, { "path": "packages/contexts/design" }, { "path": "packages/testing" }, { "path": "apps/api" }, { "path": "apps/worker" }]
 }

@@ -7,7 +7,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type check, build and all tests. The digest storage tests are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them.
+`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser test needs Chrome; set `CHROME_PATH` if it is not found. The digest storage tests are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them.
 
 ## Running the API
 
@@ -30,6 +30,14 @@ npm run check
    ```bash
    DATABASE_URL=postgres://app@localhost/qms node apps/api/dist/main.js
    ```
+
+6. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
+
+   ```bash
+   npm start -w @qms/web
+   ```
+
+Accounts, the approver list and delegations have no screens yet; use the API.
 
 Example `setup.json`, with invented people:
 

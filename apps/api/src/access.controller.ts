@@ -28,7 +28,7 @@ export class AccessController {
   @Post('sign-out') @HttpCode(204)
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
-  me(@CurrentSession() session: Session) { return session.user; }
+  async me(@CurrentSession() session: Session) { return { ...session.user, approvalFunctions: await this.s.uow.read((db) => this.s.approvers.functionsOf(db, session.user.id)) }; }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */
   @Post('signature-confirmations')
@@ -36,6 +36,8 @@ export class AccessController {
     return { confirmation: await this.s.accounts.confirmIdentity(session.user, { username, password }, intent) };
   }
 
+  @Get('users')
+  users() { return this.s.accounts.list(); }
   @Post('users')
   async createUser(@CurrentSession() session: Session, @Body({ schema: newUser }) b: z.infer<typeof newUser>) { return { id: await this.s.accounts.createUser(session.actor, b) }; }
   @Post('users/:id/password-reset') @HttpCode(204)

@@ -48,10 +48,15 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     const from = candidates.find((c) => roster.some((e) => e.userId === c.from && e.approvalFunction === approvalFunction && e.capacity === 'approver'));
     return qualified && from ? { actingFor: { id: from.from, name: from.name } } : null;
   }
+  /** The functions this person can approve for today. */
+  async functionsOf(db: Db, userId: string): Promise<ApprovalFunction[]> {
+    const result: ApprovalFunction[] = [];
+    for (const f of approvalFunctions) if (await this.eligibility(db, userId, f)) result.push(f);
+    return result;
+  }
   async mayRelease(db: Db, userId: string) { return (await this.eligibility(db, userId, 'quality')) !== null; }
   async mayReturn(db: Db, userId: string) {
-    for (const f of approvalFunctions) if (await this.eligibility(db, userId, f)) return true;
-    return false;
+    return (await this.functionsOf(db, userId)).length > 0;
   }
 
   // --- Roster as a Controlled Item ---

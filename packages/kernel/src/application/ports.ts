@@ -13,6 +13,8 @@ export interface ItemTypeHandler {
   copyContent(tx: Tx, fromRevisionId: string, toRevisionId: string): Promise<void>;
   /** Returns readable problems that block release. */
   releaseProblems(db: Db, revisionId: string): Promise<string[]>;
+  /** Revisions of this type whose content refers to the item. Stops an item in use from being withdrawn. */
+  referrers?(db: Db, itemId: string): Promise<string[]>;
   /** Optional work in the release transaction. An error cancels the whole release. */
   onRelease?(tx: Tx, revisionId: string): Promise<void>;
 }

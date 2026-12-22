@@ -24,6 +24,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-report.xml
+      - run: npm run test:screens -- --reporter=default --reporter=junit --outputFile.junit=test-report-screens.xml
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "test-report-${{ github.sha }}", path: test-report.xml }
+        with: { name: "test-report-${{ github.sha }}", path: "test-report*.xml" }

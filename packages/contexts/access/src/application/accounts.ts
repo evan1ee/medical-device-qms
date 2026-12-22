@@ -18,6 +18,11 @@ export class Accounts implements IdentityConfirmations {
   readonly #uow: UnitOfWork;
   constructor(uow: UnitOfWork) { this.#uow = uow; }
 
+  /** Names for display. No sign-in details. */
+  async list() {
+    return this.#uow.read((db) => db.select({ id: users.id, name: users.fullName, active: users.active }).from(users).orderBy(users.fullName));
+  }
+
   async createUser(actor: Actor, input: { username: string; fullName: string; temporaryPassword: string; systemAdministrator?: boolean | undefined }): Promise<string> {
     this.#checkPassword(input.temporaryPassword);
     const username = input.username.trim().toLowerCase();

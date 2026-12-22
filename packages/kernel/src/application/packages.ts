@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
-import { ensurePackageMove, packageContentProblems, type ChangePath, type Meaning, type PackageKind, type PackageStatus } from '../domain/package.ts';
+import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type Meaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { ItemService } from './items.ts';
@@ -170,13 +170,33 @@ export class PackageService {
     return { manifest, hash: contentHash(manifest) };
   }
 
+  async list(db: Db): Promise<Package[]> { return db.select().from(packages).orderBy(desc(packages.number)); }
+
+  /** What a signer reads: full content of every entry, the release it replaces, and its links. */
+  async contents(db: Db, packageId: string) {
+    const entries = await this.#entries(db, packageId);
+    const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const result = [];
+    for (const { entry, item, revision } of entries) {
+      const handler = this.#items.handler(item.type);
+      const [previous] = entry.action === 'withdraw' ? [] : await db.select().from(itemRevisions)
+        .where(and(eq(itemRevisions.itemId, item.id), lt(itemRevisions.number, revision.number), isNotNull(itemRevisions.releasedAt))).orderBy(desc(itemRevisions.number)).limit(1);
+      result.push({
+        action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id),
+        previous: previous ? { label: revisionLabel(previous.number), content: await handler.loadContent(db, previous.id) } : null,
+        links: links.filter((l) => l.dependentRevisionId === revision.id),
+      });
+    }
+    return result;
+  }
+
   async view(db: Db, packageId: string) {
     const pkg = await this.package(db, packageId);
     const { manifest, hash } = await this.manifest(db, packageId);
     const facts = await this.#facts(db, pkg);
     const all = await db.select().from(signatures).where(eq(signatures.packageId, packageId)).orderBy(signatures.signedAt);
     return {
-      ...pkg, manifest, manifestHash: hash, authors: facts.authors, requiredApprovals: this.#policy.required(facts),
+      ...pkg, manifest, manifestHash: hash, entries: await this.contents(db, packageId), authors: facts.authors, requiredApprovals: this.#policy.required(facts),
       signatures: all.map((s) => ({ ...s, counts: s.manifestHash === hash })),
       problems: pkg.status === 'released' || pkg.status === 'cancelled' ? [] : [...await this.releaseProblems(db, pkg), ...this.#policy.problems(facts, await this.#countingApprovals(db, packageId, hash)).map((p) => p.text)],
     };
@@ -185,7 +205,8 @@ export class PackageService {
   /** Everything except approvals that would block release. */
   async releaseProblems(db: Db, pkg: Package): Promise<string[]> {
     const entries = await this.#entries(db, pkg.id);
-    const facts = await Promise.all(entries.map(async ({ entry, item }) => ({ key: item.key, action: entry.action, previouslyReleased: (await this.#items.released(db, item.id)) !== undefined, approvalClass: this.#items.handler(item.type).approvalClass })));
+    const facts: PackageEntryFacts[] = [];
+    for (const { entry, item } of entries) facts.push({ key: item.key, action: entry.action, previouslyReleased: (await this.#items.released(db, item.id)) !== undefined, approvalClass: this.#items.handler(item.type).approvalClass });
     const problems = packageContentProblems(pkg.kind, pkg.changeRequestRef, facts);
     const projected = new Map<string, string | null>();
     const releasing = new Set<string>();
@@ -196,6 +217,12 @@ export class PackageService {
       if (entry.action === 'release') {
         releasing.add(revision.id);
         problems.push(...(await handler.releaseProblems(db, revision.id)).map((p) => `${item.key}: ${p}`));
+      }
+    }
+    // An item that other content refers to cannot be withdrawn.
+    for (const { item } of entries.filter((e) => e.entry.action === 'withdraw')) {
+      for (const r of await this.#items.referrers(db, item.id)) {
+        if (releasing.has(r.id) || (r.status === 'released' && !projected.has(r.itemId))) problems.push(`${(await this.#items.item(db, r.itemId)).key} still refers to ${item.key}, so it cannot be withdrawn`);
       }
     }
     // TRC-5: links from the released items, and links to them from items that stay as they are.

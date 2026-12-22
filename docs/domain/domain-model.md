@@ -90,12 +90,14 @@ A protocol and its test must often be completed against a design input that is s
 | Object | Key rule |
 |---|---|
 | **User Need** | Has a source |
-| **Design Input** | Has a source and measurable acceptance criterion before release |
+| **Design Input** | Has a source and measurable acceptance criterion before release. The source is a linked user need or another named source. Numeric limits and their unit are recorded separately where they exist |
 | **Design Output** | Usually points to an exact drawing, specification or part revision |
 | **Design Review** | Records participants, independence, scope, decisions and actions |
 | **Protocol** | Released before use |
 | **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values |
 | **Deviation** | Explains a departure or failure and records its disposition |
+
+A record that names a product or part can be released only if that product or part is already released or in the same package. A product or part in use cannot be withdrawn.
 
 ## Documents
 
