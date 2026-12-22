@@ -9,7 +9,7 @@
 
 A hash proves that a file has not changed since upload. It does not prove that the content was true.
 
-Files are untrusted. They are only ever downloaded, never opened in the page, and are not yet scanned for malware (OD-15).
+Files are untrusted. They are only ever downloaded, never opened in the page, and are not yet scanned for malware. [ADR-020](../adr/ADR-020-malware-scanning.md) decides how they will be. Until this is built, only invented files may be uploaded.
 
 ## Signing
 

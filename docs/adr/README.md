@@ -23,5 +23,6 @@
 | [017](ADR-017-tests-evidence-and-reviews.md) | How tests, evidence, control conclusions and design reviews work | Accepted |
 | [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted; rule on numeric old ratings superseded by 019 |
 | [019](ADR-019-old-fmea-ratings.md) | Old FMEA ratings are history, explained by an approved mapping | Accepted |
+| [020](ADR-020-malware-scanning.md) | Uploaded files are checked for malware with ClamAV | Accepted; not built yet |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

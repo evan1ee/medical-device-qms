@@ -16,12 +16,12 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |
 | **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties | Project owner and regulatory lead | Step 6 |
-| **OD-15** | Which malware scanner checks uploaded files, and where it runs. The owner decided that one is required | Project owner | Before the first real file, including an import file or old test report in part 4 |
 
 ## Settled
 
 | ID | Decision | Result |
 |---|---|---|
+| **OD-15** | Malware scanner for uploaded files, and where it runs | ClamAV inside the company network. See [ADR-020](adr/ADR-020-malware-scanning.md). It must be built before the first real file |
 | **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
 | **OD-11** | Device characteristics | Sterile and patient-contacting; not implantable. See [Product scope](product.md) |
 
