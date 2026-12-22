@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
+import { AgentTasks, AiHelp, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews } from '@qms/design';
 import { ControlledFiles, Documents, type PdfPrinter } from '@qms/documents';
@@ -7,6 +8,7 @@ import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemSe
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
+import { draftDesignInputs } from './ai/task-types.ts';
 
 /** Connects the contexts to the kernel. REST and, later, MCP use these same services. */
 export class Services {
@@ -31,6 +33,9 @@ export class Services {
   readonly packages: PackageService;
   readonly changes: ChangeRequests;
   readonly imports: Imports;
+  readonly personalData = new PersonalData(this.items);
+  readonly aiHelp = new AiHelp(this.items);
+  readonly agentTasks: AgentTasks;
   constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter) {
     this.uow = new UnitOfWork(pool);
     this.accounts = new Accounts(this.uow);
@@ -49,6 +54,7 @@ export class Services {
       items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
       tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
+    this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs({ product: this.product, design: this.design, risk: this.risk })]);
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
   }
 }

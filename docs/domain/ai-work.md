@@ -1,6 +1,6 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Nothing of this is built yet.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, drafting design inputs, review, and declared AI help. The rest is described as planned.
 
 ## Objects
 
@@ -13,17 +13,16 @@ In the first release, users run external agents. The QMS issues work, receives p
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Requested
-  Requested --> ContextReady: context frozen
-  ContextReady --> Issued: agent collects it
+  [*] --> Ready: content chosen and frozen
+  Ready --> Issued: person read it all
   Issued --> Proposed: valid submission
-  Issued --> Failed
   Proposed --> Reviewed: every suggestion decided
-  Reviewed --> Closed
-  Requested --> Cancelled
-  ContextReady --> Cancelled
+  Issued --> Reviewed: only questions came back
+  Ready --> Cancelled
   Issued --> Cancelled
 ```
+
+Refused submissions leave the task issued, so the agent can correct them.
 
 ## First three task types
 
@@ -55,7 +54,7 @@ The first release needs three MCP operations: **get task**, **get context** and 
 | Target | Must be allowed by the task |
 | Base version | Hash of the content the agent read |
 | Content | Must fit the target type; cannot contain results, approvals or signatures |
-| Claims | Each has a source in the snapshot, a declared extra source, or the label "no source" |
+| Claims | Each names the fields it explains and has a source in the snapshot, a declared extra source, or the label "no source". Every filled or changed field needs one |
 | Assumptions | Listed separately from facts |
 
 The QMS rejects a submission with an unknown task, wrong snapshot, forbidden target or invalid format. Repeating the same submission key does not create a second proposal. A task has one proposal; another round is a new task made from the old one. If the target has changed, the suggestion is accepted for viewing but marked outdated.

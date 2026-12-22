@@ -1,0 +1,255 @@
+import { randomUUID } from 'node:crypto';
+import { desc, eq } from 'drizzle-orm';
+import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, revisionLabel, userId, type Db, type ItemService, type Revision, type Tx } from '@qms/kernel';
+import { isUnsourced, proposalProblems, recordsUsed, resulting, sameFields, type Answer, type Fields, type Proposal, type ProposalProblem, type Snapshot, type SnapshotRecord, type Suggestion } from '../domain/proposal.ts';
+import { decisions, instructions, proposals, taskRecords, tasks, type DecisionKind, type TaskStatus } from '../infrastructure/schema.ts';
+import type { PersonalData } from './personal-data.ts';
+
+export type { TaskStatus };
+export type Instructions = { taskType: string; text: string };
+export const INSTRUCTIONS = 'ai_work.instructions';
+
+/** What one kind of task may read and suggest. The contexts that own the records do the reading and writing. */
+export type TaskType = {
+  type: string; productType: string;
+  /** Per type of record: its name, its product, and only the fields that the agent needs. */
+  reads: { [itemType: string]: { name: string; read(db: Db, revisionId: string): Promise<{ productItemId: string | null; content: Fields }> } };
+  /** The type of record that a suggestion becomes. */
+  writes: string;
+  create(tx: Tx, productItemId: string, content: Fields): Promise<{ itemId: string; revisionId: string; key: string }>;
+  /** `basedOn` is the hash of the draft that the person saw. */
+  edit(tx: Tx, revisionId: string, content: Fields, basedOn: string, reason: string): Promise<void>;
+};
+
+export type TaskInput = { type: string; productItemId: string; goal: string; notes: string; /** Exact revisions the agent may read. */ readRevisionIds: string[]; /** Drafts it may suggest changes to. */ reviseRevisionIds: string[]; continuesTaskId: string | null; answers: Answer[] };
+export type Acceptance = { content: Fields; /** Proves what the person saw. */ basis: string; checkedUnsourced: boolean; reassessment: string };
+type Task = typeof tasks.$inferSelect;
+type TaskRecord = typeof taskRecords.$inferSelect;
+export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
+export type DecisionView = { decision: DecisionKind; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: Date };
+export type SuggestionView = Suggestion & {
+  number: number; unsourced: boolean; target: string | null; targetItemId: string | null;
+  /** The draft as the agent read it, and as it is now. Null for a new record. */
+  before: Fields | null; now: Fields | null;
+  /** What acceptance would write if nothing is edited. */
+  result: Fields;
+  /** Records it changes or relies on that are no longer as the agent read them (AIW-4). */
+  outdated: string[]; basis: string;
+  /** Why it can only be rejected, if so. */
+  blocked: string | null; decision: DecisionView | null;
+};
+export type TaskView = Omit<TaskSummary, 'suggestions' | 'decided'> & {
+  snapshot: Snapshot; snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[];
+  issuedByName: string | null; issuedAt: Date | null; finishedAt: Date | null;
+  proposal: (Omit<Proposal, 'suggestions'> & { receivedVia: string; receivedByName: string; receivedAt: Date }) | null; suggestions: SuggestionView[];
+};
+
+/** A proposal that was refused as a whole, with everything that is wrong. */
+export class ProposalRefused extends DomainError {
+  readonly problems: ProposalProblem[];
+  constructor(problems: ProposalProblem[]) { super(problems.length === 1 ? 'the proposal was refused, because of one error' : `the proposal was refused, because of ${problems.length} errors`); this.problems = problems; }
+}
+
+const current = (r: Revision) => ['draft', 'in_review', 'released'].includes(r.status);
+
+/** Tasks for external agents, their proposals, and the decisions of people about them (ADR-006, ADR-024). */
+export class AgentTasks {
+  readonly instructions: ControlledContent<Instructions>;
+  readonly #items: ItemService;
+  readonly #personal: PersonalData;
+  readonly #types: Map<string, TaskType>;
+
+  constructor(items: ItemService, personal: PersonalData, types: TaskType[]) {
+    this.#items = items; this.#personal = personal; this.#types = new Map(types.map((t) => [t.type, t]));
+    this.instructions = new ControlledContent<Instructions>(items, { type: INSTRUCTIONS, prefix: 'TI', approvalClass: 'settings', table: instructions, problems: (c) => (c.text.trim() ? [] : ['the instructions are empty']) });
+  }
+
+  // --- Instructions ---
+  /** Each kind of task has one set, so it is always clear which one applies. */
+  async createInstructions(tx: Tx, content: Instructions) {
+    this.#type(content.taskType);
+    const existing = (await this.instructions.list(tx.db)).find((i) => ((i.open ?? i.released)!.content as Instructions).taskType === content.taskType);
+    ensure(!existing, `the instructions for this kind of task already exist as ${existing?.item.key}; start a new revision of them`);
+    return this.instructions.create(tx, content);
+  }
+  async editInstructions(tx: Tx, revisionId: string, content: Instructions, basedOn: string, reason?: string): Promise<void> {
+    ensure((await this.instructions.load(tx.db, revisionId)).taskType === content.taskType, 'instructions stay with their kind of task');
+    await this.instructions.edit(tx, revisionId, content, basedOn, reason);
+  }
+  async #inForce(db: Db, type: string) {
+    const found = (await this.instructions.list(db)).find((i) => i.released && (i.released.content as Instructions).taskType === type);
+    ensure(found?.released, 'Quality must first release the instructions for this kind of task');
+    return { key: found.item.key, revisionId: found.released.id, label: found.released.label, text: (found.released.content as Instructions).text };
+  }
+
+  // --- Making and issuing a task ---
+  /** Freezes exactly the chosen records (AIW-3). Nothing leaves the system yet. */
+  async create(tx: Tx, input: TaskInput): Promise<string> {
+    const type = this.#type(input.type), createdBy = userId(tx), used = await this.#inForce(tx.db, input.type);
+    ensure(input.goal.trim(), 'say what the agent should do');
+    ensure(input.notes.trim() || input.readRevisionIds.length || input.reviseRevisionIds.length, 'give the agent notes or at least one record to work from');
+    const product = await this.#items.item(tx.db, input.productItemId);
+    ensure(product.type === type.productType, 'that is not a product');
+    const productRevision = found((await this.#items.released(tx.db, product.id)) ?? (await this.#items.open(tx.db, product.id)), 'product');
+    const records: SnapshotRecord[] = [], rows: Omit<TaskRecord, 'taskId'>[] = [];
+    for (const revisionId of new Set([productRevision.id, ...input.readRevisionIds, ...input.reviseRevisionIds])) {
+      const revision = await this.#items.revision(tx.db, revisionId), item = await this.#items.item(tx.db, revision.itemId), reads = type.reads[item.type];
+      ensure(reads, `${item.key} is not used in this kind of task`);
+      ensure(current(revision), `${item.key} has changed; choose its current revision`);
+      ensure(!rows.some((r) => r.itemId === item.id), `choose only one revision of ${item.key}`);
+      const { productItemId, content } = await reads.read(tx.db, revisionId);
+      ensure(productItemId === null || productItemId === product.id, `${item.key} belongs to another product`);
+      records.push({ id: item.key, kind: reads.name, revision: revisionLabel(revision.number), status: revision.status, hash: revision.contentHash, content });
+      rows.push({ key: item.key, itemId: item.id, revisionId, contentHash: revision.contentHash });
+    }
+    await this.#personal.ensureNone(tx.db, rows);
+    const mayRevise: string[] = [];
+    for (const revisionId of new Set(input.reviseRevisionIds)) {
+      const row = rows.find((r) => r.revisionId === revisionId)!, item = await this.#items.item(tx.db, row.itemId), revision = await this.#items.revision(tx.db, revisionId);
+      ensure(item.type === type.writes && revision.status === 'draft', `${item.key} is not a draft that this kind of task can change`);
+      mayRevise.push(item.key);
+    }
+    const id = randomUUID(), key = await nextKey(tx, tasks, 'AT'), answers = await this.#answers(tx.db, input);
+    const snapshot: Snapshot = { format: 1, task: key, type: type.type, goal: input.goal, notes: input.notes, answers, instructions: { id: used.key, revision: used.label, text: used.text }, product: product.key, records, mayRevise }, snapshotHash = contentHash(snapshot);
+    await tx.db.insert(tasks).values({ id, key, type: type.type, status: 'ready', productItemId: product.id, instructionsRevisionId: used.revisionId, snapshot, snapshotHash, continuesTaskId: input.continuesTaskId, createdBy, createdByName: tx.actor.name });
+    await tx.db.insert(taskRecords).values(rows.map((r) => ({ ...r, taskId: id })));
+    await tx.audit({ action: 'agent task made', objectType: 'agent_task', objectId: id, after: { key, snapshotHash, records: rows, continuesTaskId: input.continuesTaskId } });
+    return id;
+  }
+  /** The person has seen everything in the snapshot and confirms that it holds no personal data. */
+  async issue(tx: Tx, id: string, seen: { snapshotHash: string; noPersonalData: boolean }): Promise<void> {
+    const task = await this.#task(tx.db, id), issuedBy = userId(tx), records = await this.#records(tx.db, id);
+    ensure(task.status === 'ready', `${task.key} was already issued or cancelled`);
+    ensure(seen.snapshotHash === task.snapshotHash, 'that is not the content of this task', 'AIW-3');
+    ensure(seen.noPersonalData, 'confirm that the task contains no personal data');
+    await this.#personal.ensureNone(tx.db, records);
+    const changed: string[] = [];
+    for (const r of records) if ((await this.#now(tx.db, r)).changed) changed.push(r.key);
+    ensure(changed.length === 0, `${changed.join(', ')} changed after this task was made; make a new task from it`, 'AIW-3');
+    await tx.db.update(tasks).set({ status: 'issued', issuedBy, issuedByName: tx.actor.name, issuedAt: new Date() }).where(eq(tasks.id, id));
+    await tx.audit({ action: 'agent task issued', objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash, noPersonalData: true } });
+  }
+  /** What the agent gets. Every handover is recorded. */
+  async handOver(tx: Tx, id: string, via: 'file'): Promise<{ key: string; snapshot: Snapshot; snapshotHash: string }> {
+    const task = await this.#task(tx.db, id); userId(tx);
+    ensure(task.status === 'issued', task.status === 'ready' ? `issue ${task.key} first` : `${task.key} no longer waits for a proposal`, 'AIW-3');
+    await this.#personal.ensureNone(tx.db, await this.#records(tx.db, id));
+    await tx.audit({ action: `agent task handed over as a ${via}`, objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash } });
+    return { key: task.key, snapshot: task.snapshot, snapshotHash: task.snapshotHash };
+  }
+  async cancel(tx: Tx, id: string, reason: string): Promise<void> {
+    const task = await this.#task(tx.db, id); userId(tx);
+    ensure(reason.trim(), 'a reason is required');
+    ensure(task.status === 'ready' || task.status === 'issued', `${task.key} already has a proposal; decide on its suggestions`);
+    await tx.db.update(tasks).set({ status: 'cancelled', finishedAt: new Date() }).where(eq(tasks.id, id));
+    await tx.audit({ action: 'agent task cancelled', objectType: 'agent_task', objectId: id, reason });
+  }
+
+  // --- The proposal ---
+  /** Stores a proposal and changes nothing else (AIW-1). */
+  async submit(tx: Tx, id: string, proposal: Proposal, via: 'file'): Promise<'received' | 'already received'> {
+    const task = await this.#task(tx.db, id), receivedBy = userId(tx), hash = contentHash(proposal), [earlier] = await tx.db.select().from(proposals).where(eq(proposals.taskId, id));
+    if (earlier && earlier.submissionKey === proposal.submissionKey && earlier.contentHash === hash) return 'already received';
+    ensure(!earlier, `${task.key} already has a proposal; make a new task from it for another round`);
+    ensure(task.status === 'issued', `${task.key} does not wait for a proposal`);
+    const problems = proposalProblems(proposal, task.snapshot, task.snapshotHash);
+    if (problems.length) throw new ProposalRefused(problems);
+    await tx.db.insert(proposals).values({ taskId: id, submissionKey: proposal.submissionKey, content: proposal, contentHash: hash, receivedVia: via, receivedBy, receivedByName: tx.actor.name });
+    // A proposal with only questions has nothing to decide.
+    await tx.db.update(tasks).set(proposal.suggestions.length ? { status: 'proposed' } : { status: 'reviewed', finishedAt: new Date() }).where(eq(tasks.id, id));
+    await tx.audit({ action: 'proposal received', objectType: 'agent_task', objectId: id, after: { hash, via, agent: proposal.agent, model: proposal.model, suggestions: proposal.suggestions.length } });
+    return 'received';
+  }
+
+  // --- Decisions ---
+  /** Writes one suggestion into a draft, as the person who accepts it. There is no way to accept several at once (AIW-6). */
+  async accept(tx: Tx, id: string, number: number, a: Acceptance): Promise<{ itemId: string }> {
+    const { task, type, s } = await this.#undecided(tx, id, number);
+    ensure(!s.blocked, s.blocked ?? '');
+    ensure(a.basis === s.basis, 'something this suggestion relies on changed after you opened it; read it again', 'AIW-4');
+    ensure(s.outdated.length === 0 || a.reassessment.trim(), `${s.outdated.join(', ')} changed since the agent read it; say why the suggestion still fits`, 'AIW-4');
+    ensure(!s.unsourced || a.checkedUnsourced, 'confirm that you checked what the agent stated without a source', 'AIW-6');
+    const decision: DecisionKind = sameFields(a.content, s.result) ? 'accepted' : 'edited', origin = `suggestion ${number} of ${task.key}`;
+    let itemId: string, revisionId: string;
+    if (s.targetItemId) {
+      const draft = found(await this.#items.open(tx.db, s.targetItemId), 'draft');
+      itemId = s.targetItemId; revisionId = draft.id;
+      await type.edit(tx, revisionId, a.content, draft.contentHash, `From ${origin}`);
+    } else ({ itemId, revisionId } = await type.create(tx, task.productItemId, a.content));
+    await this.#decide(tx, task, number, { decision, reason: '', reassessment: s.outdated.length ? a.reassessment : '', checkedUnsourced: s.unsourced, content: a.content, itemId, revisionId });
+    await tx.audit({ action: decision === 'edited' ? 'AI suggestion accepted with changes' : 'AI suggestion accepted', objectType: 'item', objectId: itemId, after: { taskId: id, suggestion: number, revisionId }, reason: `Took over ${origin}` });
+    return { itemId };
+  }
+  async reject(tx: Tx, id: string, number: number, reason: string): Promise<void> {
+    const { task } = await this.#undecided(tx, id, number);
+    ensure(reason.trim(), 'a reason is required');
+    await this.#decide(tx, task, number, { decision: 'rejected', reason, reassessment: '', checkedUnsourced: false, content: null, itemId: null, revisionId: null });
+  }
+  async #undecided(tx: Tx, id: string, number: number) {
+    userId(tx);
+    const task = await this.#task(tx.db, id), s = found((await this.#suggestions(tx.db, task))[number - 1], 'suggestion');
+    ensure(!s.decision, `suggestion ${number} was already decided`);
+    return { task, type: this.#type(task.type), s };
+  }
+  async #decide(tx: Tx, task: Task, suggestion: number, d: Omit<typeof decisions.$inferInsert, 'taskId' | 'suggestion' | 'decidedBy' | 'decidedByName'>) {
+    await tx.db.insert(decisions).values({ ...d, taskId: task.id, suggestion, decidedBy: userId(tx), decidedByName: tx.actor.name });
+    await tx.audit({ action: `suggestion ${d.decision}`, objectType: 'agent_task', objectId: task.id, after: { suggestion, itemId: d.itemId ?? null, revisionId: d.revisionId ?? null, content: d.content ?? null, reassessment: d.reassessment, checkedUnsourced: d.checkedUnsourced }, reason: d.reason || undefined });
+    if ((await this.#suggestions(tx.db, task)).every((s) => s.decision)) {
+      await tx.db.update(tasks).set({ status: 'reviewed', finishedAt: new Date() }).where(eq(tasks.id, task.id));
+      await tx.audit({ action: 'agent task reviewed', objectType: 'agent_task', objectId: task.id });
+    }
+  }
+
+  // --- Reading ---
+  async list(db: Db): Promise<TaskSummary[]> {
+    const all = await db.select().from(tasks).orderBy(desc(tasks.createdAt)), received = await db.select().from(proposals), decided = await db.select({ taskId: decisions.taskId }).from(decisions);
+    return all.map((t) => ({ ...summary(t), suggestions: received.find((p) => p.taskId === t.id)?.content.suggestions.length ?? 0, decided: decided.filter((d) => d.taskId === t.id).length }));
+  }
+  async view(db: Db, id: string): Promise<TaskView> {
+    const task = await this.#task(db, id), records = [], [p] = await db.select().from(proposals).where(eq(proposals.taskId, id));
+    for (const r of await this.#records(db, id)) records.push({ key: r.key, itemId: r.itemId, changed: (await this.#now(db, r)).changed });
+    const continues = task.continuesTaskId ? await this.#task(db, task.continuesTaskId) : null, { suggestions: _, ...rest } = p?.content ?? { suggestions: [] };
+    return {
+      ...summary(task), snapshot: task.snapshot, snapshotHash: task.snapshotHash, records, continues: continues && { id: continues.id, key: continues.key },
+      continuedBy: await db.select({ id: tasks.id, key: tasks.key }).from(tasks).where(eq(tasks.continuesTaskId, id)).orderBy(tasks.key),
+      issuedByName: task.issuedByName, issuedAt: task.issuedAt, finishedAt: task.finishedAt,
+      proposal: p ? { ...(rest as Omit<Proposal, 'suggestions'>), receivedVia: p.receivedVia, receivedByName: p.receivedByName, receivedAt: p.receivedAt } : null, suggestions: await this.#suggestions(db, task),
+    };
+  }
+
+  async #suggestions(db: Db, task: Task): Promise<SuggestionView[]> {
+    const [p] = await db.select().from(proposals).where(eq(proposals.taskId, task.id));
+    if (!p) return [];
+    const type = this.#type(task.type), records = await this.#records(db, task.id), made = await db.select().from(decisions).where(eq(decisions.taskId, task.id)), views: SuggestionView[] = [];
+    for (const [i, s] of p.content.suggestions.entries()) {
+      const used = recordsUsed(s, task.snapshot).map((key) => records.find((r) => r.key === key)!), states = [];
+      for (const r of used) states.push({ key: r.key, ...(await this.#now(db, r)) });
+      const target = records.find((r) => r.key === s.target), open = target && (await this.#items.open(db, target.itemId)), d = made.find((x) => x.suggestion === i + 1);
+      const before = task.snapshot.records.find((r) => r.id === s.target)?.content, now = open && (await type.reads[type.writes]!.read(db, open.id)).content;
+      views.push({
+        ...s, number: i + 1, unsourced: isUnsourced(s), targetItemId: target?.itemId ?? null, before: before ?? null, now: now ?? null, result: resulting(s, before, now),
+        outdated: states.filter((x) => x.changed).map((x) => x.key), basis: contentHash(states.map((x) => [x.key, x.hash, x.status])),
+        blocked: target && open?.status !== 'draft' ? `${target.key} is no longer a draft, so this suggestion can only be rejected` : null,
+        decision: d ? { decision: d.decision, reason: d.reason, reassessment: d.reassessment, checkedUnsourced: d.checkedUnsourced, content: d.content, itemId: d.itemId, byName: d.decidedByName, at: d.decidedAt } : null,
+      });
+    }
+    return views;
+  }
+  /** How a record of the snapshot is now, compared with what the agent read. */
+  async #now(db: Db, r: TaskRecord) {
+    const revision = await this.#items.revision(db, r.revisionId);
+    return { hash: revision.contentHash, status: revision.status, changed: revision.contentHash !== r.contentHash || !current(revision) };
+  }
+  /** Answers to the questions of the task that this one continues. */
+  async #answers(db: Db, { continuesTaskId, answers }: TaskInput): Promise<Answer[]> {
+    if (!continuesTaskId) { ensure(answers.length === 0, 'only a task made from an earlier one answers questions'); return []; }
+    const earlier = await this.#task(db, continuesTaskId), [p] = await db.select().from(proposals).where(eq(proposals.taskId, continuesTaskId));
+    ensure(earlier.status === 'reviewed' || earlier.status === 'cancelled', `finish or cancel ${earlier.key} first`);
+    ensure(answers.every((a) => p?.content.openQuestions.includes(a.question)), `that is not a question from ${earlier.key}`);
+    return answers.filter((a) => a.answer.trim());
+  }
+  #type(type: string): TaskType { return found(this.#types.get(type), 'kind of task'); }
+  async #task(db: Db, id: string): Promise<Task> { return found((await db.select().from(tasks).where(eq(tasks.id, id)))[0], 'task'); }
+  #records(db: Db, id: string): Promise<TaskRecord[]> { return db.select().from(taskRecords).where(eq(taskRecords.taskId, id)).orderBy(taskRecords.key); }
+}
+const summary = (t: Task) => ({ id: t.id, key: t.key, type: t.type, status: t.status, productItemId: t.productItemId, createdByName: t.createdByName, createdAt: t.createdAt, goal: t.snapshot.goal });

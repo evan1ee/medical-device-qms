@@ -1,16 +1,17 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
+import { HelpList } from '../../../../components/ai-work.tsx';
 import { Badge, ContentView, Credentials, Reason } from '../../../../components/content.tsx';
 import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
+import type { Help, Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
 import { addDraft, addImport, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
 
 export default async function PackagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [p, names, people, me] = await Promise.all([get<PackageView>(`packages/${id}`), lookups(), get<Person[]>('users'), get<Me>('me')]);
+  const [p, names, people, me, help] = await Promise.all([get<PackageView>(`packages/${id}`), lookups(), get<Person[]>('users'), get<Me>('me'), get<Help[]>(`packages/${id}/ai-help`)]);
   const hidden = { packageId: p.id }, person = (userId: string) => people.find((x) => x.id === userId)?.name ?? 'Unknown';
   const free = p.status === 'open' ? (await Promise.all(kinds.map((k) => get<Listed[]>(k.slug)))).flat().filter((r) => !r.item.heldByPackageId) : [];
   const title = (r: Listed) => { const c = (r.open ?? r.released)!.content; return `${r.item.key} ${titleOf(kindByType(r.item.type), c).slice(0, 80)}`; };
@@ -47,6 +48,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           <SourceView source={e.source} />
           {e.type === 'documents.document' && e.action === 'release' && !['open', 'cancelled'].includes(p.status) && <p><a href={`/pdfs/packages/${p.id}/documents/${e.revisionId}`} target="_blank">{p.status === 'released' ? 'Open the released PDF' : 'Open the PDF to be signed'}</a></p>}
           <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
+          <HelpList help={help.filter((h) => h.revisionId === e.revisionId)} />
           {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
           {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
         </section>

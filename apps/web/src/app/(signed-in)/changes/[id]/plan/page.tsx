@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
+import { AiHelp } from '../../../../../components/ai-work.tsx';
 import { firstViewNames, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
 import { OwnerChoice, pathNames } from '../../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
-import { kindByType, kinds, titleOf } from '../../../../../lib/kinds.ts';
+import { kindByType, kinds, settings, titleOf } from '../../../../../lib/kinds.ts';
 import type { Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
 import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
 
@@ -15,7 +16,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   if (!p) redirect(`/changes/${id}`); // Its draft was discarded.
   const draft = p.revision.status === 'draft', held = p.item.heldByPackageId;
   // Settings and plans are never part of a design change.
-  const records = (await Promise.all(kinds.filter((k) => !['classification-questions', 'document-templates'].includes(k.slug)).map((k) => get<Listed[]>(k.slug)))).flat();
+  const records = (await Promise.all(kinds.filter((k) => !settings.includes(k.slug)).map((k) => get<Listed[]>(k.slug)))).flat();
   const titles = new Map(records.map((x) => [x.item.id, titleOf(kindByType(x.item.type), (x.released ?? x.open)!.content).slice(0, 80)])), listed = new Set(p.rows.map((x) => x.itemId));
   const undecided = p.rows.filter((x) => !x.decided).length;
   const row = ({ itemId, key, decided, current, because }: PlanRow) => {
@@ -64,6 +65,8 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </ActionForm>
         </section>
       ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && !r.released && <div className="after"><p className="soft">If another record must change too, revise the plan. It goes through Gate 1 again.</p><ActionForm action={startPlan} submit="Start a new revision" quiet hidden={{ requestId: r.id }} /></div>}</section>}
+
+      <AiHelp itemId={p.item.id} revision={p.revision} />
 
       {draft && (
         <section>

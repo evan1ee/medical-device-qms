@@ -48,7 +48,7 @@ All four parts are built, with invented data and invented questions. An automate
 3. Change impacts after a person's first assessment
 4. Traceability gaps
 
-No part is started. Building needs only invented data. Using real data needs OD-7.
+Part 1 is built. Building needs only invented data. Using real data needs OD-7.
 
 ### Choosing the pilot (OD-2)
 

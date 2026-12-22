@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../components/action-form.tsx';
+import { AiHelp, PersonalData } from '../../../../components/ai-work.tsx';
 import { EffectivityRows } from '../../../../components/change-release.tsx';
 import { Badge, ContentView, Fields, Reason, type MappingChoices } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
@@ -45,7 +46,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const outlines = new Map(item.type === 'documents.document' ? await Promise.all([open, released].filter((r) => r !== undefined).map(async (r) => [r.id, await get<Outline>(`documents/revisions/${r.id}/outline`)] as const)) : []);
   const [updates, people] = item.type === 'documents.document' && released ? await Promise.all([get<Updates>(`documents/revisions/${released.id}/updates`), get<Person[]>('users')]) : [];
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
-  const setting = ['change.questions', 'documents.template', 'access.approver_roster'].includes(item.type), usable = requests.filter((r) => r.status === 'accepted' && !r.released && (r.path === 'settings') === setting);
+  const setting = ['change.questions', 'documents.template', 'access.approver_roster', 'ai_work.instructions'].includes(item.type), usable = requests.filter((r) => r.status === 'accepted' && !r.released && (r.path === 'settings') === setting);
   /** A draft of something released always belongs to one change. */
   const forChange = (submit: string) => (usable.length === 0 ? <p className="soft">A change of this record starts with an accepted <Link href="/changes">Change Request</Link>.</p> : (
     <ActionForm action={revise} submit={submit} quiet hidden={{ itemId: item.id }}><div className="field"><label htmlFor="changeRequestId">For which change</label><select id="changeRequestId" name="changeRequestId" required defaultValue={usable.length === 1 ? usable[0]!.id : ''}><option value="">Choose…</option>{usable.map((r) => <option key={r.id} value={r.id}>{r.key} {r.title}</option>)}</select></div></ActionForm>
@@ -84,6 +85,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
+      {[open, released].filter((r) => r !== undefined).map((r) => <AiHelp key={r.id} itemId={item.id} revision={r} />)}
       {released && updates && <DocumentUpdates revisionId={released.id} label={released.label} updates={updates} people={people!} draft={open?.label} />}
       {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2>
         {r!.status === 'draft' ? <p><a href={`/pdfs/drafts/${r!.id}`} target="_blank">Open as PDF, marked as draft</a></p> : r!.status === 'in_review' ? <p>Its PDF waits for signatures. Open it from <Link href={`/packages/${outlines.get(r!.id)!.frozen!.packageId}`}>its package</Link>.</p> : <ReleasedPdf revisionId={r!.id} />}
@@ -145,6 +147,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       ))}
 
       {links.downstream.length > 0 && <section><h2>Used by</h2><ul>{links.downstream.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> <Badge code={l.state} /></li>)}</ul></section>}
+
+      <PersonalData itemId={item.id} />
 
       <section>
         <h2>History</h2>

@@ -3,10 +3,10 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
-import { kindBySlug, type Kind } from '../lib/kinds.ts';
+import { kindBySlug, suggestedInput, type Kind } from '../lib/kinds.ts';
 import { lookups } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
-import type { Content, Preview, Problem } from '../lib/types.ts';
+import type { AgentTask, Content, Preview, Problem } from '../lib/types.ts';
 
 export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number };
 type Data = FormData;
@@ -245,3 +245,38 @@ export async function uploadFile(_: FormState, d: Data) {
     await api('POST', 'evidence-files', form);
   });
 }
+
+const task = (d: Data) => `agent-tasks/${text(d, 'taskId')}`;
+export async function createTask(_: FormState, d: Data) {
+  return attempt(async () => {
+    const questions = d.getAll('question').map(String), answers = d.getAll('answer').map(String);
+    const { id } = await api<{ id: string }>('POST', 'agent-tasks', {
+      type: 'draft_design_inputs', productItemId: text(d, 'productItemId'), goal: text(d, 'goal'), notes: text(d, 'notes'), readRevisionIds: d.getAll('read').map(String), reviseRevisionIds: d.getAll('revise').map(String),
+      continuesTaskId: text(d, 'continuesTaskId') || null, answers: questions.map((question, i) => ({ question, answer: answers[i] ?? '' })),
+    });
+    return `/ai-tasks/${id}`;
+  });
+}
+export async function issueTask(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/issue`, { snapshotHash: text(d, 'snapshotHash'), noPersonalData: d.has('noPersonalData') })); }
+export async function cancelTask(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/cancellation`, { reason: text(d, 'reason') })); }
+export async function submitAnswer(_: FormState, d: Data) {
+  // An empty file field still arrives as a file, with a made-up name.
+  const file = d.get('file'), answer = file instanceof File && file.size > 0 ? (file.size > 500_000 ? null : await file.text()) : text(d, 'text');
+  if (answer === null) return { error: 'The file is larger than 500 KB.' };
+  if (!answer.trim()) return { error: 'Paste the answer or choose its file.' };
+  return attempt(async () => { await api('POST', `${task(d)}/proposal`, { text: answer }); });
+}
+/** The next suggestion to decide on, or the task when all are decided. */
+const nextSuggestion = async (d: Data) => { const next = (await api<AgentTask>('GET', task(d))).suggestions.find((s) => !s.decision); return `/ai-tasks/${text(d, 'taskId')}${next ? `/${next.number}` : ''}`; };
+export async function acceptSuggestion(_: FormState, d: Data) {
+  return attempt(async () => {
+    await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/acceptance`, { content: await contentFrom(suggestedInput, d), basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') });
+    return nextSuggestion(d);
+  });
+}
+export async function rejectSuggestion(_: FormState, d: Data) { return attempt(async () => { await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/rejection`, { reason: text(d, 'reason') }); return nextSuggestion(d); }); }
+
+export async function declareHelp(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/ai-help`, { tool: text(d, 'tool'), use: text(d, 'use') })); }
+export async function removeHelp(_: FormState, d: Data) { return attempt(() => api('POST', `ai-help/${text(d, 'helpId')}/removal`, { reason: text(d, 'reason') })); }
+export async function markPersonalData(_: FormState, d: Data) { return attempt(() => api('POST', `items/${text(d, 'itemId')}/personal-data`)); }
+export async function unmarkPersonalData(_: FormState, d: Data) { return attempt(() => api('POST', `items/${text(d, 'itemId')}/personal-data/removal`, { reason: text(d, 'reason') })); }

@@ -118,6 +118,7 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **AIW-4** | An outdated suggestion cannot be accepted until a person reassesses it. |
 | **AIW-5** | Hazard and impact context is issued only after a human first assessment. |
 | **AIW-6** | Unsourced suggestions cannot be accepted in bulk. |
+| **AIW-7** | A record marked as containing personal data never goes to an agent. |
 
 ## Audit
 

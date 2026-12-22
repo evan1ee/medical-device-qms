@@ -13,7 +13,8 @@ export type History = { item: Item; revisions: (Revision & { source: Source | nu
 export type Source = { importId: string; importKey: string; sheet: string; row: number; oldNumber: string; document: string; documentRevision: string; place: string; oldRatings: { severity: string; occurrence: string; detection: string; rpn: string } | null; changed: boolean };
 export type Import = { id: string; key: string; fileName: string; authorIds: string[]; importedBy: string; importedAt: string; undoneBy: string | null; undoneAt: string | null; undoReason: string | null };
 export type ImportView = Import & { records: { itemId: string; key: string; type: string; status: string; source: Source }[] };
-export type Problem = { sheet: string; row: number | null; message: string };
+/** An error in an import file, or in an answer from an AI assistant. */
+export type Problem = { message: string } & ({ sheet: string; row: number | null } | { suggestion: number | null });
 export type Preview = {
   hash: string | null; problems: Problem[]; existing: { itemId: string; key: string; title: string; label: string; status: string; usedBy: { sheet: string; row: number }[] }[];
   records: {
@@ -107,3 +108,18 @@ export type Outline = {
   parts: ({ type: 'heading'; level: 1 | 2; number: string; text: string } | { type: 'text'; content: TextBlock[] } | { type: 'missing'; label: string } | { type: 'table'; name: string; columns: { title: string; width: number }[]; rows: string[][] })[];
   places: (Place & { content: TextBlock[] })[]; leftover: DocumentText[];
 };
+
+export type Fields = Record<string, string | null>;
+export type AgentTaskSummary = { id: string; key: string; type: string; status: string; productItemId: string; goal: string; createdByName: string; createdAt: string; suggestions: number; decided: number };
+export type SuggestedDecision = { decision: string; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: string };
+export type Suggestion = {
+  number: number; kind: string; target: string | null; targetItemId: string | null; content: Fields; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[];
+  unsourced: boolean; before: Fields | null; now: Fields | null; result: Fields; outdated: string[]; basis: string; blocked: string | null; decision: SuggestedDecision | null;
+};
+export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
+  snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[] };
+  snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[]; issuedByName: string | null; issuedAt: string | null;
+  proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedByName: string; receivedAt: string } | null; suggestions: Suggestion[];
+};
+/** AI help with one revision. Without a task, a person declared it. */
+export type Help = { id: string; revisionId: string; tool: string; use: string; byName: string; at: string; task: { id: string; key: string; suggestion: number; edited: boolean } | null };

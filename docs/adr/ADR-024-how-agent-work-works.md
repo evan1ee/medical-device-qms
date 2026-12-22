@@ -1,6 +1,6 @@
 # ADR-024: How agent tasks, proposals and reviews work
 
-**Status:** Accepted, not built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
+**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
 
 ## Context
 
@@ -50,12 +50,28 @@ ADR-006 chose external agents that only make proposals. The owner settled the op
 - **Several proposals per task:** the frozen context gets old, and it is unclear which version was reviewed.
 - **Forbid pasted AI text, or leave it to a company rule:** cannot be enforced, or stays invisible to approvers.
 
-## Details still proposed
+## Further details
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 1.
 
 - **A mark for personal data is new.** Records have none today. Anyone who may edit a record can set it, and removing it needs a reason. The system cannot find personal data itself, so the person also confirms this before a task is issued.
 - **An invalid proposal is refused as a whole,** with a list of what is wrong. It does not use up the key, so the agent can correct it.
 - **Each task type has one set of instructions, a controlled setting** that Quality approves. A task keeps the revision it was issued with.
 - **The three MCP operations and three task types of ADR-006 are confirmed:** get task, get context, submit proposal; and draft design inputs, propose change impacts, check traceability.
 - **The first test with a real agent uses the signed-in Claude Code of this workspace** and only invented data, as in Step 0.
+
+## Details added while building part 1
+
+The owner has not reviewed these yet.
+
+- **Every field needs its origin.** For each field an agent fills or changes, it must name a record, the notes, an answer, an outside source, or say that there is none. A limit without an origin is therefore never overlooked. An answer that leaves one out is refused.
+- **A suggestion without a source needs a tick** from the person that they checked it. No suggestion can be accepted together with others, sourced or not.
+- **A suggestion is outdated if the draft or any record it names has changed.** Accepting it then needs a sentence on why it still fits. Changes that colleagues made to other fields are kept.
+- **A task is not issued if a chosen record changed after the task was prepared.** A new task is made instead.
+- **Agents do not suggest links.** The person links an accepted design input to its user need or risk control, because the link is their judgment (TRC-3).
+- **For risk controls, the agent sees only the description and type,** not the assessment of new hazards.
+- **Changes can be suggested only to design inputs that are drafts** and that the person picked. New design inputs are always allowed.
+- **A task given out as a file has no 24-hour limit,** because a file has no key. It waits for one answer or its cancellation. Every download is recorded.
+- **A marked record is also blocked after the task was issued** (AIW-7). A file that was already downloaded cannot be called back.
+- **AI help can be declared or corrected only while the record is a draft,** so approvers see a fixed list. It covers controlled records, not tests, deviations or design reviews.
+- **The system does not check whether data is invented.** Until OD-7 is decided, the screen only reminds people to issue nothing else.

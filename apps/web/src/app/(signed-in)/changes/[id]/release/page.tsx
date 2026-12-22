@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
+import { AiHelp } from '../../../../../components/ai-work.tsx';
 import { DecisionContent, effectNames, oldPartNames, ReviewContent, reviewTexts, startNames } from '../../../../../components/change-release.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
@@ -47,6 +48,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
         {ready && review?.revision.status !== 'in_review' && !gate2Done ? reviewForm : review && <ReviewContent review={review.content} />}
         {ready && major && review?.revision.status === 'draft' && !review.item.heldByPackageId && review.problems.length === 0 && <div className="after"><ActionForm action={openGate2} submit="Prepare Gate 2" hidden={hidden} /></div>}
       </section>
+      {review && <AiHelp itemId={review.item.id} revision={review.revision} />}
       <section>
         <h2>Release Decision {decision && <>{decision.item.key} <Badge code={decision.revision.status} /></>}</h2>
         {decision && !v.released && <Problems title="Still open:" list={decision.problems} />}

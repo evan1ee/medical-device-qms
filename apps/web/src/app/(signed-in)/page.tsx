@@ -3,16 +3,17 @@ import { Due } from '../../components/change-request.tsx';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
-import type { EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
+import type { AgentTaskSummary, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests'), get<AgentTaskSummary[]>('agent-tasks')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'notified_body'].includes(r.plan ?? ''));
   const followUps = requests.flatMap((r) => r.openActions.map((a) => ({ ...a, request: r }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn)), toClose = requests.filter((r) => r.released && !r.closed && r.openActions.length === 0);
+  const proposed = tasks.filter((t) => t.status === 'proposed');
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
   return (
     <>
@@ -37,6 +38,7 @@ export default async function Overview() {
         <h2>Open follow-up actions of changes</h2>
         {followUps.length === 0 ? <p className="soft">None.</p> : <ul>{followUps.map((a) => <li key={a.id}><Link href={`/changes/${a.request.id}`}>{a.request.key}</Link> {a.text} ({people.find((p) => p.id === a.ownerId)?.name}, <Due on={a.dueOn} />)</li>)}</ul>}
       </section>
+      {proposed.length > 0 && <section><h2>AI suggestions waiting for a decision</h2><ul>{proposed.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> {t.goal.slice(0, 120)} ({t.suggestions - t.decided} open)</li>)}</ul></section>}
       <section>
         <h2>Packages in progress</h2>
         {active.length === 0 ? <p className="soft">None. Start one under <Link href="/packages">Packages</Link>.</p> : <ul>{active.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}

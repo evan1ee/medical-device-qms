@@ -7,7 +7,7 @@ export type Field = Base & (
 /** Record types that other records name. The value is the field shown in the list. */
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
-export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Change'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Change' | 'AI'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
 
 const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
 const rating = (when: 'initial' | 'residual', text: string): Field[] => [
@@ -94,7 +94,13 @@ export const kinds: Kind[] = [
   { slug: 'classification-questions', type: 'change.questions', group: 'Change', one: 'Classification questions', many: 'Classification questions', title: 'administrative', fields: [
     { name: 'settings', label: 'Is it only about settings?', input: 'long', required: true, help: 'A yes means the settings path.' }, { name: 'administrative', label: 'Is it only wording?', input: 'long', required: true, help: 'A yes means the administrative path, unless a question below is answered with yes or "not sure".' },
     { name: 'major', label: 'What makes it major?', input: 'levels', help: 'One question per line, each about one possible effect. One yes or "not sure" makes the change major.' }] },
+  { slug: 'task-instructions', type: 'ai_work.instructions', group: 'AI', one: 'Task instructions', many: 'Task instructions', title: 'taskType', fields: [
+    { name: 'taskType', label: 'Kind of task', input: 'choice', options: [['draft_design_inputs', 'Draft design inputs']] },
+    { name: 'text', label: 'Instructions', input: 'long', required: true, help: 'What makes a good result in this company. The system always adds its own rules, such as never inventing a value and naming every source.' }] },
 ];
+export const settings = ['classification-questions', 'document-templates', 'task-instructions'];
+/** What an agent may suggest for a design input. The product comes from the task. */
+export const suggestedInput: Kind = { ...kinds.find((k) => k.slug === 'design-inputs')!, fields: kinds.find((k) => k.slug === 'design-inputs')!.fields.filter((f) => f.name !== 'productItemId') };
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
 

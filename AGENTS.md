@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 4, changes.** All four parts are built: classification questions, Change Requests with triage, all four paths, the Change Plan, drafts held by a change, the three gates, effectivity, release, follow-up actions, closing and test installations. The real replay happens only inside the company. Of Steps 2 and 3, only loading real pilot data and releasing one real document remain, and both happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+**Current phase: Step 5, agent work.** Part 1 is built: task instructions, tasks with frozen content, file handoff, review of suggestions for design inputs, declared AI help and the mark for personal data. The MCP connection, change impacts and traceability gaps are not started. Of Steps 2 to 4, only loading real pilot data, releasing one real document and the real replay remain, and all happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

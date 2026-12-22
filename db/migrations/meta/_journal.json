@@ -232,6 +232,20 @@
       "when": 1797958351737,
       "tag": "0032_change_closing_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797959905699,
+      "tag": "0033_agent_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797959906588,
+      "tag": "0034_agent_tasks_rules",
+      "breakpoints": true
     }
   ]
 }
