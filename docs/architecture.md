@@ -12,7 +12,7 @@ flowchart LR
   A --> F[(File storage)]
   K --> F
   K --> S[(Sealed digest storage)]
-  A --> I[OIDC provider]
+  A -.->|future option| I[OIDC provider]
 ```
 
 - **Next.js** contains UI only and never connects to the database.
@@ -69,8 +69,10 @@ PDFs are produced before signing, so no slow file work happens in this transacti
 
 ## Security and operations
 
-- The identity provider must support MFA, forced re-authentication for signing, and sign-in for agent clients. This is unproven until Step 0.
-- Agent access is short-lived and limited to one task.
+- Development uses local accounts behind one authentication interface; OIDC can be added later. See [ADR-011](adr/ADR-011-local-accounts-and-regional-deployment.md).
+- The interface has two operations: sign in, and confirm identity for one signature. Signatures refer to the permanent QMS user, not the sign-in method.
+- Agents use short-lived access tokens limited to one task, never a user's password.
+- Region, endpoints and storage locations are configuration, so the system can run in the EU or elsewhere.
 - The application's database account cannot alter audit entries or change table definitions.
 - Uploaded files are scanned and treated as untrusted.
 - Development, test and validated production are separate. Production data is not copied down.
@@ -82,6 +84,7 @@ PDFs are produced before signing, so no slow file work happens in this transacti
 | Risk | Response |
 |---|---|
 | Document editing and PDF take longer than expected | Fixed templates, few block types, early spike |
-| Provider cannot support signing re-authentication | Prove before choosing it |
+| A password reset lets an administrator sign as someone else | Decide controls before real signatures (OD-13) |
+| One person operates everything | Managed services; sealed storage held by someone else (OD-5) |
 | Release fails partly or conflicts with another change | Single transaction and concurrency tests |
 | Agent sign-in is incompatible with common clients | Early spike; file fallback |

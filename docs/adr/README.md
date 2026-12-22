@@ -10,9 +10,10 @@
 | [004](ADR-004-fmea-risk-model.md) | FMEA as master risk record | Accepted |
 | [005](ADR-005-change-workflow.md) | Two gates for minor changes, three for major | Accepted |
 | [006](ADR-006-external-agents.md) | External agents first; risk-based human review | Accepted |
-| [007](ADR-007-electronic-signatures.md) | Re-authentication for every signature | Accepted |
+| [007](ADR-007-electronic-signatures.md) | Re-authentication for every signature | Accepted; identity provider part superseded by 011 |
 | [008](ADR-008-audit-integrity.md) | Daily sealed digest of the audit trail | Accepted |
-| [009](ADR-009-database-and-storage.md) | Portable PostgreSQL and independent file storage | Accepted |
+| [009](ADR-009-database-and-storage.md) | Portable PostgreSQL and independent file storage | Accepted; identity provider part superseded by 011 |
 | [010](ADR-010-approval-and-independence.md) | Approval matrix by change path; author not sole approver | Accepted; quality lead to confirm |
+| [011](ADR-011-local-accounts-and-regional-deployment.md) | Local accounts first; region-independent deployment | Accepted |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

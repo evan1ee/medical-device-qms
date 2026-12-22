@@ -14,7 +14,7 @@ A hash proves that a file has not changed since upload. It does not prove that t
 1. The system freezes the package and produces the document PDFs.
 2. The signer sees the exact content and the change summary.
 3. The signer chooses a meaning: authored, reviewed or approved.
-4. The signer re-authenticates with the identity provider. The server accepts that result once, for that package and meaning.
+4. The signer re-authenticates, by entering username and password while local accounts are used. The server accepts that result once, for that package and meaning.
 5. The signature stores the person, name, role, time, meaning and package hash.
 6. After the last signature, a separate **signature page** is generated that lists the signatures and the hash of the signed content.
 

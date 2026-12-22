@@ -30,7 +30,7 @@ flowchart TB
 | **Change Control** | Change requests, change plans, design changes and gates | The content being changed |
 | **Documents** | Documents, templates, controlled files | The data shown in linked tables |
 | **AI Work** | Tasks, context snapshots, proposals | Any official record |
-| **Access** | Users, roles, delegation | Authentication itself, which the identity provider performs |
+| **Access** | Users, local accounts, roles, delegation | Sign-in by an external provider, if one is added later |
 
 **The kernel** is shared code, not a business context. It provides item identity and revision, packages, signatures, trace links, evidence files and the audit trail. It knows nothing about requirements or risks.
 
