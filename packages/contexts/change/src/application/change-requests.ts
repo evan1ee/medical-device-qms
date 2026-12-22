@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, userId, type ApprovalPolicy, type Db, type ItemService, type PackageService, type Tx } from '@qms/kernel';
+import { and, desc, eq } from 'drizzle-orm';
+import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, releasesOf, userId, type ApprovalPolicy, type Db, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
+import { ChangePlans, PLAN } from './change-plans.ts';
+import type { Basis } from '../domain/plan.ts';
 import { changeRequests, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
 
 export type RequestInput = { title: string; description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers };
@@ -14,16 +16,19 @@ const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'ad
 const written = ({ title, description, reason, origin, questionsRevisionId, answers }: RequestInput) => ({ title, description, reason, origin, questionsRevisionId, answers });
 const hashOf = (r: RequestInput): string => contentHash(written(r));
 
-/** Change Requests, their questions and triage (ADR-005, ADR-023). */
+/** Change Requests, their questions, triage and Gate 1 (ADR-005, ADR-023). */
 export class ChangeRequests {
   readonly questions: ControlledContent<Questions>;
+  readonly plans: ChangePlans;
+  readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
 
-  constructor(items: ItemService, packages: PackageService, policy: ApprovalPolicy) {
-    this.#packages = packages; this.#policy = policy;
+  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy) {
+    this.#items = items; this.#packages = packages; this.#policy = policy;
+    this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id));
     this.questions = new ControlledContent<Questions>(items, { type: 'change.questions', prefix: 'CQ', approvalClass: 'settings', table: questionSets, problems: questionsProblems });
-    packages.addBlocker(async (db, p) => (p.changeRequestId ? this.#packageProblems(await this.#request(db, p.changeRequestId), p.kind === 'change' ? p.path! : p.kind) : []));
+    packages.addBlocker((db, p) => this.#packageProblems(db, p));
   }
 
   /** There is one set of questions, so every request is judged by the same ones. */
@@ -92,7 +97,7 @@ export class ChangeRequests {
     ensure(r.status === 'accepted', `${r.key} is not in progress`);
     ensure(reason.trim(), 'a reason is required');
     if (r.submittedBy !== userId(tx) && !(await this.#policy.mayReturn(tx.db, userId(tx)))) throw new DomainError('only its submitter or an approver can return a request to triage', { kind: 'forbidden' });
-    ensure(!(await this.#packagesOf(tx.db, id)).some((p) => p.status === 'released'), `content was already released under ${r.key}; submit a new request`);
+    ensure(!(await this.#hasReleased(tx.db, id)), `content was already released under ${r.key}; submit a new request`);
     await tx.db.update(changeRequests).set({ status: 'submitted', path: null }).where(eq(changeRequests.id, id));
     await this.#record(tx, r, { decision: 'returned', requestHash: hashOf(r), minimumPath: null, path: null, mergedIntoId: null, reason: reason.trim(), actingForName: null });
   }
@@ -111,9 +116,7 @@ export class ChangeRequests {
   }
   /** CHG-2: a request is as strict as the strictest one merged into it. */
   async #minimum(db: Db, r: Request): Promise<Path> {
-    const merged = await db.select().from(changeRequests).where(eq(changeRequests.mergedIntoId, r.id)), minimums = [r.minimumPath];
-    for (const m of merged) minimums.push(await this.#minimum(db, m));
-    const all = strictest(minimums);
+    const all = strictest((await this.#together(db, r)).map((x) => x.minimumPath));
     ensure(all, 'this request now has another kind of change than the ones merged into it; answer the questions again or reject it', 'CHG-2');
     return all;
   }
@@ -128,25 +131,71 @@ export class ChangeRequests {
     const kind = path === 'minor' || path === 'major' ? { kind: 'change' as const, path } : { kind: path };
     return this.#packages.create(tx, { ...kind, title, changeRequest: { id: r.id, key: r.key } });
   }
-  #packageProblems(r: Request, path: string): string[] {
+  /** Gate 1 is the signed release of a package that holds only the plan. */
+  async openGate1(tx: Tx, id: string): Promise<string> {
+    const r = await this.#request(tx.db, id), plan = await this.plans.find(tx.db, id);
+    ensure(plan?.draft, `${r.key} has no plan waiting for Gate 1`);
+    const packageId = await this.openPackage(tx, id, `Gate 1: plan ${plan.item.key} for ${r.key}`);
+    await this.#packages.addDraft(tx, packageId, plan.draft.id);
+    return packageId;
+  }
+  /** CHG-8: a draft of something already released is tested only after Gate 1 approved a plan that changes it. */
+  async testProblem(db: Db, itemId: string, revisionId: string): Promise<string | null> {
+    const released = await this.#items.released(db, itemId);
+    if (!released || released.id === revisionId) return null;
+    for (const r of await db.select().from(changeRequests).where(eq(changeRequests.status, 'accepted'))) if ((await this.plans.approved(db, r.id))?.impacts.some((i) => i.itemId === itemId && i.changes)) return null;
+    return `${(await this.#items.item(db, itemId)).key} was released before, so this draft can be tested only after Gate 1 approved a plan that changes it`;
+  }
+  /** What a plan answers now. Changing it sends the change back to Gate 1. */
+  async #basis(db: Db, id: string): Promise<Basis | null> {
+    const r = await this.#request(db, id);
+    if (r.status !== 'accepted' || hasOnePackage(r.path!)) return null;
+    const [decision] = await db.select({ id: triageDecisions.id }).from(triageDecisions).where(and(eq(triageDecisions.changeRequestId, id), eq(triageDecisions.decision, 'accepted'))).orderBy(desc(triageDecisions.id)).limit(1);
+    return { decisionId: found(decision, 'decision').id, requests: (await this.#together(db, r)).map((x) => x.key).sort() };
+  }
+  /** A request and everything merged into it, also indirectly. */
+  async #together(db: Db, r: Request): Promise<Request[]> {
+    const all = [r];
+    for (const m of await db.select().from(changeRequests).where(eq(changeRequests.mergedIntoId, r.id))) all.push(...(await this.#together(db, m)));
+    return all;
+  }
+  async #packageProblems(db: Db, p: Releasing): Promise<string[]> {
+    const plans = p.entries.filter((e) => e.item.type === PLAN), alone = plans.length === 1 && p.entries.length === 1 && p.withdrawn.length === 0;
+    if (plans.length && !alone) return ['a Change Plan is approved in a package of its own (CHG-8)'];
+    if (!p.changeRequestId) return plans.length ? ['a Change Plan is approved in a package of its Change Request (CHG-8)'] : [];
+    const r = await this.#request(db, p.changeRequestId), path = p.kind === 'change' ? p.path! : p.kind;
     if (r.status !== 'accepted') return [`${r.key} is not accepted at triage (CHG-1)`];
-    return r.path === path ? [] : [`${r.key} was accepted on the ${nameOf[r.path!]} path, so this package cannot be used; cancel it and start a new one (CHG-2)`];
+    if (r.path !== path) return [`${r.key} was accepted on the ${nameOf[r.path!]} path, so this package cannot be used; cancel it and start a new one (CHG-2)`];
+    if (alone) return (await this.plans.content.load(db, plans[0]!.revision.id)).changeRequestId === r.id ? [] : [`this plan does not belong to ${r.key} (CHG-8)`];
+    return p.kind !== 'change' || (await this.plans.approved(db, r.id)) ? [] : [`Gate 1 has not approved the plan of ${r.key} as it is now (CHG-8)`];
+  }
+  /** Whether anything but its plan was released under a request. */
+  async #hasReleased(db: Db, id: string): Promise<boolean> {
+    const plan = await this.plans.find(db, id), gates = plan ? (await releasesOf(db, plan.item.id)).map((x) => x.packageNumber) : [];
+    return (await this.#packagesOf(db, id)).some((p) => p.status === 'released' && !gates.includes(p.number));
   }
   async #packagesOf(db: Db, id: string) { return (await this.#packages.list(db)).filter((p) => p.changeRequestId === id); }
 
   // --- Reading ---
   async list(db: Db) {
-    return (await db.select().from(changeRequests)).sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime()).map(({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt }) => ({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt }));
+    const result = [];
+    for (const r of await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key))) {
+      const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt } = r;
+      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, plan: status === 'accepted' && !hasOnePackage(path!) ? await this.plans.progress(db, id) : null });
+    }
+    return result;
   }
   async view(db: Db, id: string) {
     const r = await this.#request(db, id), into = r.mergedIntoId && (await this.#request(db, r.mergedIntoId));
     const merged = await db.select({ id: changeRequests.id, key: changeRequests.key, title: changeRequests.title }).from(changeRequests).where(eq(changeRequests.mergedIntoId, id)).orderBy(changeRequests.key);
+    const plan = await this.plans.find(db, id);
     const minimum = await this.#minimum(db, r).catch((e: unknown) => { if (e instanceof DomainError) return null; throw e; });
     return {
       ...r, hash: hashOf(r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
       /** Empty if merged requests do not fit together any more. */
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),
+      plan: plan && { itemId: plan.item.id, key: plan.item.key, approved: (await this.plans.approved(db, id)) !== null, open: plan.draft !== undefined }, needsPlan: r.path !== null && !hasOnePackage(r.path), mayReturn: r.status === 'accepted' && !(await this.#hasReleased(db, id)),
       packages: (await this.#packagesOf(db, id)).map(({ id, number, title, status }) => ({ id, number, title, status })),
       mayOpenPackage: r.status === 'accepted' && !(hasOnePackage(r.path!) && (await this.#packagesOf(db, id)).some((p) => p.status !== 'cancelled')),
     };

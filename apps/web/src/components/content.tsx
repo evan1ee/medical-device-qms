@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, TemplateBlock, Value } from '../lib/types.ts';
+import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, TemplateBlock, Value } from '../lib/types.ts';
+import { PlanContent } from './change-plan.tsx';
 import { DrawingFields } from './drawing.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
@@ -34,6 +35,7 @@ function Grid({ field, content, cell }: { field: Field; content: Content; cell: 
 /** All fields of one revision and the results calculated from them. With `previous`, changed fields show the old value too. */
 export function ContentView({ type, content, facts = [], previous, names }: { type: string; content: Content; facts?: Fact[]; previous?: Content | undefined; names: Lookups }) {
   const kind = kindByType(type);
+  if (type === 'change.plan') return <PlanContent plan={content as unknown as Plan} previous={previous as unknown as Plan | undefined} />;
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];

@@ -186,6 +186,11 @@ describe('DOC-5, DOC-6: outdated documents', () => {
     expect((await problems(id)).join()).toMatch(/records it shows changed, so this is not an administrative change \(CHG-7\)/);
   });
 
+  test('CHG-9: the impact search finds the documents that show a record', async () => {
+    const s = await released(), near = await read((db) => w.trace.neighbors(db, s.spare.itemId));
+    expect(near.map((n) => [n.item.key, n.relation])).toContainEqual([s.d.key, 'shows']);
+  });
+
   test('DOC-6: a decision needs a reason, covers only what the person saw, and is permanent', async () => {
     const s = await released();
     await expect(decide(s.d.revisionId, (await updates(s.d.revisionId)).basedOn)).rejects.toThrow(/not outdated/);

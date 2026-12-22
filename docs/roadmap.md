@@ -39,7 +39,7 @@ All four parts are built. A risk management report can be written, approved and 
 3. Execution: drafts held by a change, scope growth, Gate 2, the combined minor gate, effectivity and release
 4. Follow-up actions, closing, and the replay
 
-Part 1 is built; the others are not started. Parts 1 to 3 use invented data and invented questions. The real questions need OD-8, and the replay needs OD-1 and OD-2.
+Parts 1 and 2 are built; the others are not started. Parts 1 to 3 use invented data and invented questions. The real questions need OD-8, and the replay needs OD-1 and OD-2.
 
 ### Choosing the pilot (OD-2)
 

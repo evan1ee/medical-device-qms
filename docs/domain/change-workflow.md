@@ -39,7 +39,7 @@ One Quality approver, who did not submit the request, decides at triage. Triage 
 
 | Gate | What is signed | Main checks |
 |---|---|---|
-| **1. Plan** | Package containing the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision; first view on the notified body recorded |
+| **1. Plan** | Package containing only the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision; first view on the notified body recorded |
 | **2. Evidence** | Evidence Set | Results adequate; deviations dispositioned; controls confirmed; residual risk evaluated |
 | **3. Release** | Final release package | No suspect links in scope; notified body decision and effectivity recorded; [approval and independence rules](roles-and-permissions.md) met |
 
@@ -47,8 +47,9 @@ For **minor** changes, Gates 2 and 3 become one review of the final package and 
 
 Required approvers are defined in the [approval matrix](roles-and-permissions.md).
 
-## During execution
+## Planning and execution
 
+- The impact search lists the records next to each one that will change. It goes a step further when a person decides that a neighbor changes too. People add records without a link themselves.
 - Drafts may start after triage. A record's draft belongs to one change at a time.
 - Protocols are released in their own package before testing. This happens after Gate 1.
 - Prototypes and test units may be made after Gate 1 and are marked not for sale. Production use waits for release and effectivity.

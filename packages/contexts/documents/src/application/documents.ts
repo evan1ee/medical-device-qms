@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { checkFiles, contentHash, ControlledContent, DomainError, ensure, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, userId, type UnitOfWork } from '@qms/kernel';
 import { changesBetween, stateOf, type Change, type ShownState } from '../domain/changes.ts';
 import { allPictures, allRecords, documentProblems, outline, type Document, type DocumentText } from '../domain/document.ts';
@@ -61,6 +61,7 @@ export class Documents {
         const pdf = await this.#frozen(db, revisionId);
         return [{ label: 'Template', value: (await this.#templateOf(db, d.templateRevisionId)).name }, ...(pdf ? [{ label: 'SHA-256 of the PDF', value: pdf.sha256 }] : [])];
       },
+      affectedBy: { relation: 'shows', items: (db, itemId) => this.#showing(db, itemId) },
       shownClasses: async (db, revisionId): Promise<ApprovalClass[]> => tablesOf(await this.#templateFor(db, revisionId)).map((b) => this.#table(b.table).approvalClass),
       showing: {
         prepare: (packageId, revisionId) => this.#prepare(packageId, revisionId),
@@ -156,6 +157,13 @@ export class Documents {
     for (const r of await releasesOf(db, revision.itemId)) if (r.number < revision.number) shown.history.push({ revision: revisionLabel(r.number), package: r.packageNumber, title: r.title, changeRequest: r.changeRequestRef ?? '', released: minute(r.releasedAt!).slice(0, 10) });
     if (packageId) { const p = await this.#d.packages.package(db, packageId); shown.history.push({ revision: revisionLabel(revision.number), package: p.number, title: p.title, changeRequest: p.changeRequestRef ?? '', released: '' }); }
     return { shown, pins: [...pins.values()], problems: [...problems], hash: contentHash({ shown, pins: [...pins.keys()].sort() }) };
+  }
+  /** Documents whose current revision was made with any revision of this record. */
+  async #showing(db: Db, itemId: string): Promise<string[]> {
+    const ids = (await this.#items.history(db, itemId)).revisions.map((r) => r.id);
+    const rows = ids.length ? await db.selectDistinct({ id: frozenDocuments.revisionId }).from(pinnedRevisions).innerJoin(frozenDocuments, eq(frozenDocuments.id, pinnedRevisions.frozenId)).where(inArray(pinnedRevisions.revisionId, ids)) : [], found: string[] = [];
+    for (const { id } of rows) { const r = await this.#items.revision(db, id); if (['draft', 'in_review', 'released'].includes(r.status)) found.push(r.itemId); }
+    return found;
   }
   async #shownProblems(db: Db, revisionId: string): Promise<string[]> {
     const { problems, hash } = await this.#live(db, revisionId, await this.#packageOf(db, revisionId));

@@ -26,6 +26,7 @@ beforeAll(async () => {
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
     { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
+    { username: 'rosa', fullName: 'Rosa Regulatory', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'regulatory', capacity: 'approver' }] },
   ] });
   app = await createApp(services, false);
   await app.listen(0, '127.0.0.1');
@@ -73,7 +74,7 @@ async function create(page: Page, list: string, one: string, fields: Record<stri
   await page.waitForURL(/\/items\//);
   return (await page.getByRole('heading', { level: 1 }).innerText()).split(' ')[0]!;
 }
-let ada: Page, eva: Page, quinn: Page, product: string;
+let ada: Page, eva: Page, quinn: Page, rosa: Page | undefined, product: string;
 async function sign(page: Page, url: string, name: string, meaning: string) {
   await page.goto(url);
   await page.getByLabel('Meaning').selectOption({ label: meaning });
@@ -148,7 +149,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByRole('button', { name: 'Save draft' }).click();
   await ada.getByRole('heading', { level: 1, name: /or tilt/ }).waitFor();
   await classificationQuestions();
-  await startChange('Clarify need', 'minor');
+  await startChange('Clarify need', 'minor', need);
   await ada.getByRole('button', { name: 'Add draft' }).click();
   await ada.getByText('Need (changed)').waitFor();
   await shot(ada, 'change');
@@ -194,10 +195,36 @@ async function accept(url: string, path: ChangePath) {
   await quinn.goto(url); await quinn.getByLabel('Decision', { exact: true }).selectOption(`accepted:${path}`); await quinn.getByRole('button', { name: 'Record decision' }).click();
   await quinn.getByRole('cell', { name: `Accepted, ${path} path` }).waitFor();
 }
-/** A Change Request that Quality accepted, with an open package for it. */
-async function startChange(title: string, path: ChangePath) {
+/** Plans the change of one record, decides on everything next to it, and takes the plan through Gate 1. */
+async function passGate1(url: string, record: string) {
+  await ada.goto(url); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/);
+  const plan = ada.url(), first = !rosa;
+  await ada.getByLabel('What will change, and how').fill('A clearer record'); await ada.getByLabel('Effect on risk').fill('None'); await ada.getByLabel('How it will be tested').fill('No test needed');
+  await choose(ada, 'Record', record); await ada.getByRole('textbox', { name: 'What will change, or why it is not affected', exact: true }).fill('New wording');
+  await ada.getByRole('button', { name: 'Save plan' }).click();
+  await ada.getByRole('heading', { name: /Affected records, \d+ not decided/ }).waitFor();
+  if (first) await shot(ada, 'plan-undecided');
+  for (const row of await ada.locator('tr.undecided').all()) { await row.getByRole('combobox').selectOption('stays'); await row.getByRole('textbox').fill('Its content stays right'); }
+  await ada.getByRole('button', { name: 'Save plan' }).click();
+  await ada.getByRole('heading', { name: 'Affected records', exact: true }).waitFor();
+  expect(await ada.getByLabel('First view').count()).toBe(0); // Ada is not the Regulatory Lead.
+  await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Change Plans waiting for the Regulatory Lead' }).getByRole('link').waitFor();
+  rosa ??= await signIn('rosa');
+  await rosa.goto(plan); await rosa.getByLabel('First view').selectOption('not_needed'); await rosa.getByLabel('Why *').fill('Same intended use'); await rosa.getByRole('button', { name: 'Record first view' }).click();
+  await rosa.getByText('(Rosa Regulatory)').waitFor();
+  if (first) await shot(rosa, 'plan-first-view');
+  await ada.goto(plan); await ada.getByRole('button', { name: 'Prepare Gate 1' }).click(); await ada.waitForURL(/\/packages\//);
+  await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
+  if (first) await shot(ada, 'gate-1');
+  await sign(eva, ada.url(), 'eva', 'Approved for Engineering'); await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.locator('h1 .badge.released').waitFor();
+  await ada.goto(url); await ada.getByText('approved at Gate 1').waitFor();
+}
+/** A Change Request that Quality accepted, with an open package for it. A design change passes Gate 1 first. */
+async function startChange(title: string, path: ChangePath, record?: string) {
   const { url } = await requestChange(title, path);
   await accept(url, path);
+  if (record) await passGate1(url, record);
   await ada.goto(url); await ada.getByRole('button', { name: 'Create package' }).click(); await ada.waitForURL(/\/packages\//);
 }
 async function submit(page: Page, title: string, keys: string[]): Promise<string> {
@@ -460,7 +487,7 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await signRecord(quinn, clip, 'quinn');
   await quinn.locator('h1 .badge.complete').waitFor();
 
-  await startChange('Drawing B', 'minor');
+  await startChange('Drawing B', 'minor', 'DO-001');
   await choose(ada, 'Draft to release', 'DO-001');
   await ada.getByRole('button', { name: 'Add draft' }).click();
   await ada.getByText(/open blocking action: Add the radius/).first().waitFor();

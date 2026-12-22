@@ -51,10 +51,10 @@ export async function createWorld() {
   const person = (name: string, ...functions: [RosterEntry['approvalFunction'], RosterEntry['capacity']][]) => ({ username: name, fullName: `Full ${name}`, temporaryPassword: 'temporary-password', systemAdministrator: name === 'admin', functions: functions.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
   await firstSetup(uow, approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
     person('admin'), person('author'), person('writer'), person('eng', ['engineering', 'approver'], ['risk', 'approver']), person('qual', ['quality', 'approver']),
-    person('third', ['engineering', 'delegate'], ['quality', 'delegate']),
+    person('third', ['engineering', 'delegate'], ['quality', 'delegate'], ['regulatory', 'delegate']), person('reg', ['regulatory', 'approver']),
   ] });
   const rows = (await db.owner.query<{ id: string; username: string; full_name: string }>('select id, username, full_name from access.users')).rows;
-  const who = Object.fromEntries(rows.map((r) => [r.username, { kind: 'user', id: r.id, name: r.full_name }])) as Record<'admin' | 'author' | 'writer' | 'eng' | 'qual' | 'third', Extract<Actor, { kind: 'user' }>>;
+  const who = Object.fromEntries(rows.map((r) => [r.username, { kind: 'user', id: r.id, name: r.full_name }])) as Record<'admin' | 'author' | 'writer' | 'eng' | 'qual' | 'third' | 'reg', Extract<Actor, { kind: 'user' }>>;
 
   let n = 0;
   const handlerOf = (type: string) => ({ 'sample.requirement': requirement, 'sample.risk': risk, 'sample.protocol': protocol })[type]!;

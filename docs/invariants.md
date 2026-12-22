@@ -2,7 +2,7 @@
 
 Rules that must hold regardless of user, interface or agent. Each needs an automated test naming its ID; see [Principles](principles.md). [`invariants.test.ts`](../test/invariants.test.ts) fails if one is missing, and lists the rules planned for later steps.
 
-CHG-1 is checked at release: changed content needs a Change Request that was accepted at triage. Gate 1 and holding drafts for one change follow in later parts of Step 4.
+CHG-1 is checked at release: changed content needs a Change Request that was accepted at triage. The system does not yet compare what is released with what the plan lists (CHG-3); that and holding drafts for one change follow in part 3 of Step 4.
 
 ## Release and revision
 
@@ -100,6 +100,9 @@ CHG-1 is checked at release: changed content needs a Change Request that was acc
 | **CHG-5** | A design change cannot be released without a notified body decision and effectivity. |
 | **CHG-6** | One Quality approver, who did not submit the request, decides at triage on exactly the content they were shown. |
 | **CHG-7** | An administrative change releases only corrected wording. Any other difference blocks it, including a changed number in a text, link, file or shown record. |
+| **CHG-8** | Until Gate 1 approved the Change Plan of a design change as it is now, nothing else of that change is approved, protocols included, and no draft of a released record is tested. The plan is approved in a package of its own. |
+| **CHG-9** | Gate 1 needs a decision with a reason on every record that will change and every record next to one, each made on its current revision, and a plan that covers every request merged into the change. |
+| **CHG-10** | Only the Regulatory Lead or their delegate records the view on the notified body, and it counts only for the plan they read. |
 
 ## AI work
 

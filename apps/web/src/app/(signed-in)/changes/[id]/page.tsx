@@ -5,13 +5,13 @@ import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { label, time } from '../../../../lib/kinds.ts';
 import type { Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
-import { decideRequest, editRequest, openPackage, returnRequest } from '../../../actions.ts';
+import { decideRequest, editRequest, openPackage, returnRequest, startPlan } from '../../../actions.ts';
 
 export default async function Change({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [r, all, people, me, { current }] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<RequestSummary[]>('change-requests'), get<Person[]>('users'), get<Me>('me'), get<{ current: { revisionId: string; questions: Questions } | null }>('classification-questions/in-force')]);
   const person = (userId: string) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
-  const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status)), released = r.packages.some((p) => p.status === 'released');
+  const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status));
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
   return (
     <>
@@ -51,12 +51,19 @@ export default async function Change({ params }: { params: Promise<{ id: string 
       {waiting && !(quality && !mine) && <section><h2>Next step</h2><p>A Quality approver{mine && ' other than you'} decides whether this goes ahead, and on which path.</p></section>}
       {waiting && mine && current && <section><details open={!r.questionsCurrent}><summary>Change this request</summary><ActionForm key={r.hash} action={editRequest} submit="Save" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} /></ActionForm></details></section>}
 
+      {r.needsPlan && (
+        <section>
+          <h2>Change Plan</h2>
+          {r.plan ? <p><Link href={`/changes/${r.id}/plan`}>Plan {r.plan.key}</Link>: {r.plan.approved ? `approved at Gate 1${r.plan.open ? ', and a new revision is in work' : ''}` : 'not approved at Gate 1 yet'}</p>
+            : <><p>The plan lists what will change and what stays as it is. Drafts may start now. Protocols, tests and approvals wait until Gate 1 approves the plan.</p><ActionForm action={startPlan} submit="Write the Change Plan" hidden={hidden} /></>}
+        </section>
+      )}
       {r.status === 'accepted' && (
         <section>
           <h2>Packages</h2>
           {r.packages.length === 0 ? <p className="soft">None yet.</p> : <ul>{r.packages.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}
           {r.mayOpenPackage && <ActionForm action={openPackage} submit="Create package" hidden={hidden}><div className="field"><label htmlFor="package-title">Title of the package *</label><input id="package-title" name="title" defaultValue={r.title} required /></div></ActionForm>}
-          {!released && (mine || me.approvalFunctions.length > 0) && <details><summary>Return to triage</summary><p className="soft">If it turned out to be another kind of change. Its packages stop until it is accepted again.</p><ActionForm action={returnRequest} submit="Return to triage" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
+          {r.mayReturn && (mine || me.approvalFunctions.length > 0) && <details><summary>Return to triage</summary><p className="soft">If it turned out to be another kind of change. Its packages stop until it is accepted again.</p><ActionForm action={returnRequest} submit="Return to triage" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
         </section>
       )}
       {r.decisions.length > 0 && (

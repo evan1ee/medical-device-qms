@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Fields, Reason, type MappingChoices } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
@@ -17,6 +18,7 @@ const ReleasedPdf = ({ revisionId }: { revisionId: string }) => <p><a href={`/pd
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [{ item, revisions }, links, audit, names] = await Promise.all([get<History>(`items/${id}`), get<{ upstream: TraceLink[]; downstream: TraceLink[] }>(`items/${id}/links`), get<AuditEntry[]>(`audit/item/${id}`), lookups()]);
+  if (item.type === 'change.plan') redirect(`/changes/${revisions[0]!.content.changeRequestId}/plan`);
   const kind = kindByType(item.type);
   const open = revisions.find((r) => ['draft', 'in_review'].includes(r.status)), released = revisions.find((r) => r.status === 'released');
   const current = open ?? released ?? revisions[0]!, draft = open?.status === 'draft' ? open : undefined;

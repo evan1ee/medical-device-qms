@@ -15,7 +15,7 @@ import type { TraceService } from './trace.ts';
 
 export type Package = typeof packages.$inferSelect;
 /** Returns readable problems for items about to be released. */
-export type Releasing = { kind: PackageKind; path: ChangePath | null; changeRequestId: string | null; entries: Pick<Entry, 'item' | 'revision'>[] };
+export type Releasing = { kind: PackageKind; path: ChangePath | null; changeRequestId: string | null; entries: Pick<Entry, 'item' | 'revision'>[]; withdrawn: Entry['item'][] };
 export type ReleaseBlocker = (db: Db, releasing: Releasing) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
 
@@ -276,7 +276,7 @@ export class PackageService {
       }
     }
     for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
-    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, changeRequestId: pkg.changeRequestId, entries: entries.filter((e) => e.entry.action === 'release') })));
+    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, changeRequestId: pkg.changeRequestId, entries: entries.filter((e) => e.entry.action === 'release'), withdrawn: entries.filter((e) => e.entry.action === 'withdraw').map((e) => e.item) })));
     if (pkg.kind === 'administrative') problems.push(...(await this.#beyondWording(db, entries, releasing)));
     problems.push(...(await this.#blocked(db, pkg.id, false)));
     // TRC-5: links from the released items, and links to them from items that stay as they are.

@@ -103,6 +103,19 @@ export async function decideRequest(_: FormState, d: Data) {
   return attempt(() => api('POST', step(d, 'decisions'), { decision, basedOn: text(d, 'basedOn'), reason: text(d, 'reason'), ...(path ? { path } : {}), ...(decision === 'merged' ? { intoId } : {}) }));
 }
 export async function returnRequest(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'return'), { reason: text(d, 'reason') })); }
+export async function startPlan(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'plan')); return `/changes/${text(d, 'requestId')}/plan`; }); }
+export async function savePlan(_: FormState, d: Data) {
+  // A record without a decision is left out. If the search still finds it, it comes back as undecided.
+  const impacts = d.getAll('itemId').map(String).flatMap((itemId) => {
+    const decision = text(d, `decision-${itemId}`), checked = d.get(`checked-${itemId}`);
+    return decision ? [{ itemId, revisionId: String(checked ?? text(d, `revision-${itemId}`)), changes: decision === 'changes', note: text(d, `note-${itemId}`) }] : [];
+  });
+  const [addId, addRevision] = text(d, 'add').split('|');
+  if (addId) impacts.push({ itemId: addId, revisionId: addRevision!, changes: text(d, 'addDecision') === 'changes', note: text(d, 'addNote') });
+  return attempt(() => api('PUT', `change-plans/drafts/${text(d, 'revisionId')}`, { content: { goal: text(d, 'goal'), risk: text(d, 'risk'), tests: text(d, 'tests'), impacts }, basedOn: text(d, 'basedOn') }));
+}
+export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
+export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
 export async function openPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'packages'), { title: text(d, 'title') })).id}`); }
 const pkg = (d: Data, step: string) => `packages/${text(d, 'packageId')}/${step}`;
 export async function addDraft(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'entries'), { action: 'release', revisionId: text(d, 'revisionId') })); }

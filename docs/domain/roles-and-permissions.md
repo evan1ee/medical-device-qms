@@ -18,7 +18,7 @@
 | Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 
-The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature.
+The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature. The Regulatory Lead is appointed in the approver list and can have a delegate.
 
 **Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
 

@@ -1,5 +1,6 @@
 import { bigint, index, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Answers, Path } from '../domain/classification.ts';
+import type { Basis, FirstView, Impact } from '../domain/plan.ts';
 
 export const change = pgSchema('change');
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -46,3 +47,15 @@ export const triageDecisions = change.table('triage_decisions', {
   actingForName: text('acting_for_name'),
   decidedAt: at('decided_at').notNull().defaultNow(),
 }, (t) => [index('triage_decisions_request').on(t.changeRequestId)]);
+
+/** The Change Plan that Gate 1 approves. */
+export const plans = change.table('plans', {
+  revisionId: uuid('revision_id').primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  basis: jsonb().$type<Basis>().notNull(),
+  goal: text().notNull(),
+  risk: text().notNull(),
+  tests: text().notNull(),
+  impacts: jsonb().$type<Impact[]>().notNull(),
+  firstView: jsonb('first_view').$type<FirstView>(),
+}, (t) => [index('plans_change_request').on(t.changeRequestId)]);

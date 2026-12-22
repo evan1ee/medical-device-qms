@@ -100,4 +100,19 @@ export class TraceService {
     const downstream = await this.links(db, { upstreamItemIds: [itemId] });
     return { upstream: await this.links(db, { dependentRevisionIds: own }), downstream: downstream.filter((l) => ['draft', 'in_review', 'released'].includes(l.dependentStatus)) };
   }
+  /**
+   * The current items directly next to one, for the impact search of a change. The relation reads "<neighbor> <relation> <item>".
+   * What the item only names, such as its product, is left out: it is not affected, and it would be next to everything.
+   */
+  async neighbors(db: Db, itemId: string): Promise<{ item: Item; relation: string }[]> {
+    const { upstream, downstream } = await this.around(db, itemId), found: [string, string][] = [...upstream.map((l): [string, string] => [l.upstreamItemId, 'is used by']), ...downstream.map((l): [string, string] => [l.dependentItemId, 'depends on'])];
+    for (const r of await this.#items.referrers(db, itemId)) if (['draft', 'in_review', 'released'].includes(r.status)) found.push([r.itemId, 'names']);
+    for (const { affectedBy } of this.#items.handlers()) if (affectedBy) for (const id of await affectedBy.items(db, itemId)) found.push([id, affectedBy.relation]);
+    const result: { item: Item; relation: string }[] = [], seen = new Set<string>();
+    for (const [id, relation] of found) {
+      if (id === itemId || seen.has(`${id} ${relation}`) || !((await this.#items.released(db, id)) ?? (await this.#items.open(db, id)))) continue;
+      seen.add(`${id} ${relation}`); result.push({ item: await this.#items.item(db, id), relation });
+    }
+    return result;
+  }
 }

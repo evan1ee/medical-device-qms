@@ -14,7 +14,7 @@ let s: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => {
   w = await createWorld();
   product = new ProductDefinition(w.items); design = new Design(w.items, w.trace); risk = new RiskManagement(w.items, w.trace, w.evidence); reviews = new DesignReviews(w.items, w.records, w.packages, w.approvers);
-  verification = new Verification({ items: w.items, trace: w.trace, records: w.records, evidence: w.evidence, policy: w.approvers, requirements: (db, type, id) => design.requirement(db, type, id) });
+  verification = new Verification({ items: w.items, trace: w.trace, records: w.records, evidence: w.evidence, policy: w.approvers, requirements: (db, type, id) => design.requirement(db, type, id), mayTest: async () => notYet });
 });
 beforeEach(async () => { s = await setup(); });
 afterAll(() => w?.db.close());
@@ -26,6 +26,8 @@ const latest = (recordId: string) => read((db) => w.records.latest(db, recordId)
 const sign = async (recordId: string, actor: Actor) => { const v = await latest(recordId); await run((tx) => w.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation: 'x' }), actor); };
 
 /** A released product, input and output, and a protocol with two samples. */
+/** What the Change context answers. Its own rule is tested in change.test.ts. */
+let notYet: string | null = null;
 async function setup() {
   const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' })), productItemId = p.itemId;
   const need: DesignInput = { productItemId, statement: 'Stays attached', otherSource: 'Standard', acceptanceCriterion: 'Holding force', lowerLimit: '25', upperLimit: null, unit: 'N' };
@@ -75,6 +77,17 @@ describe('tests', () => {
     await expect(record((await start()).recordId, entries(undefined, { fileIds: [randomUUID()] }))).rejects.toThrow(/does not exist/);
     const other = await start();
     await expect(sign(other.recordId, w.who.author)).rejects.toThrow(/result is missing/);
+  });
+  test('CHG-8: no test starts while the change waits for Gate 1', async () => {
+    notYet = 'DO-001 waits for Gate 1';
+    try { await expect(start()).rejects.toMatchObject({ rule: 'CHG-8', message: notYet }); } finally { notYet = null; }
+  });
+  test('CHG-9: the impact search finds the protocol that was used to test an item, although they are not linked', async () => {
+    const near = async () => (await read((db) => w.trace.neighbors(db, s.output.itemId))).map((n) => [n.item.id, n.relation]);
+    expect(await near()).not.toContainEqual([s.protocol.itemId, 'was used to test']);
+    await start();
+    expect(await near()).toContainEqual([s.protocol.itemId, 'was used to test']);
+    expect((await near()).map(([id]) => id)).not.toContain(s.productItemId); // Only named, so not affected.
   });
   test('TST-4: a pass outside the limit cannot be recorded', async () => {
     await expect(record((await start()).recordId, entries([{ value: '24.99' }, {}]))).rejects.toMatchObject({ rule: 'TST-4' });

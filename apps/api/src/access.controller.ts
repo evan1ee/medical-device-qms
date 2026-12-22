@@ -1,20 +1,20 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { approvalFunctions, ROSTER_KEY } from '@qms/access';
+import { approvalFunctions, ROSTER_KEY, rosterFunctions } from '@qms/access';
 import { CurrentSession, Public, type Session } from './http.ts';
 import { Services } from './services.ts';
 
 const id = z.uuid();
 const reason = z.strictObject({ reason: z.string().min(1).max(2000) });
-const approvalFunction = z.enum(approvalFunctions);
+const approvalFunction = z.enum(approvalFunctions), rosterFunction = z.enum(rosterFunctions);
 const credentials = z.strictObject({ username: z.string().max(100), password: z.string().max(200) });
 const passwordChange = z.strictObject({ username: z.string().max(100), currentPassword: z.string().max(200), newPassword: z.string().max(200) });
 const confirmation = z.strictObject({ ...credentials.shape, subjectId: id, manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved', 'performed', 'closed', 'participated']), approvalFunction: approvalFunction.nullable() });
 const newUser = z.strictObject({ username: z.string().max(100), fullName: z.string().max(200), temporaryPassword: z.string().max(200), systemAdministrator: z.boolean().optional() });
 const reset = z.strictObject({ temporaryPassword: z.string().max(200), ...reason.shape });
-const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional() });
-const delegation = z.strictObject({ approvalFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
+const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction: rosterFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional() });
+const delegation = z.strictObject({ approvalFunction: rosterFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
 
 @ApiBearerAuth()
 @Controller()
@@ -28,7 +28,9 @@ export class AccessController {
   @Post('sign-out') @HttpCode(204)
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
-  async me(@CurrentSession() session: Session) { return { ...session.user, approvalFunctions: await this.s.uow.read((db) => this.s.approvers.functionsOf(db, session.user.id)) }; }
+  async me(@CurrentSession() session: Session) {
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null }));
+  }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */
   @Post('signature-confirmations')

@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { DomainError, ensure, found, type ApprovalFacts, type Approval, type ApprovalPolicy, type Db, type GivenApproval, type ItemService, type ItemTypeHandler, type Json, type Tx } from '@qms/kernel';
 import { approvalFunctions, approvalProblems, requiredApprovals, type ApprovalFunction } from '../domain/approval-policy.ts';
 import { delegationProblems } from '../domain/delegation.ts';
-import { rosterProblems, type RosterEntry } from '../domain/roster.ts';
+import { rosterProblems, type RosterEntry, type RosterFunction } from '../domain/roster.ts';
 import { delegations, rosterEntries, users } from '../infrastructure/schema.ts';
 
 export const ROSTER_TYPE = 'access.approver_roster';
@@ -31,7 +31,7 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     const problems: string[] = [];
     for (const a of given) {
       if (!a.actingForUserId) continue;
-      const recorded = await db.select().from(delegations).where(and(eq(delegations.fromUserId, a.actingForUserId), eq(delegations.toUserId, a.userId), eq(delegations.approvalFunction, a.approvalFunction as ApprovalFunction)));
+      const recorded = await db.select().from(delegations).where(and(eq(delegations.fromUserId, a.actingForUserId), eq(delegations.toUserId, a.userId), eq(delegations.approvalFunction, a.approvalFunction as RosterFunction)));
       const covering = recorded.filter((d) => d.startsAt <= a.signedAt && d.endsAt > a.signedAt && (!d.revokedAt || d.revokedAt >= a.signedAt));
       if (!covering.some((d) => delegationProblems(d, true).length === 0)) problems.push(`the ${a.approvalFunction} approval was signed without a valid delegation (DEL-1)`);
     }
@@ -43,7 +43,7 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     if (!(await this.#active(db, userId))) return null;
     if (roster.some((e) => e.userId === userId && e.approvalFunction === approvalFunction && e.capacity === 'approver')) return { actingFor: null };
     const candidates = await db.select({ from: users.id, name: users.fullName }).from(delegations).innerJoin(users, eq(users.id, delegations.fromUserId))
-      .where(and(eq(delegations.toUserId, userId), eq(delegations.approvalFunction, approvalFunction as ApprovalFunction), isNull(delegations.revokedAt), lte(delegations.startsAt, sql`now()`), gt(delegations.endsAt, sql`now()`)));
+      .where(and(eq(delegations.toUserId, userId), eq(delegations.approvalFunction, approvalFunction as RosterFunction), isNull(delegations.revokedAt), lte(delegations.startsAt, sql`now()`), gt(delegations.endsAt, sql`now()`)));
     const qualified = roster.some((e) => e.userId === userId && e.approvalFunction === approvalFunction);
     const from = candidates.find((c) => roster.some((e) => e.userId === c.from && e.approvalFunction === approvalFunction && e.capacity === 'approver'));
     return qualified && from ? { actingFor: { id: from.from, name: from.name } } : null;
@@ -93,7 +93,7 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
   }
 
   // --- Delegation ---
-  async delegate(tx: Tx, input: { approvalFunction: ApprovalFunction; fromUserId: string; toUserId: string; startsAt: Date; endsAt: Date; reason: string }): Promise<string> {
+  async delegate(tx: Tx, input: { approvalFunction: RosterFunction; fromUserId: string; toUserId: string; startsAt: Date; endsAt: Date; reason: string }): Promise<string> {
     await this.#mayManageDelegation(tx, input.fromUserId);
     ensure(input.reason.trim(), 'a reason is required');
     ensure(input.endsAt > new Date(), 'the delegation has already ended');

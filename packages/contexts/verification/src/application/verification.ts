@@ -11,6 +11,8 @@ const product: Reference = { field: 'productItemId', type: 'product.product', la
 
 /** Supplied by the Design context: what a requirement demands, or null if the item is not a requirement. */
 export type Requirements = (db: Db, itemType: string, revisionId: string) => Promise<Pick<Check, 'statement' | 'criterion' | 'lower' | 'upper' | 'unit'> | null>;
+/** Supplied by the Change context: why this draft may not be tested yet, or null. */
+export type TestGate = (db: Db, itemId: string, revisionId: string) => Promise<string | null>;
 type Known = { record: QualityRecord; content: Test; complete: boolean };
 
 /** Protocols, test executions and deviations. */
@@ -24,11 +26,13 @@ export class Verification {
   readonly #evidence: EvidenceService;
   readonly #policy: ApprovalPolicy;
   readonly #requirements: Requirements;
+  readonly #mayTest: TestGate;
 
-  constructor(services: { items: ItemService; trace: TraceService; records: RecordService; evidence: EvidenceService; policy: ApprovalPolicy; requirements: Requirements }) {
-    this.#items = services.items; this.#trace = services.trace; this.#records = services.records; this.#evidence = services.evidence; this.#policy = services.policy; this.#requirements = services.requirements;
+  constructor(services: { items: ItemService; trace: TraceService; records: RecordService; evidence: EvidenceService; policy: ApprovalPolicy; requirements: Requirements; mayTest?: TestGate }) {
+    this.#items = services.items; this.#trace = services.trace; this.#records = services.records; this.#evidence = services.evidence; this.#policy = services.policy; this.#requirements = services.requirements; this.#mayTest = services.mayTest ?? (async () => null);
     this.protocols = new ControlledContent(services.items, {
       type: 'verification.protocol', prefix: 'PT', approvalClass: 'protocol', table: protocols, wording: ['title', 'method', 'sampleRationale'], references: [product],
+      affectedBy: { relation: 'was used to test', items: async (db, itemId) => (await this.#known(db)).filter((t) => !t.record.cancelledAt && t.content.outputItemId === itemId).map((t) => t.content.protocolItemId) },
       problems: async (p, db, revisionId) => protocolProblems(p, (await this.#checkLinks(db, revisionId)).length),
     });
     services.records.register({
@@ -77,6 +81,8 @@ export class Verification {
     ensure(outdated.length === 0, `${protocol.key} has not been checked against the latest ${outdated.map((l) => l.upstreamKey).join(', ')}`, 'TST-1');
     const output = await this.#items.revision(tx.db, input.outputRevisionId), outputItem = await this.#items.item(tx.db, output.itemId);
     ensure(outputItem.type === OUTPUT && ['draft', 'in_review', 'released'].includes(output.status), 'choose a current design output as the tested item', 'TST-2');
+    const waiting = await this.#mayTest(tx.db, outputItem.id, output.id);
+    ensure(waiting === null, waiting ?? '', 'CHG-8');
 
     const checks: Check[] = [];
     for (const l of links) checks.push({ itemId: l.upstreamItemId, key: l.upstreamKey, ...l.lastAssessment!, ...(await this.#requirement(tx.db, l.upstreamItemId, l.lastAssessment!.revisionId)) });

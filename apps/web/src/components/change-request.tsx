@@ -1,6 +1,8 @@
 import type { Answer, Questions, RequestView } from '../lib/types.ts';
 
 export const pathNames: Record<string, string> = { settings: 'Settings', administrative: 'Administrative', minor: 'Minor', major: 'Major' };
+/** Where a design change stands before Gate 1. */
+export const planStates: Record<string, string> = { missing: 'No plan yet', in_work: 'Plan in work', first_view: 'Plan waits for the Regulatory Lead', gate_1: 'Plan in Gate 1', approved: 'Passed Gate 1' };
 export const answerNames: Record<Answer, string> = { yes: 'Yes', no: 'No', not_sure: 'Not sure' };
 
 function Question({ name, text, answer }: { name: string; text: string; answer: Answer | undefined }) {

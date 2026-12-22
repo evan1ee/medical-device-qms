@@ -23,6 +23,8 @@ export interface ItemTypeHandler {
   facts?(db: Db, revisionId: string): Promise<Fact[]>;
   /** Revisions of this type whose content refers to the item. Stops an item in use from being withdrawn. */
   referrers?(db: Db, itemId: string): Promise<string[]>;
+  /** Items of this type that a change of another item may affect, although no link or field names it. The relation reads like "shows". */
+  readonly affectedBy?: { relation: string; items(db: Db, itemId: string): Promise<string[]> };
   /** Evidence files this content relies on. A blocked one stops new approvals (FIL-3). */
   files?(db: Db, revisionId: string): Promise<string[]>;
   /** Plain text fields whose wording an administrative change may correct (CHG-7). Without any, nothing can be corrected that way. */

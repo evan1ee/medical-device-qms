@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { answers, paths } from '@qms/change';
+import { answers, firstViews, paths } from '@qms/change';
 import { CurrentSession, type Session } from './http.ts';
 import { edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
@@ -14,8 +14,10 @@ const reason = { basedOn: z.string().max(100), reason: z.string().trim().max(200
 const decision = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('accepted'), path: z.enum(paths), ...reason }), z.strictObject({ decision: z.literal('rejected'), ...reason }), z.strictObject({ decision: z.literal('merged'), intoId: id, ...reason })]);
 const returning = z.strictObject({ reason: main }), newPackage = z.strictObject({ title });
+const plan = z.strictObject({ goal: optional, risk: optional, tests: optional, impacts: z.array(z.strictObject({ itemId: id, revisionId: id, changes: z.boolean(), note: z.string().trim().max(2000) })).max(1000) }), planEdit = edit(plan);
+const firstView = z.strictObject({ view: z.enum(firstViews), ...reason });
 
-/** Classification questions, Change Requests and triage. */
+/** Classification questions, Change Requests, triage and Change Plans. */
 @ApiBearerAuth()
 @Controller()
 export class ChangeController extends RecordRoutes {
@@ -33,4 +35,10 @@ export class ChangeController extends RecordRoutes {
   @Post('change-requests/:id/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.decide(tx, r, b)); }
   @Post('change-requests/:id/return') @HttpCode(204) returnToTriage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: returning }) b: z.infer<typeof returning>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.returnToTriage(tx, r, b.reason)); }
   @Post('change-requests/:id/packages') async openPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: newPackage }) b: z.infer<typeof newPackage>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openPackage(tx, r, b.title)) }; }
+
+  @Get('change-requests/:id/plan') async plan(@Param('id', { schema: id }) r: string) { return { plan: await this.s.uow.read((db) => this.s.changes.plans.view(db, r)) }; }
+  @Post('change-requests/:id/plan') startPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.start(tx, r)); }
+  @Post('change-requests/:id/gate-1') async openGate1(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openGate1(tx, r)) }; }
+  @Put('change-plans/drafts/:id') @HttpCode(204) editPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: planEdit }) b: z.infer<typeof planEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.edit(tx, r, b.content, b.basedOn)); }
+  @Post('change-plans/drafts/:id/first-view') @HttpCode(204) giveFirstView(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: firstView }) { basedOn, ...b }: z.infer<typeof firstView>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.giveFirstView(tx, r, b, basedOn)); }
 }

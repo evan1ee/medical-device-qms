@@ -190,6 +190,20 @@
       "when": 1797952559852,
       "tag": "0026_change_request_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797953651669,
+      "tag": "0027_change_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797953652368,
+      "tag": "0028_change_plan_rules",
+      "breakpoints": true
     }
   ]
 }

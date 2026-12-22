@@ -30,18 +30,22 @@ export type PackageSummary = { id: string; number: number; kind: string; path: s
 export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[]; evidence: EvidenceLink[]; source: Source | null };
 export type Signature = { id: string; signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: string; counts: boolean };
 export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
-export type Me = { id: string; name: string; approvalFunctions: string[] };
+export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean };
 export type Person = { id: string; name: string; active: boolean };
 
 export type Answer = 'yes' | 'no' | 'not_sure';
 export type Answers = { settings: Answer; administrative: Answer; major: Answer[] };
 export type Questions = { settings: string; administrative: string; major: string[] };
-export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; submittedBy: string; submittedAt: string };
-export type RequestView = RequestSummary & {
-  description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean;
+export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; submittedBy: string; submittedAt: string; plan: string | null };
+export type RequestView = Omit<RequestSummary, 'plan'> & {
+  description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null;
   mergedInto: { id: string; key: string; title: string } | null; merged: { id: string; key: string; title: string }[]; packages: { id: string; number: number; title: string; status: string }[];
   decisions: { id: number; decision: string; path: string | null; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
 };
+export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; note: string };
+export type Plan = { changeRequestId: string; goal: string; risk: string; tests: string; basis: { decisionId: number; requests: string[] }; impacts: Impact[]; firstView: { view: string; reason: string; name: string; actingForName: string | null } | null };
+export type PlanRow = { itemId: string; key: string; type: string; decided: Impact | null; current: { revisionId: string; label: string } | null; because: string[] };
+export type PlanView = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: Plan; rows: PlanRow[]; firstViewCurrent: boolean; approved: boolean; problems: string[] };
 export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };
 export type ExpiredFile = { itemId: string; key: string; label: string; title: string; validUntil: string; openLabel: string | null };
 export type FileKind = 'cad' | 'pdf' | 'other';

@@ -61,7 +61,9 @@ Example `setup.json`, with invented people:
       { "approvalFunction": "engineering", "capacity": "approver" },
       { "approvalFunction": "risk", "capacity": "approver" }] },
     { "username": "quinn", "fullName": "Quinn Example", "functions": [
-      { "approvalFunction": "quality", "capacity": "approver" }] }
+      { "approvalFunction": "quality", "capacity": "approver" }] },
+    { "username": "rosa", "fullName": "Rosa Example", "functions": [
+      { "approvalFunction": "regulatory", "capacity": "approver" }] }
   ]
 }
 ```

@@ -51,6 +51,7 @@ fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; } legend { fon
 .choices { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; padding: .5rem .75rem; }
 .choices label { display: block; font-weight: 400; } input[type=checkbox] { width: auto; }
 .badge.complete { color: var(--good); } .badge.returned, .badge.fail { color: var(--bad); } .badge.pass { color: var(--good); }
+.plan td { vertical-align: top; white-space: normal; } .plan textarea { min-width: 14rem; } .plan select { min-width: 9rem; } .undecided td:first-child { border-left: 3px solid var(--warn); padding-left: .5rem; }
 .rows input, .rows select { min-width: 8rem; }
 .source { border-left: 4px solid var(--main); padding: .1rem .8rem; margin: .6rem 0; background: var(--bg); } .source p { margin: .3rem 0; }
 .found { margin-bottom: .9rem; }

@@ -1,5 +1,5 @@
 import { boolean, index, integer, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { ApprovalFunction } from '../domain/approval-policy.ts';
+import type { RosterFunction } from '../domain/roster.ts';
 
 export const access = pgSchema('access');
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -39,13 +39,13 @@ export const identityConfirmations = access.table('identity_confirmations', {
 export const rosterEntries = access.table('roster_entries', {
   revisionId: uuid('revision_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  approvalFunction: text('approval_function').$type<ApprovalFunction>().notNull(),
+  approvalFunction: text('approval_function').$type<RosterFunction>().notNull(),
   capacity: text().$type<'approver' | 'delegate'>().notNull(),
 }, (t) => [primaryKey({ columns: [t.revisionId, t.userId, t.approvalFunction] })]);
 
 export const delegations = access.table('delegations', {
   id: uuid().primaryKey(),
-  approvalFunction: text('approval_function').$type<ApprovalFunction>().notNull(),
+  approvalFunction: text('approval_function').$type<RosterFunction>().notNull(),
   fromUserId: uuid('from_user_id').notNull().references(() => users.id),
   toUserId: uuid('to_user_id').notNull().references(() => users.id),
   startsAt: at('starts_at').notNull(),

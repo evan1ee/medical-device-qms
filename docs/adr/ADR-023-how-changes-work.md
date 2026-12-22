@@ -1,6 +1,6 @@
 # ADR-023: How Change Requests, plans and gates work
 
-**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
+**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
 
 ## Context
 
@@ -66,7 +66,7 @@ The owner reviewed and accepted these before part 1.
 
 ## Details added while building part 1
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 2.
 
 - **Anyone with an account can draft new questions, as with templates.** Only a Quality approval releases them.
 - **The first two questions only open a path.** One asks whether only settings change, the other whether only wording is corrected. "Not sure" counts as "no" there, and a possible effect beats a correction. A "yes" on settings decides alone, because that package can hold nothing but settings.
@@ -75,6 +75,20 @@ The owner has not reviewed these yet.
 - **Its submitter or any approver can return an accepted request to triage,** until something was released under it. Its packages stop until it is accepted again on the same path.
 - **A triage decision is recorded with name, time and the exact content, but not signed with a password.** The approval of the package is signed as before.
 - **"Only wording" is checked strictly.** Each kind of record names its plain text fields. Every other field must stay the same, and so must record numbers, other numbers and signs such as "≥" inside the text. Links may be confirmed again only for wording corrected in the same package. Records shown in a document must be unchanged.
-- **Accepted minor and major changes can already get packages.** Gate 1 stops them from part 2 on. Until then the system must not be used for real design changes.
+- **Accepted minor and major changes can already get packages.** Since part 2, Gate 1 stops them until the plan is approved.
+
+## Details added while building part 2
+
+The owner has not reviewed these yet.
+
+- **The Change Plan is a controlled record** (CP-001), one for each Change Request. Gate 1 is the signed release of a package that holds only the plan. The path decides who signs.
+- **"Next to a record" means:** it is linked in either direction, it names the record, it is a document that shows it, or it is a protocol that was used to test it. What a record only names, such as its product, is not listed.
+- **Every decision needs a sentence:** what will change, or why the record is not affected. It counts only for the revision that was judged. If a newer one is released before Gate 1, someone must look again.
+- **The first view has three answers:** probably needed, probably not needed, or not clear yet. "Not clear yet" does not stop Gate 1, because the final decision comes before release.
+- **The first view counts only for the plan the Regulatory Lead read.** Any later edit needs it again, even a corrected typo.
+- **Recording the first view makes the Regulatory Lead an author of the plan.** If they also approve for Quality or Engineering, the other approver must not be an author (IND-2).
+- **A new triage decision, or a request merged later, sends the change back to Gate 1.** Until something other than the plan is released, a change can still return to triage.
+- **A draft of a released record can be tested only if an approved plan changes that record.** Work before the first release is not affected.
+- **The system does not yet stop a package from releasing records that the plan does not list.** That is CHG-3 in part 3. Until then the system must not be used for real design changes.
 
 The wording of the questions is a [proposal](../domain/classification-questions-proposal.md) and stays open (OD-8). Urgent safety changes stay open too (OD-10).

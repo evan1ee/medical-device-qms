@@ -28,6 +28,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #addedLater: string[];
   readonly #normalize: (content: C) => C;
   readonly wording: readonly string[];
+  readonly affectedBy?: NonNullable<ItemTypeHandler['affectedBy']>;
   readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
   readonly files?: (db: Db, revisionId: string) => Promise<string[]>;
   readonly shownClasses?: NonNullable<ItemTypeHandler['shownClasses']>;
@@ -49,6 +50,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     showing?: Required<Pick<ItemTypeHandler, 'prepare' | 'freeze' | 'frozen' | 'shownDataChanged'>>;
     /** Plain text fields that an administrative change may correct (CHG-7). */
     wording?: (keyof C & string)[];
+    affectedBy?: NonNullable<ItemTypeHandler['affectedBy']> | undefined;
     /** Checks what the content refers to before it is stored. */
     check?: (db: Db, content: C) => Promise<void>;
     /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
@@ -62,6 +64,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     this.#check = options.check; this.#addedLater = options.addedLater ?? [];
     const { facts, files, showing, shownClasses } = options;
     if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
+    if (options.affectedBy) this.affectedBy = options.affectedBy;
     if (files) this.files = async (db, revisionId) => files(await this.load(db, revisionId));
     if (shownClasses) this.shownClasses = shownClasses;
     if (showing) { this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; this.shownDataChanged = showing.shownDataChanged; }
