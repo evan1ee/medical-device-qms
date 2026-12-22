@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../components/action-form.tsx';
+import { EffectivityRows } from '../../../../components/change-release.tsx';
 import { Badge, ContentView, Fields, Reason, type MappingChoices } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
 import { DocumentView } from '../../../../components/text.tsx';
@@ -9,7 +10,7 @@ import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating, Outline, Person, Updates } from '../../../../lib/types.ts';
+import type { AuditEntry, Content, EvidenceLink, History, ItemChange, Link as TraceLink, Listed, OldRating, Outline, Person, RequestSummary, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
 /** The two belong together: the PDF cannot contain signatures that were given after it was made. */
@@ -17,8 +18,9 @@ const ReleasedPdf = ({ revisionId }: { revisionId: string }) => <p><a href={`/pd
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ item, revisions }, links, audit, names] = await Promise.all([get<History>(`items/${id}`), get<{ upstream: TraceLink[]; downstream: TraceLink[] }>(`items/${id}/links`), get<AuditEntry[]>(`audit/item/${id}`), lookups()]);
+  const [{ item, revisions }, links, audit, names, change, requests] = await Promise.all([get<History>(`items/${id}`), get<{ upstream: TraceLink[]; downstream: TraceLink[] }>(`items/${id}/links`), get<AuditEntry[]>(`audit/item/${id}`), lookups(), get<ItemChange>(`items/${id}/change`), get<RequestSummary[]>('change-requests')]);
   if (item.type === 'change.plan') redirect(`/changes/${revisions[0]!.content.changeRequestId}/plan`);
+  if (['change.review', 'change.release_decision'].includes(item.type)) redirect(`/changes/${revisions[0]!.content.changeRequestId}/release`);
   const kind = kindByType(item.type);
   const open = revisions.find((r) => ['draft', 'in_review'].includes(r.status)), released = revisions.find((r) => r.status === 'released');
   const current = open ?? released ?? revisions[0]!, draft = open?.status === 'draft' ? open : undefined;
@@ -43,6 +45,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const outlines = new Map(item.type === 'documents.document' ? await Promise.all([open, released].filter((r) => r !== undefined).map(async (r) => [r.id, await get<Outline>(`documents/revisions/${r.id}/outline`)] as const)) : []);
   const [updates, people] = item.type === 'documents.document' && released ? await Promise.all([get<Updates>(`documents/revisions/${released.id}/updates`), get<Person[]>('users')]) : [];
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
+  const setting = ['change.questions', 'documents.template', 'access.approver_roster'].includes(item.type), usable = requests.filter((r) => r.status === 'accepted' && !r.released && (r.path === 'settings') === setting);
+  /** A draft of something released always belongs to one change. */
+  const forChange = (submit: string) => (usable.length === 0 ? <p className="soft">A change of this record starts with an accepted <Link href="/changes">Change Request</Link>.</p> : (
+    <ActionForm action={revise} submit={submit} quiet hidden={{ itemId: item.id }}><div className="field"><label htmlFor="changeRequestId">For which change</label><select id="changeRequestId" name="changeRequestId" required defaultValue={usable.length === 1 ? usable[0]!.id : ''}><option value="">Choose…</option>{usable.map((r) => <option key={r.id} value={r.id}>{r.key} {r.title}</option>)}</select></div></ActionForm>
+  ));
   const linksOf = (revisionId?: string) => links.upstream.filter((l) => l.dependentRevisionId === revisionId);
 
   return (
@@ -55,6 +62,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {open && (
         <section>
           <h2>Revision {open.label} <Badge code={open.status} /></h2>
+          {change.holder && <p>For <Link href={`/changes/${change.holder.id}`}>{change.holder.key} {change.holder.title}</Link></p>}
+          {draft && released && !change.holder && !item.heldByPackageId && <div className="error"><p>No change holds this draft any more. Discard it, or take it over with its content.</p>{forChange('Take over this draft')}</div>}
           <SourceView source={open.source} />
           {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
           {draft && kind ? (
@@ -70,7 +79,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <h2>Revision {released.label} <Badge code="released" />{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
           <SourceView source={released.source} />
           <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
-          {!open && !item.heldByPackageId && <div className="after"><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: item.id }} /></div>}
+          {change.effectivity && <><h3 className="after">From when it applies, set by <Link href={`/changes/${change.effectivity.changeRequestId}/release`}>{change.effectivity.changeRequestRef}</Link></h3><dl><EffectivityRows of={change.effectivity} /></dl></>}
+          {!open && !item.heldByPackageId && <div className="after">{forChange('Start a new revision')}</div>}
         </section>
       )}
 

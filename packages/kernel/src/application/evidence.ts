@@ -131,6 +131,16 @@ export class EvidenceService {
     return { approved, evidenceHash: await this.evidenceHash(db, recordId), problems: approved ? [] : await this.approvalProblems(db, recordId), limits: (await this.#rules(db, recordId)).limits };
   }
 
+  /** Every record made with one of these revisions, except cancelled ones. A failure stays in the list even after a retest. */
+  async madeWith(db: Db, revisionIds: string[]) {
+    const wanted = new Set(revisionIds), result: { recordId: string; key: string; hash: string; approved: boolean; limits: string[]; replaced: boolean; madeWith: { revisionId: string; hash: string }[] }[] = [];
+    for (const { type, evidence: rules } of this.#records.handlers()) if (rules) for (const record of await this.#records.all(db, type)) {
+      const madeWith = record.cancelledAt ? [] : (await rules.madeWith(db, record.id)).filter((m) => wanted.has(m.revisionId));
+      if (madeWith.length) result.push({ recordId: record.id, key: record.key, hash: await this.evidenceHash(db, record.id), approved: await this.approved(db, record.id), limits: await rules.limits(db, record.id), replaced: await rules.replaced(db, record.id), madeWith });
+    }
+    return result.sort((a, b) => a.key.localeCompare(b.key));
+  }
+
   // --- Items that rely on evidence ---
   async rely(tx: Tx, input: { dependentRevisionId: string; recordId: string; evidenceHash: string; rationale: string }): Promise<string> {
     const dependent = await this.#items.revision(tx.db, input.dependentRevisionId), record = await this.#records.record(tx.db, input.recordId);

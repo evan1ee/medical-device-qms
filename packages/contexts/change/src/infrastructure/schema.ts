@@ -1,6 +1,7 @@
 import { bigint, index, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Answers, Path } from '../domain/classification.ts';
 import type { Basis, FirstView, Impact } from '../domain/plan.ts';
+import type { BodyDecision, OldPart, Reviewed, ReviewedTest, Start } from '../domain/release.ts';
 
 export const change = pgSchema('change');
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -59,3 +60,34 @@ export const plans = change.table('plans', {
   impacts: jsonb().$type<Impact[]>().notNull(),
   firstView: jsonb('first_view').$type<FirstView>(),
 }, (t) => [index('plans_change_request').on(t.changeRequestId)]);
+
+/** Which change a draft belongs to. The first change to open a draft of a released record holds it. */
+export const drafts = change.table('drafts', {
+  revisionId: uuid('revision_id').primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  takenBy: uuid('taken_by').notNull(),
+  takenAt: at('taken_at').notNull().defaultNow(),
+}, (t) => [index('drafts_change_request').on(t.changeRequestId)]);
+
+/** The judgment on the evidence of a change: Gate 2, or part of the combined minor gate. */
+export const reviews = change.table('reviews', {
+  revisionId: uuid('revision_id').primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  planRevisionId: uuid('plan_revision_id').notNull(),
+  results: text().notNull(),
+  controls: text().notNull(),
+  residualRisk: text('residual_risk').notNull(),
+  records: jsonb().$type<Reviewed[]>().notNull(),
+  tests: jsonb().$type<ReviewedTest[]>().notNull(),
+}, (t) => [index('reviews_change_request').on(t.changeRequestId)]);
+
+/** Effectivity and the final decision on the notified body, released together with the change. */
+export const releaseDecisions = change.table('release_decisions', {
+  revisionId: uuid('revision_id').primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  start: jsonb().$type<Start>().notNull(),
+  stock: jsonb().$type<OldPart>().notNull(),
+  inWork: jsonb('in_work').$type<OldPart>().notNull(),
+  inField: jsonb('in_field').$type<OldPart>().notNull(),
+  bodyDecision: jsonb('body_decision').$type<BodyDecision>(),
+}, (t) => [index('release_decisions_change_request').on(t.changeRequestId)]);

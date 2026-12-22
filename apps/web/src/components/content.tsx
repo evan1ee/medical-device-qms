@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, TemplateBlock, Value } from '../lib/types.ts';
+import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
+import { DecisionContent, ReviewContent } from './change-release.tsx';
 import { DrawingFields } from './drawing.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
@@ -36,6 +37,8 @@ function Grid({ field, content, cell }: { field: Field; content: Content; cell: 
 export function ContentView({ type, content, facts = [], previous, names }: { type: string; content: Content; facts?: Fact[]; previous?: Content | undefined; names: Lookups }) {
   const kind = kindByType(type);
   if (type === 'change.plan') return <PlanContent plan={content as unknown as Plan} previous={previous as unknown as Plan | undefined} />;
+  if (type === 'change.review') return <ReviewContent review={content as unknown as EvidenceReview} previous={previous as unknown as EvidenceReview | undefined} />;
+  if (type === 'change.release_decision') return <DecisionContent decision={content as unknown as ReleaseDecision} previous={previous as unknown as ReleaseDecision | undefined} />;
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];

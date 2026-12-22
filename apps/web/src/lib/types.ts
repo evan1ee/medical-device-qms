@@ -36,14 +36,24 @@ export type Person = { id: string; name: string; active: boolean };
 export type Answer = 'yes' | 'no' | 'not_sure';
 export type Answers = { settings: Answer; administrative: Answer; major: Answer[] };
 export type Questions = { settings: string; administrative: string; major: string[] };
-export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; submittedBy: string; submittedAt: string; plan: string | null };
+export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; submittedBy: string; submittedAt: string; plan: string | null; released: boolean };
 export type RequestView = Omit<RequestSummary, 'plan'> & {
-  description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null;
+  description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null; drafts: { itemId: string; key: string }[];
   mergedInto: { id: string; key: string; title: string } | null; merged: { id: string; key: string; title: string }[]; packages: { id: string; number: number; title: string; status: string }[];
   decisions: { id: number; decision: string; path: string | null; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
 };
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; note: string };
 export type Plan = { changeRequestId: string; goal: string; risk: string; tests: string; basis: { decisionId: number; requests: string[] }; impacts: Impact[]; firstView: { view: string; reason: string; name: string; actingForName: string | null } | null };
+export type EvidenceReview = { results: string; controls: string; residualRisk: string; records: { itemId: string; revisionId: string; key: string; label: string; action: 'release' | 'withdraw' }[]; tests: { recordId: string; key: string; note: string }[] };
+export type OldPart = { effect: '' | 'none' | 'affected'; note: string };
+export type Effectivity = { start: { from: '' | 'release' | 'date' | 'lot' | 'condition'; value: string }; stock: OldPart; inWork: OldPart; inField: OldPart };
+export type ReleaseDecision = Effectivity & { bodyDecision: { needed: boolean; reason: string; answer: string; name: string; actingForName: string | null; seenHash: string } | null };
+type OfChange<C> = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: C; problems: string[] };
+export type ReleaseView = {
+  state: { planRevisionId: string | null; records: EvidenceReview['records']; missing: string[]; tests: { recordId: string; key: string; problems: string[]; edited: string[] }[] };
+  stateHash: string; seenHash: string; review: OfChange<EvidenceReview> | null; decision: OfChange<ReleaseDecision> | null; released: boolean; gate2Problems: string[];
+};
+export type ItemChange = { holder: { id: string; key: string; title: string } | null; effectivity: (Effectivity & { changeRequestId: string; changeRequestRef: string }) | null };
 export type PlanRow = { itemId: string; key: string; type: string; decided: Impact | null; current: { revisionId: string; label: string } | null; because: string[] };
 export type PlanView = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: Plan; rows: PlanRow[]; firstViewCurrent: boolean; approved: boolean; problems: string[] };
 export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };

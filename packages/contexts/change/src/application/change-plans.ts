@@ -1,13 +1,25 @@
 import { eq } from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
 import { planProblems, sameBasis, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
 import { plans } from '../infrastructure/schema.ts';
 
 export const PLAN = 'change.plan';
+/** Records that belong to one change and are never part of what it changes. */
+export const OWN = [PLAN, 'change.review', 'change.release_decision'];
 export type PlanInput = PlanText & { impacts: Pick<Impact, 'itemId' | 'revisionId' | 'changes' | 'note'>[] };
 /** What a request asks for now, or null while it is not accepted on a design path. */
 type BasisOf = (db: Db, changeRequestId: string) => Promise<Basis | null>;
 const hashOf = ({ firstView: _, ...plan }: Plan): string => contentHash(plan);
+
+/** The one record of this kind that belongs to a request, unless its only draft was discarded. */
+export async function findRecord(db: Db, items: ItemService, table: PgTable & { revisionId: AnyPgColumn; changeRequestId: AnyPgColumn }, changeRequestId: string) {
+  for (const { id } of (await db.select({ id: table.revisionId }).from(table).where(eq(table.changeRequestId, changeRequestId))) as { id: string }[]) {
+    const { itemId } = await items.revision(db, id), item = await items.item(db, itemId), draft = await items.open(db, itemId), released = await items.released(db, itemId);
+    if (draft || released) return { item, draft, released };
+  }
+  return null;
+}
 
 /** The Change Plan: a controlled record of its own, so that Gate 1 is an ordinary signed package (ADR-005, ADR-023). */
 export class ChangePlans {
@@ -26,23 +38,19 @@ export class ChangePlans {
   }
 
   /** The plan of a request, unless its only draft was discarded. */
-  async find(db: Db, changeRequestId: string) {
-    for (const { id } of await db.select({ id: plans.revisionId }).from(plans).where(eq(plans.changeRequestId, changeRequestId))) {
-      const { itemId } = await this.#items.revision(db, id), item = await this.#items.item(db, itemId), draft = await this.#items.open(db, itemId), released = await this.#items.released(db, itemId);
-      if (draft || released) return { item, draft, released };
-    }
-    return null;
-  }
+  find(db: Db, changeRequestId: string) { return findRecord(db, this.#items, plans, changeRequestId); }
   /** CHG-8: the plan that Gate 1 approved for the request as it is now. A new decision or merged request ends it. */
   async approved(db: Db, changeRequestId: string): Promise<Plan | null> {
     const released = (await this.find(db, changeRequestId))?.released, plan = released && (await this.content.load(db, released.id));
     return plan && sameBasis(plan.basis, await this.#basisOf(db, changeRequestId)) ? plan : null;
   }
 
-  async start(tx: Tx, changeRequestId: string) {
-    const existing = await this.find(tx.db, changeRequestId);
-    ensure(!existing, `this request already has the plan ${existing?.item.key}`);
-    return this.content.create(tx, { changeRequestId, basis: await this.#basis(tx.db, changeRequestId), goal: '', risk: '', tests: '', impacts: [], firstView: null });
+  /** Starts the plan, or a new revision of an approved one, which then goes through Gate 1 again (CHG-3). */
+  async start(tx: Tx, changeRequestId: string): Promise<void> {
+    const existing = await this.find(tx.db, changeRequestId), basis = await this.#basis(tx.db, changeRequestId);
+    ensure(!existing?.draft, `this request already has the plan ${existing?.item.key}`);
+    if (existing) await this.#items.revise(tx, existing.item.id);
+    else await this.content.create(tx, { changeRequestId, basis, goal: '', risk: '', tests: '', impacts: [], firstView: null });
   }
   async edit(tx: Tx, revisionId: string, input: PlanInput, basedOn: string): Promise<void> {
     const before = await this.#load(tx.db, revisionId), impacts: Impact[] = [];
@@ -102,7 +110,7 @@ export class ChangePlans {
     ensure(basis, 'only a request accepted as a minor or major change has a plan', 'CHG-1');
     return basis;
   }
-  #isPlannable(item: Item): boolean { return item.type !== PLAN && this.#items.handler(item.type).approvalClass !== 'settings'; }
+  #isPlannable(item: Item): boolean { return !OWN.includes(item.type) && this.#items.handler(item.type).approvalClass !== 'settings'; }
   /** The search goes one step from every record that will change. The next step follows once a person says that a neighbor changes too. */
   async #around(db: Db, plan: Plan): Promise<{ neighbors: Neighbor[]; current: Map<string, string> }> {
     const neighbors: Neighbor[] = [], current = new Map<string, string>();

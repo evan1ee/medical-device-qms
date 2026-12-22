@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 4, changes.** Parts 1 and 2 are built: classification questions, Change Requests with triage, the administrative and settings paths, and the Change Plan with Gate 1. Of Steps 2 and 3, only loading real pilot data and releasing one real document remain, and both happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+**Current phase: Step 4, changes.** Parts 1 to 3 are built: classification questions, Change Requests with triage, all four paths, the Change Plan, drafts held by a change, the three gates, effectivity and release. Part 4 is not. Of Steps 2 and 3, only loading real pilot data and releasing one real document remain, and both happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

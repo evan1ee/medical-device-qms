@@ -21,7 +21,7 @@ type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$in
 
 /** The packages that released earlier revisions of an item, oldest first. */
 export async function releasesOf(db: Db, itemId: string) {
-  return db.select({ number: itemRevisions.number, releasedAt: packages.releasedAt, packageNumber: packages.number, title: packages.title, changeRequestRef: packages.changeRequestRef })
+  return db.select({ number: itemRevisions.number, releasedAt: packages.releasedAt, packageNumber: packages.number, title: packages.title, changeRequestRef: packages.changeRequestRef, changeRequestId: packages.changeRequestId, packageId: packages.id })
     .from(packageEntries).innerJoin(packages, eq(packages.id, packageEntries.packageId)).innerJoin(itemRevisions, eq(itemRevisions.id, packageEntries.revisionId))
     .where(and(eq(packageEntries.itemId, itemId), eq(packageEntries.action, 'release'), eq(packages.status, 'released'))).orderBy(itemRevisions.number);
 }

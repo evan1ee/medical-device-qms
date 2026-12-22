@@ -77,7 +77,7 @@ export async function createRecord(_: FormState, d: Data) {
 export async function saveDraft(_: FormState, d: Data) {
   return attempt(async () => { const kind = kindOf(d); await api('PUT', `${kind.slug}/drafts/${text(d, 'revisionId')}`, { content: await contentFrom(kind, d), basedOn: text(d, 'basedOn') }); });
 }
-export async function revise(_: FormState, d: Data) { return attempt(async () => { await api('POST', `items/${text(d, 'itemId')}/drafts`); }); }
+export async function revise(_: FormState, d: Data) { return attempt(async () => { await api('POST', `items/${text(d, 'itemId')}/drafts`, { changeRequestId: text(d, 'changeRequestId') }); }); }
 export async function discard(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/discard`, { reason: text(d, 'reason') })); }
 
 const seen = (d: Data) => { const [upstreamRevisionId, upstreamHash] = text(d, 'upstream').split('|'); return { upstreamRevisionId, upstreamHash, rationale: text(d, 'rationale') }; };
@@ -116,6 +116,18 @@ export async function savePlan(_: FormState, d: Data) {
 }
 export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
 export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
+const basedOn = (d: Data) => text(d, 'basedOn') || null;
+export async function saveEvidenceReview(_: FormState, d: Data) {
+  const notes = d.getAll('recordId').map(String).map((recordId) => ({ recordId, note: text(d, `note-${recordId}`) }));
+  return attempt(() => api('PUT', step(d, 'review'), { content: { results: text(d, 'results'), controls: text(d, 'controls'), residualRisk: text(d, 'residualRisk'), notes, stateHash: text(d, 'stateHash') }, basedOn: basedOn(d) }));
+}
+export async function saveEffectivity(_: FormState, d: Data) {
+  const part = (name: string) => ({ effect: text(d, `${name}-effect`), note: text(d, `${name}-note`) }), from = text(d, 'from');
+  return attempt(() => api('PUT', step(d, 'effectivity'), { content: { start: { from, value: from === 'release' ? '' : text(d, 'value') }, stock: part('stock'), inWork: part('inWork'), inField: part('inField') }, basedOn: basedOn(d) }));
+}
+export async function decideOnBody(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'notified-body-decision'), { needed: text(d, 'needed') === 'yes', reason: text(d, 'reason'), answer: text(d, 'answer'), seenHash: text(d, 'seenHash'), basedOn: basedOn(d) })); }
+export async function openGate2(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-2'))).id}`); }
+export async function openRelease(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'release-package'))).id}`); }
 export async function openPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'packages'), { title: text(d, 'title') })).id}`); }
 const pkg = (d: Data, step: string) => `packages/${text(d, 'packageId')}/${step}`;
 export async function addDraft(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'entries'), { action: 'release', revisionId: text(d, 'revisionId') })); }

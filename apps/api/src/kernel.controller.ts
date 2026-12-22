@@ -24,8 +24,6 @@ export class KernelController {
   item(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.items.history(db, itemId)); }
   @Get('items/:id/links')
   itemLinks(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.trace.around(db, itemId)); }
-  @Post('items/:id/drafts')
-  async revise(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) itemId: string) { return { revisionId: await this.s.uow.run(actor, (tx) => this.s.items.revise(tx, itemId)) }; }
   @Post('drafts/:id/discard') @HttpCode(204)
   discard(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) revisionId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(actor, (tx) => this.s.items.discard(tx, revisionId, b.reason)); }
 

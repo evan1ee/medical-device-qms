@@ -20,6 +20,7 @@ A test result is never revised like a document. Otherwise "revision B" could rep
 | **Change Package** | Exact item revisions reviewed, signed and released together |
 | **Quality Record** | Versioned record of what happened, completed by signature |
 | **Evidence Set** | Frozen list of finished tests under review, each with its deviations and files |
+| **Change Plan, Evidence Review, Release Decision** | What Gates 1, 2 and 3 of one change decide, each a controlled record |
 | **Evidence Link** | A controlled item's reliance on a quality record, as last assessed |
 | **Trace Link** | Typed relationship, including the revision it was last assessed against |
 | **Signature** | A person's signed meaning on one exact package, evidence set or quality record |
@@ -70,7 +71,7 @@ A package is one of four kinds:
 
 ### Effectivity
 
-Released does not always mean in use. Effectivity states from which date, lot or condition a revision applies, and what happens to stock, work in progress and fielded units.
+Released does not always mean in use. Effectivity states from which date, lot or condition a revision applies, and what happens to stock, work in progress and fielded units. A design change records it in its Release Decision.
 
 ## Trace links and suspect status
 

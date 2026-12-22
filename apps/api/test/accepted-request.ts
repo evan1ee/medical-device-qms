@@ -38,3 +38,11 @@ export async function passGate1(s: Services, request: string, itemId: string, au
   const p = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'No effect' }, p.revision.contentHash));
   await approveAll(s, await s.uow.run(author, (tx) => s.changes.openGate1(tx, request)), people);
 }
+/** Reviews the evidence, records effectivity and the decision on the notified body, and releases a minor change. */
+export async function releaseChange(s: Services, request: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }) {
+  const view = () => s.uow.read((db) => s.changes.releases.view(db, request)), none = { effect: 'none' as const, note: 'None' };
+  let v = await view(); await s.uow.run(author, (tx) => s.changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Unchanged', residualRisk: 'Acceptable', notes: [], stateHash: v.stateHash }, null));
+  await s.uow.run(author, (tx) => s.changes.releases.saveEffectivity(tx, request, { start: { from: 'release', value: '' }, stock: none, inWork: none, inField: none }, null));
+  v = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.releases.decideOnBody(tx, request, { needed: false, reason: 'No effect', answer: '', seenHash: v.seenHash }, v.decision!.revision.contentHash));
+  await approveAll(s, await s.uow.run(author, (tx) => s.changes.openRelease(tx, request)), people);
+}

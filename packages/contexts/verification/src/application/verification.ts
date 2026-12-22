@@ -49,6 +49,14 @@ export class Verification {
         problems: (db, id) => this.#unexplained(db, id),
         performers: async (db, id) => [(await this.#test(db, id)).content.testerId],
         limits: (db, id) => this.#limits(db, id),
+        madeWith: async (db, id) => {
+          const { content: t } = await this.#test(db, id), protocol = await this.#items.revision(db, t.protocolRevisionId);
+          return [{ revisionId: t.outputRevisionId, hash: t.outputHash }, { revisionId: protocol.id, hash: protocol.contentHash }, ...t.checks.map((c) => ({ revisionId: c.revisionId, hash: c.hash }))];
+        },
+        replaced: async (db, id) => {
+          const { record, content: t } = await this.#test(db, id);
+          return (await this.#known(db)).some((o) => o.complete && !o.record.cancelledAt && o.record.createdAt > record.createdAt && o.content.protocolItemId === t.protocolItemId && o.content.outputItemId === t.outputItemId);
+        },
       },
     });
     services.records.register({

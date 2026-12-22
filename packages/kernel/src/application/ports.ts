@@ -92,6 +92,10 @@ export interface RecordTypeHandler {
     performers(db: Db, recordId: string): Promise<string[]>;
     /** Reasons why approved evidence still cannot support a conclusion. */
     limits(db: Db, recordId: string): Promise<string[]>;
+    /** The exact content it was made with, so that a change finds its tests. */
+    madeWith(db: Db, recordId: string): Promise<{ revisionId: string; hash: string }[]>;
+    /** Whether a later finished record took its place, such as a retest after a failure. */
+    replaced(db: Db, recordId: string): Promise<boolean>;
   };
 }
 

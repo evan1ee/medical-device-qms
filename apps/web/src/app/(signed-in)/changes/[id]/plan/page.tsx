@@ -7,7 +7,7 @@ import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
 import { kindByType, kinds, titleOf } from '../../../../../lib/kinds.ts';
 import type { Listed, Me, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
-import { discard, giveFirstView, openGate1, revise, savePlan } from '../../../../actions.ts';
+import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,7 +59,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
             </fieldset>
           </ActionForm>
         </section>
-      ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && <div className="after"><p className="soft">A new revision goes through Gate 1 again.</p><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: p.item.id }} /></div>}</section>}
+      ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && !r.released && <div className="after"><p className="soft">If another record must change too, revise the plan. It goes through Gate 1 again.</p><ActionForm action={startPlan} submit="Start a new revision" quiet hidden={{ requestId: r.id }} /></div>}</section>}
 
       {draft && (
         <section>

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, releasesOf, userId, type ApprovalPolicy, type Db, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
+import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
-import { ChangePlans, PLAN } from './change-plans.ts';
+import { ChangePlans, OWN, PLAN } from './change-plans.ts';
+import { ChangeReleases, DECISION, REVIEW } from './change-releases.ts';
 import type { Basis } from '../domain/plan.ts';
-import { changeRequests, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
+import { changeRequests, drafts, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
 
 export type RequestInput = { title: string; description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers };
 export type { RequestStatus };
@@ -16,17 +17,23 @@ const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'ad
 const written = ({ title, description, reason, origin, questionsRevisionId, answers }: RequestInput) => ({ title, description, reason, origin, questionsRevisionId, answers });
 const hashOf = (r: RequestInput): string => contentHash(written(r));
 
-/** Change Requests, their questions, triage and Gate 1 (ADR-005, ADR-023). */
+/** Change Requests, their questions, triage, drafts and gates (ADR-005, ADR-023). */
 export class ChangeRequests {
   readonly questions: ControlledContent<Questions>;
   readonly plans: ChangePlans;
+  readonly releases: ChangeReleases;
   readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
 
-  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy) {
+  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService) {
     this.#items = items; this.#packages = packages; this.#policy = policy;
     this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id));
+    this.releases = new ChangeReleases(items, evidence, policy, this.plans, {
+      together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
+      ensureInProgress: async (db, id) => { const r = await this.#inProgress(db, id); ensure(!hasOnePackage(r.path!), `${r.key} is not a design change`); },
+      otherHolder: async (db, revisionId, id) => { const holder = await this.#holder(db, revisionId); return holder && holder.id !== id ? holder.key : null; },
+    });
     this.questions = new ControlledContent<Questions>(items, { type: 'change.questions', prefix: 'CQ', approvalClass: 'settings', table: questionSets, problems: questionsProblems });
     packages.addBlocker((db, p) => this.#packageProblems(db, p));
   }
@@ -97,7 +104,7 @@ export class ChangeRequests {
     ensure(r.status === 'accepted', `${r.key} is not in progress`);
     ensure(reason.trim(), 'a reason is required');
     if (r.submittedBy !== userId(tx) && !(await this.#policy.mayReturn(tx.db, userId(tx)))) throw new DomainError('only its submitter or an approver can return a request to triage', { kind: 'forbidden' });
-    ensure(!(await this.#hasReleased(tx.db, id)), `content was already released under ${r.key}; submit a new request`);
+    ensure(!(await this.#isReleased(tx.db, id)), `${r.key} was already released; submit a new request`);
     await tx.db.update(changeRequests).set({ status: 'submitted', path: null }).where(eq(changeRequests.id, id));
     await this.#record(tx, r, { decision: 'returned', requestHash: hashOf(r), minimumPath: null, path: null, mergedIntoId: null, reason: reason.trim(), actingForName: null });
   }
@@ -112,7 +119,7 @@ export class ChangeRequests {
     ensure(strictest([minimum, await this.#minimum(db, into)]), 'a change of settings cannot be merged with another kind of change');
     if (into.status !== 'accepted') return; // Its own decision will consider this request too.
     ensure(allowedPaths(minimum).includes(into.path!), `${into.key} was accepted on the ${nameOf[into.path!]} path, but this request needs at least ${nameOf[minimum]}; return ${into.key} to triage first`, 'CHG-2');
-    ensure(!hasOnePackage(into.path!) || !(await this.#packagesOf(db, into.id)).some((p) => p.status === 'released'), `${into.key} is already released`);
+    ensure(!(await this.#isReleased(db, into.id)), `${into.key} is already released`);
   }
   /** CHG-2: a request is as strict as the strictest one merged into it. */
   async #minimum(db: Db, r: Request): Promise<Path> {
@@ -124,9 +131,7 @@ export class ChangeRequests {
   // --- Packages ---
   /** CHG-1: opens a package under an accepted request. Its kind follows from the path decided at triage. */
   async openPackage(tx: Tx, id: string, title: string): Promise<string> {
-    const r = await this.#request(tx.db, id);
-    ensure(r.status === 'accepted', `${r.key} was not accepted at triage, so nothing can be changed under it`, 'CHG-1');
-    const path = r.path!, active = (await this.#packagesOf(tx.db, id)).find((p) => p.status !== 'cancelled');
+    const r = await this.#inProgress(tx.db, id), path = r.path!, active = (await this.#packagesOf(tx.db, id)).find((p) => p.status !== 'cancelled');
     ensure(!hasOnePackage(path) || !active, `${r.key} already has package ${active?.number}`);
     const kind = path === 'minor' || path === 'major' ? { kind: 'change' as const, path } : { kind: path };
     return this.#packages.create(tx, { ...kind, title, changeRequest: { id: r.id, key: r.key } });
@@ -139,11 +144,66 @@ export class ChangeRequests {
     await this.#packages.addDraft(tx, packageId, plan.draft.id);
     return packageId;
   }
-  /** CHG-8: a draft of something already released is tested only after Gate 1 approved a plan that changes it. */
+  /** Gate 2 of a major change is the signed release of a package that holds only the Evidence Review. */
+  async openGate2(tx: Tx, id: string): Promise<string> {
+    const r = await this.#inProgress(tx.db, id), review = await this.releases.findReview(tx.db, id);
+    ensure(r.path === 'major', `${r.key} is not a major change, so its evidence is approved together with its release`);
+    ensure(review?.draft, `${r.key} has no Evidence Review waiting for Gate 2`);
+    const packageId = await this.openPackage(tx, id, `Gate 2: evidence ${review.item.key} for ${r.key}`);
+    await this.#packages.addDraft(tx, packageId, review.draft.id);
+    return packageId;
+  }
+  /** Puts everything the change releases into one package: Gate 3, or the combined gate of a minor change (CHG-4). */
+  async openRelease(tx: Tx, id: string): Promise<string> {
+    const r = await this.#inProgress(tx.db, id), plan = await this.plans.approved(tx.db, id), review = await this.releases.findReview(tx.db, id), decision = await this.releases.findDecision(tx.db, id);
+    ensure(plan, `Gate 1 has not approved the plan of ${r.key} as it is now`, 'CHG-8');
+    ensure(decision?.draft, `${r.key} has no effectivity and no decision on the notified body yet`, 'CHG-5');
+    ensure(r.path === 'major' || review?.draft, `${r.key} has no Evidence Review yet`, 'CHG-4');
+    const packageId = await this.openPackage(tx, id, `Release of ${r.key}: ${r.title}`);
+    for (const x of (await this.releases.state(tx.db, id)).records) {
+      if (x.action === 'release') await this.#packages.addDraft(tx, packageId, x.revisionId);
+      else await this.#packages.addWithdrawal(tx, packageId, x.itemId, plan.impacts.find((i) => i.itemId === x.itemId)!.note);
+    }
+    if (r.path === 'minor') await this.#packages.addDraft(tx, packageId, review!.draft!.id);
+    await this.#packages.addDraft(tx, packageId, decision.draft.id);
+    return packageId;
+  }
+
+  // --- Drafts ---
+  /** CHG-11: opens a draft of a released record for one change. A draft that no change holds any more is taken over with its content. */
+  async openDraft(tx: Tx, id: string, itemId: string): Promise<string> {
+    const r = await this.#inProgress(tx.db, id), item = await this.#items.item(tx.db, itemId), open = await this.#items.open(tx.db, itemId), settings = this.#items.handler(item.type).approvalClass === 'settings';
+    ensure(!OWN.includes(item.type), `${item.key} is revised on the page of its Change Request`);
+    ensure(settings === (r.path === 'settings'), settings ? `${item.key} is a setting, so it needs a request on the settings path` : `${r.key} is a change of settings, so it cannot change ${item.key}`, 'CHG-2');
+    const holder = open && (await this.#holder(tx.db, open.id));
+    ensure(holder?.id !== r.id, `${r.key} already has a draft of ${item.key}`, 'REL-2');
+    ensure(!holder, `${item.key} already has a draft for ${holder?.key}; wait until that change is released, or have the requests merged at triage`, 'CHG-11');
+    ensure(!open || (await this.#items.released(tx.db, itemId)), `${item.key} was never released, so its draft needs no change`);
+    ensure(!open || !item.heldByPackageId, `the draft of ${item.key} is still in a package; cancel that package first`, 'REL-2');
+    const revisionId = open?.id ?? (await this.#items.revise(tx, itemId)), values = { changeRequestId: r.id, takenBy: userId(tx), takenAt: new Date() };
+    await tx.db.insert(drafts).values({ revisionId, ...values }).onConflictDoUpdate({ target: drafts.revisionId, set: values });
+    await tx.audit({ action: open ? 'draft taken over by a change' : 'draft held by a change', objectType: 'item', objectId: itemId, after: { revisionId, changeRequestId: r.id, changeRequest: r.key } });
+    return revisionId;
+  }
+  /** The change that a draft belongs to. A merged request passes its drafts on, and a rejected one gives them up. */
+  async #holder(db: Db, revisionId: string): Promise<Request | null> {
+    const [row] = await db.select().from(drafts).where(eq(drafts.revisionId, revisionId));
+    let r = row && (await this.#request(db, row.changeRequestId));
+    while (r?.mergedIntoId) r = await this.#request(db, r.mergedIntoId);
+    return r && r.status !== 'rejected' && !(await this.#isReleased(db, r.id)) ? r : null;
+  }
+  /** The change that holds the open draft of a record, for its page. */
+  async holderOf(db: Db, itemId: string) {
+    const open = await this.#items.open(db, itemId), holder = open && (await this.#holder(db, open.id));
+    return holder ? { id: holder.id, key: holder.key, title: holder.title } : null;
+  }
+
+  /** CHG-8: a draft of something already released is tested only after Gate 1 approved a plan of its change that changes it. */
   async testProblem(db: Db, itemId: string, revisionId: string): Promise<string | null> {
     const released = await this.#items.released(db, itemId);
     if (!released || released.id === revisionId) return null;
-    for (const r of await db.select().from(changeRequests).where(eq(changeRequests.status, 'accepted'))) if ((await this.plans.approved(db, r.id))?.impacts.some((i) => i.itemId === itemId && i.changes)) return null;
+    const holder = await this.#holder(db, revisionId);
+    if (holder && (await this.plans.approved(db, holder.id))?.impacts.some((i) => i.itemId === itemId && i.changes)) return null;
     return `${(await this.#items.item(db, itemId)).key} was released before, so this draft can be tested only after Gate 1 approved a plan that changes it`;
   }
   /** What a plan answers now. Changing it sends the change back to Gate 1. */
@@ -162,17 +222,53 @@ export class ChangeRequests {
   async #packageProblems(db: Db, p: Releasing): Promise<string[]> {
     const plans = p.entries.filter((e) => e.item.type === PLAN), alone = plans.length === 1 && p.entries.length === 1 && p.withdrawn.length === 0;
     if (plans.length && !alone) return ['a Change Plan is approved in a package of its own (CHG-8)'];
-    if (!p.changeRequestId) return plans.length ? ['a Change Plan is approved in a package of its Change Request (CHG-8)'] : [];
+    if (!p.changeRequestId) return plans.length ? ['a Change Plan is approved in a package of its Change Request (CHG-8)'] : p.entries.filter((e) => OWN.includes(e.item.type)).map((e) => `${e.item.key} belongs in a package of its Change Request`);
     const r = await this.#request(db, p.changeRequestId), path = p.kind === 'change' ? p.path! : p.kind;
     if (r.status !== 'accepted') return [`${r.key} is not accepted at triage (CHG-1)`];
     if (r.path !== path) return [`${r.key} was accepted on the ${nameOf[r.path!]} path, so this package cannot be used; cancel it and start a new one (CHG-2)`];
     if (alone) return (await this.plans.content.load(db, plans[0]!.revision.id)).changeRequestId === r.id ? [] : [`this plan does not belong to ${r.key} (CHG-8)`];
-    return p.kind !== 'change' || (await this.plans.approved(db, r.id)) ? [] : [`Gate 1 has not approved the plan of ${r.key} as it is now (CHG-8)`];
+    const problems = await this.#draftProblems(db, r, p);
+    return p.kind === 'change' ? [...problems, ...(await this.#designProblems(db, r, p))] : problems;
   }
-  /** Whether anything but its plan was released under a request. */
-  async #hasReleased(db: Db, id: string): Promise<boolean> {
-    const plan = await this.plans.find(db, id), gates = plan ? (await releasesOf(db, plan.item.id)).map((x) => x.packageNumber) : [];
-    return (await this.#packagesOf(db, id)).some((p) => p.status === 'released' && !gates.includes(p.number));
+  /** CHG-11: a package releases only drafts of its own change. New records belong to nobody until then. */
+  async #draftProblems(db: Db, r: Request, p: Releasing): Promise<string[]> {
+    const problems: string[] = [];
+    for (const { item, revision } of p.entries) {
+      const holder = await this.#holder(db, revision.id);
+      if (OWN.includes(item.type) || holder?.id === r.id) continue;
+      if (holder) problems.push(`the draft of ${item.key} belongs to ${holder.key} (CHG-11)`);
+      else if (await this.#items.released(db, item.id)) problems.push(`the draft of ${item.key} belongs to no change; take it over for ${r.key} on its page (CHG-11)`);
+    }
+    return problems;
+  }
+  /** What a package of a design change may release after Gate 1. */
+  async #designProblems(db: Db, r: Request, p: Releasing): Promise<string[]> {
+    const plan = await this.plans.approved(db, r.id), major = r.path === 'major';
+    if (!plan) return [`Gate 1 has not approved the plan of ${r.key} as it is now (CHG-8)`];
+    const problems: string[] = [], changes = new Set(plan.impacts.filter((i) => i.changes).map((i) => i.itemId)), content = p.entries.filter((e) => !OWN.includes(e.item.type));
+    for (const item of [...content.map((e) => e.item), ...p.withdrawn]) if (!changes.has(item.id)) problems.push(`the plan does not list ${item.key} as changing; revise the plan and take it through Gate 1 again (CHG-3)`);
+    const review = p.entries.find((e) => e.item.type === REVIEW), decision = p.entries.find((e) => e.item.type === DECISION);
+    if (review && (await this.releases.reviews.load(db, review.revision.id)).changeRequestId !== r.id) problems.push(`${review.item.key} does not belong to ${r.key}`);
+    if (decision && (await this.releases.decisions.load(db, decision.revision.id)).changeRequestId !== r.id) problems.push(`${decision.item.key} does not belong to ${r.key}`);
+    if (review && major) return p.entries.length === 1 && !p.withdrawn.length ? problems : [...problems, 'the Evidence Review of a major change is approved in a package of its own (CHG-12)'];
+    // Protocols are released before the tests, so before the evidence can be judged.
+    if (content.length && content.length === p.entries.length && !p.withdrawn.length && content.every((e) => this.#items.handler(e.item.type).approvalClass === 'protocol')) return problems;
+    if (!decision) problems.push('the Release Decision with effectivity and the notified body is missing (CHG-5)');
+    if (major) problems.push(...(await this.releases.gate2Problems(db, r.id)));
+    else if (!review) problems.push('the Evidence Review is missing, which a minor change approves together with its release (CHG-4)');
+    const here = new Set([...content.map((e) => e.item.id), ...p.withdrawn.map((i) => i.id)]);
+    for (const x of (await this.releases.state(db, r.id)).records) if (!here.has(x.itemId)) problems.push(`the plan changes ${x.key} too, but it is not in this package; add it or revise the plan (CHG-3)`);
+    return problems;
+  }
+  /** A request ends with its release. The plan, protocols and evidence of a design change come before it. */
+  async #isReleased(db: Db, id: string): Promise<boolean> {
+    return (await this.releases.isReleased(db, id)) || (await this.#packagesOf(db, id)).some((p) => p.status === 'released' && p.kind !== 'change');
+  }
+  async #inProgress(db: Db, id: string): Promise<Request> {
+    const r = await this.#request(db, id);
+    ensure(r.status === 'accepted', `${r.key} was not accepted at triage, so nothing can be changed under it`, 'CHG-1');
+    ensure(!(await this.#isReleased(db, id)), `${r.key} was already released; submit a new request`, 'CHG-1');
+    return r;
   }
   async #packagesOf(db: Db, id: string) { return (await this.#packages.list(db)).filter((p) => p.changeRequestId === id); }
 
@@ -181,11 +277,18 @@ export class ChangeRequests {
     const result = [];
     for (const r of await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key))) {
       const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt } = r;
-      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, plan: status === 'accepted' && !hasOnePackage(path!) ? await this.plans.progress(db, id) : null });
+      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, plan: status === 'accepted' && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: status === 'accepted' && (await this.#isReleased(db, id)) });
     }
     return result;
   }
+  /** Where a design change stands. */
+  async #progress(db: Db, id: string) {
+    if (await this.releases.isReleased(db, id)) return 'released';
+    const plan = await this.plans.progress(db, id);
+    return plan === 'approved' && (await this.releases.waitsForLead(db, id)) ? 'notified_body' : plan;
+  }
   async view(db: Db, id: string) {
+    const released = await this.#isReleased(db, id);
     const r = await this.#request(db, id), into = r.mergedIntoId && (await this.#request(db, r.mergedIntoId));
     const merged = await db.select({ id: changeRequests.id, key: changeRequests.key, title: changeRequests.title }).from(changeRequests).where(eq(changeRequests.mergedIntoId, id)).orderBy(changeRequests.key);
     const plan = await this.plans.find(db, id);
@@ -195,10 +298,19 @@ export class ChangeRequests {
       /** Empty if merged requests do not fit together any more. */
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),
-      plan: plan && { itemId: plan.item.id, key: plan.item.key, approved: (await this.plans.approved(db, id)) !== null, open: plan.draft !== undefined }, needsPlan: r.path !== null && !hasOnePackage(r.path), mayReturn: r.status === 'accepted' && !(await this.#hasReleased(db, id)),
+      plan: plan && { itemId: plan.item.id, key: plan.item.key, approved: (await this.plans.approved(db, id)) !== null, open: plan.draft !== undefined }, needsPlan: r.path !== null && !hasOnePackage(r.path), released, mayReturn: r.status === 'accepted' && !released,
+      drafts: await this.#draftsOf(db, r),
       packages: (await this.#packagesOf(db, id)).map(({ id, number, title, status }) => ({ id, number, title, status })),
-      mayOpenPackage: r.status === 'accepted' && !(hasOnePackage(r.path!) && (await this.#packagesOf(db, id)).some((p) => p.status !== 'cancelled')),
+      mayOpenPackage: r.status === 'accepted' && !released && !(hasOnePackage(r.path!) && (await this.#packagesOf(db, id)).some((p) => p.status !== 'cancelled')),
     };
+  }
+  async #draftsOf(db: Db, r: Request) {
+    const result: { itemId: string; key: string }[] = [];
+    for (const x of await this.#together(db, r)) for (const { revisionId } of await db.select().from(drafts).where(eq(drafts.changeRequestId, x.id))) {
+      const revision = await this.#items.revision(db, revisionId);
+      if (['draft', 'in_review'].includes(revision.status) && (await this.#holder(db, revisionId))?.id === r.id) result.push({ itemId: revision.itemId, key: (await this.#items.item(db, revision.itemId)).key });
+    }
+    return result.sort((a, b) => a.key.localeCompare(b.key));
   }
   async #request(db: Db, id: string): Promise<Request> { return found((await db.select().from(changeRequests).where(eq(changeRequests.id, id)))[0], 'change request'); }
 }

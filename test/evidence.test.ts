@@ -131,6 +131,16 @@ describe('TST-3: a failure stays visible until a closed deviation and a retest r
     expect((await read((db) => w.records.history(db, again.recordId))).versions[0]!.content).toMatchObject({ retestOfId: t.recordId });
     await expect(run((tx) => verification.openDeviation(tx, { testId: d.recordId, description: 'x', assessment: 'x', disposition: 'retest', fileIds: [] }))).rejects.toThrow(/not a test/);
   });
+  test('CHG-12: a change finds every test made with its records, failures and retests alike, and content edited since', async () => {
+    const of = async (id: string) => (await read((db) => w.evidence.madeWith(db, [s.output.revisionId]))).find((t) => t.recordId === id);
+    const t = await finished(entries(fail)); expect(await of(t.recordId)).toMatchObject({ approved: false, limits: ['it failed'], replaced: false, madeWith: [{ revisionId: s.output.revisionId }] });
+    const d = await deviation(t.recordId); await sign(d.recordId, w.who.qual); await approveAll(t.recordId);
+    expect(await of(t.recordId)).toMatchObject({ approved: true, limits: ['it failed'], replaced: false }); // Approving the record does not make the failure go away.
+    const open = await start(); expect((await of(t.recordId))!.replaced).toBe(false); await record(open.recordId, entries()); await sign(open.recordId, w.who.author);
+    expect((await of(t.recordId))!.replaced).toBe(true); expect(await of(open.recordId)).toMatchObject({ approved: false, limits: [] });
+    expect((await read((db) => w.evidence.madeWith(db, [s.protocol.revisionId]))).map((x) => x.recordId)).toEqual(expect.arrayContaining([t.recordId, open.recordId]));
+    expect(await read((db) => w.evidence.madeWith(db, [randomUUID()]))).toEqual([]);
+  });
   test('a failed test cannot support a conclusion, even when its record is approved', async () => {
     const t = await finished(entries(fail)); const d = await deviation(t.recordId); await sign(d.recordId, w.who.qual);
     await approveAll(t.recordId);

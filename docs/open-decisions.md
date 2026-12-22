@@ -47,5 +47,6 @@ These came from general knowledge and were not checked against the current texts
 - MDR expectation to reduce risks as far as possible, beyond meeting an acceptability threshold
 - Record retention of at least 10 years after the last device is placed on the market, longer for implantables
 - Notified body notification duties for design and quality system changes
+- Whether a change that the notified body must be told about may ever be released before its answer. The system waits for the answer until this is confirmed
 - Whether a significant change can end the transition period of a device with an MDD certificate
 - ISO 14971 acceptance of FMEA as the master record with the additions in the [risk model](domain/risk-model.md)

@@ -1,6 +1,6 @@
 # ADR-023: How Change Requests, plans and gates work
 
-**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
+**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
 
 ## Context
 
@@ -79,7 +79,7 @@ The owner reviewed and accepted these before part 2.
 
 ## Details added while building part 2
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 3.
 
 - **The Change Plan is a controlled record** (CP-001), one for each Change Request. Gate 1 is the signed release of a package that holds only the plan. The path decides who signs.
 - **"Next to a record" means:** it is linked in either direction, it names the record, it is a document that shows it, or it is a protocol that was used to test it. What a record only names, such as its product, is not listed.
@@ -89,6 +89,23 @@ The owner has not reviewed these yet.
 - **Recording the first view makes the Regulatory Lead an author of the plan.** If they also approve for Quality or Engineering, the other approver must not be an author (IND-2).
 - **A new triage decision, or a request merged later, sends the change back to Gate 1.** Until something other than the plan is released, a change can still return to triage.
 - **A draft of a released record can be tested only if an approved plan changes that record.** Work before the first release is not affected.
-- **The system does not yet stop a package from releasing records that the plan does not list.** That is CHG-3 in part 3. Until then the system must not be used for real design changes.
+- **The system does not yet stop a package from releasing records that the plan does not list.** Part 3 closed this gap (CHG-3).
+
+## Details added while building part 3
+
+The owner has not reviewed these yet.
+
+- **Every new revision is started for one Change Request.** This includes administrative changes and settings. Work before the first release needs none.
+- **A merged request passes its drafts on. A rejected one gives them up:** someone discards them, or another change takes them over with their content. While a request waits at triage, it keeps them.
+- **New records must be in the plan too.** Whoever foresees one, such as a new protocol or conclusion, creates its draft before Gate 1 and adds it.
+- **One package releases the whole change.** Every record that the plan changes must be in it, or the plan is revised. Only protocols are released earlier. A planned record without a draft is withdrawn.
+- **The Evidence Review (ER-001) is a controlled record.** It says why the evidence is enough, whether the controls still work and whether the residual risk is acceptable. A major change approves it at Gate 2 in its own package. A minor change approves it in the release package, so the same checks apply.
+- **The review covers the exact drafts and every test made with them.** Nobody can leave a test out. A failed test needs a later one that took its place. If a draft was edited after its test, the review must explain why the result still counts.
+- **Any edit after Gate 2 needs Gate 2 again,** even a corrected typo.
+- **Tests keep their own approval as evidence** by Engineering and Quality ([ADR-017](ADR-017-tests-evidence-and-reviews.md)). This comes before Gate 2 or the combined gate, so a change with tests has one more signature round than its gates.
+- **The Release Decision (RD-001) holds effectivity and the final decision on the notified body.** It is released with the change, and each released record shows from when it applies. A start date cannot be before the release.
+- **If the notified body must be told, the release waits until its answer is recorded.** Whether a release could go ahead sooner in some cases is a question for the Regulatory Lead (OD-9).
+- **The final decision counts only for the plan and drafts the Regulatory Lead saw.** The Regulatory Lead becomes an author of the Release Decision (IND-2).
+- **A change can return to triage until it is released,** also after protocols were released and tests were made. This is how a minor change becomes major.
 
 The wording of the questions is a [proposal](../domain/classification-questions-proposal.md) and stays open (OD-8). Urgent safety changes stay open too (OD-10).

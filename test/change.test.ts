@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ChangeRequests, type Answer, type Path, type RequestInput } from '@qms/change';
+import { ChangeRequests, decisionProblems, reviewProblems, type Answer, type Effectivity, type Path, type RequestInput, type TestNow } from '@qms/change';
 import { Design, type DesignInput } from '@qms/design';
 import type { Actor, Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
@@ -7,7 +7,7 @@ import { createWorld, type World } from './support.ts';
 
 let w: World, changes: ChangeRequests, design: Design, questionsRevisionId: string, productItemId: string;
 beforeAll(async () => {
-  w = await createWorld(); changes = new ChangeRequests(w.items, w.trace, w.packages, w.approvers); design = new Design(w.items, w.trace);
+  w = await createWorld(); changes = new ChangeRequests(w.items, w.trace, w.packages, w.approvers, w.evidence); design = new Design(w.items, w.trace);
   const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '' })); productItemId = p.itemId;
   await w.releaseAll(await w.pack([p.revisionId]));
 });
@@ -33,7 +33,7 @@ const firstView = async (request: string, actor: Actor = w.who.reg) => { const p
 const signAll = async (id: string) => { for (const f of (await w.view(id)).requiredApprovals) await w.sign(id, f === 'quality' ? w.who.qual : w.who.eng, f); };
 /** Plans a change of these records, with everything next to them unaffected, and takes it through Gate 1. */
 const passGate1 = async (request: string, ...itemIds: string[]) => {
-  if (!(await planOf(request))) await run((tx) => changes.plans.start(tx, request));
+  if ((await planOf(request))?.revision.status !== 'draft') await run((tx) => changes.plans.start(tx, request));
   const changing = itemIds.map((itemId) => ({ itemId, changes: true }));
   await savePlan(request, changing);
   const next = (await planOf(request)).rows.filter((r) => !itemIds.includes(r.itemId)).map((r) => ({ itemId: r.itemId, changes: false }));
@@ -42,6 +42,24 @@ const passGate1 = async (request: string, ...itemIds: string[]) => {
   await w.releaseAll(id); return id;
 };
 const open = async (request: string, ...revisionIds: string[]) => run(async (tx) => { const id = await changes.openPackage(tx, request, 'Package'); for (const r of revisionIds) await w.packages.addDraft(tx, id, r); return id; });
+
+/** Opens the draft of a released record for a change. */
+const draftFor = (request: string, itemId: string, actor?: Actor) => run((tx) => changes.openDraft(tx, request, itemId), actor);
+const release = (request: string) => w.uow.read((db) => changes.releases.view(db, request));
+const review = async (request: string, notes: Record<string, string> = {}, over: { results?: string; residualRisk?: string } = {}) => {
+  const v = await release(request);
+  await run((tx) => changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Unchanged', residualRisk: 'Acceptable', ...over, stateHash: v.stateHash, notes: Object.entries(notes).map(([recordId, note]) => ({ recordId, note })) }, v.review?.revision.contentHash ?? null));
+};
+const none: Effectivity = { start: { from: 'release', value: '' }, stock: { effect: 'none', note: 'No stock' }, inWork: { effect: 'none', note: 'None' }, inField: { effect: 'none', note: 'Same function' } };
+const effectivity = async (request: string, over: Partial<Effectivity> = {}) => { const v = await release(request); await run((tx) => changes.releases.saveEffectivity(tx, request, { ...none, ...over }, v.decision?.revision.contentHash ?? null)); };
+const decideBody = async (request: string, over: { needed?: boolean; answer?: string } = {}, actor: Actor = w.who.reg) => { const v = await release(request); await run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'Same intended use', answer: '', ...over, seenHash: v.seenHash }, v.decision?.revision.contentHash ?? null), actor); };
+/** Everything a change needs after its drafts are finished, up to an open release package. */
+const readyToRelease = async (request: string) => {
+  await review(request);
+  if ((await view(request)).path === 'major') await w.releaseAll(await run((tx) => changes.openGate2(tx, request)));
+  await effectivity(request); await decideBody(request);
+  return run((tx) => changes.openRelease(tx, request));
+};
 
 test('without released questions no change can be requested, and there is one set of them', async () => {
   const q = await run((tx) => changes.createQuestions(tx, questions));
@@ -128,8 +146,8 @@ describe('CHG-1: packages under a request', () => {
     await run((tx) => w.packages.cancel(tx, first, 'again')); await open(small);
   });
   test('a request that returned to triage stops its package, even after approval', async () => {
-    const d = await w.released(), next = await w.revise(d.itemId), request = await accepted('minor'); await passGate1(request, d.itemId);
-    const id = await open(request, next); await w.write(next, 'new'); await w.submit(id); await w.sign(id, w.who.eng, 'engineering'); await w.sign(id, w.who.qual, 'quality');
+    const d = await w.released(), request = await accepted('minor'), next = await draftFor(request, d.itemId); await passGate1(request, d.itemId);
+    await w.write(next, 'new'); const id = await readyToRelease(request); await w.submit(id); await w.sign(id, w.who.eng, 'engineering'); await w.sign(id, w.who.qual, 'quality');
     await run((tx) => changes.returnToTriage(tx, request, 'Affects safety'));
     await expect(w.release(id)).rejects.toThrow(/not accepted at triage \(CHG-1\)/);
     const { hash } = await view(request);
@@ -138,9 +156,10 @@ describe('CHG-1: packages under a request', () => {
     await run((tx) => w.packages.cancel(tx, id, 'wrong path'));
     const last = await open(request, next);
     await expect(w.submit(last)).rejects.toThrow(/Gate 1 has not approved the plan of CR-\d+ as it is now \(CHG-8\)/); // The plan was made for the minor path.
-    await w.revise((await planOf(request)).item.id); await passGate1(request, d.itemId);
-    await w.releaseAll(last);
+    await run((tx) => w.packages.cancel(tx, last, 'plan first')); await passGate1(request, d.itemId);
+    await w.releaseAll(await readyToRelease(request));
     await expect(run((tx) => changes.returnToTriage(tx, request, 'x'))).rejects.toThrow(/already released/);
+    await expect(open(request)).rejects.toThrow(/already released; submit a new request/);
   });
   test('a change of settings runs under its own request, and new questions apply to waiting requests', async () => {
     const waiting = await submit(), inWork = await accepted('minor'), { rows: [q] } = await w.db.owner.query(`select id from kernel.items where key = 'CQ-001'`), next = await w.revise(q.id);
@@ -148,7 +167,10 @@ describe('CHG-1: packages under a request', () => {
     await expect(w.submit(await w.pack([next], 'settings'))).rejects.toThrow(/accepted Change Request is required/);
     const { rows: [held] } = await w.db.owner.query(`select held_by_package_id as id from kernel.items where key = 'CQ-001'`);
     await run((tx) => w.packages.cancel(tx, held.id, 'no request'));
-    await w.releaseAll(await open(await accepted('settings'), next));
+    const change = await accepted('settings');
+    const early = await open(change, next); expect((await w.view(early)).problems.join()).toMatch(/CQ-001 belongs to no change; take it over/);
+    await run((tx) => w.packages.cancel(tx, early, 'take it over')); expect(await draftFor(change, q.id)).toBe(next);
+    await w.releaseAll(await open(change, next));
     await expect(decide(waiting, { decision: 'accepted', path: 'minor' })).rejects.toThrow(/must answer them again/);
     questionsRevisionId = next;
     const { hash } = await view(waiting);
@@ -164,7 +186,7 @@ describe('CHG-7: an administrative change corrects only wording', () => {
   const edit = async (id: string, over: Partial<DesignInput>) => run(async (tx) => design.inputs.edit(tx, id, content(over), (await w.items.revision(tx.db, id)).contentHash));
 
   test('a typo passes with one Quality approval; a limit or a number in the text does not', async () => {
-    const i = await released(), next = await w.revise(i.itemId), id = await open(await accepted('administrative'), next), problems = async () => (await w.view(id)).problems.join('\n');
+    const i = await released(), request = await accepted('administrative'), next = await draftFor(request, i.itemId), id = await open(request, next), problems = async () => (await w.view(id)).problems.join('\n');
     await edit(next, { lowerLimit: '20' }); expect(await problems()).toMatch(/lower limit changed, so this is not an administrative change \(CHG-7\)/);
     await edit(next, { statement: 'The clip holds 20 N' }); expect(await problems()).toMatch(/a number or comparison in statement changed/);
     await expect(w.submit(id)).rejects.toThrow(/CHG-7/);
@@ -175,7 +197,7 @@ describe('CHG-7: an administrative change corrects only wording', () => {
   test('changed links are refused, but two corrections that depend on each other can go together', async () => {
     const [need, other] = [await released(), await released()], i = await run((tx) => design.inputs.create(tx, content()));
     const link = await w.link(i.revisionId, need.revisionId); await w.releaseAll(await w.pack([i.revisionId]));
-    const nextNeed = await w.revise(need.itemId), next = await w.revise(i.itemId), id = await open(await accepted('administrative'), nextNeed, next);
+    const request = await accepted('administrative'), nextNeed = await draftFor(request, need.itemId), next = await draftFor(request, i.itemId), id = await open(request, nextNeed, next);
     await edit(nextNeed, { statement: 'The clip holds 25 N' }); await edit(next, { statement: 'The clip holds 25 N' });
     const [copied] = await w.links(next); await w.assess(copied!.id, nextNeed); void link;
     expect((await w.view(id)).problems.filter((p) => p.includes('CHG-7'))).toEqual([]);
@@ -184,7 +206,7 @@ describe('CHG-7: an administrative change corrects only wording', () => {
     await w.submit(id); await w.sign(id, w.who.qual, 'quality'); await w.release(id);
   });
   test('content whose text fields are not known cannot be corrected this way', async () => {
-    const d = await w.released('sample.protocol'), next = await w.revise(d.itemId), id = await open(await accepted('administrative'), next);
+    const d = await w.released('sample.protocol'), request = await accepted('administrative'), next = await draftFor(request, d.itemId), id = await open(request, next);
     await w.write(next, 'texts', w.who.author, 'sample.protocol'); await expect(w.submit(id)).rejects.toThrow(/text changed, so this is not an administrative change/);
   });
 });
@@ -226,7 +248,7 @@ describe('Change Plan and Gate 1', () => {
     const d = await w.released(), extra = await w.released(), request = await plan();
     await savePlan(request, [{ itemId: d.itemId, changes: true }, { itemId: extra.itemId, changes: false }]); await firstView(request); // `extra` has no link; a person added it.
     expect(await problems(request)).toBe('');
-    const other = await accepted('minor'), next = await w.revise(extra.itemId); await passGate1(other, extra.itemId); await w.releaseAll(await open(other, next));
+    const other = await accepted('minor'); await draftFor(other, extra.itemId); await passGate1(other, extra.itemId); await w.releaseAll(await readyToRelease(other));
     expect(await problems(request)).toBe(`${extra.key} has a newer revision than the one that was judged (CHG-9)`);
   });
 
@@ -249,18 +271,18 @@ describe('Change Plan and Gate 1', () => {
   });
 
   test('CHG-8: nothing but the plan is approved before Gate 1, and the path decides who approves it', async () => {
-    const d = await w.released(), next = await w.revise(d.itemId), protocol = await w.draft('sample.protocol'), request = await plan('major'), early = await open(request, next), tests = await open(request, protocol.revisionId);
+    const d = await w.released(), protocol = await w.draft('sample.protocol'), request = await plan('major'), next = await draftFor(request, d.itemId), early = await open(request, next), tests = await open(request, protocol.revisionId);
     for (const id of [early, tests]) await expect(w.submit(id)).rejects.toThrow(/Gate 1 has not approved the plan/);
-    await savePlan(request, [{ itemId: d.itemId, changes: true }]); await firstView(request);
+    await savePlan(request, [{ itemId: d.itemId, changes: true }, { itemId: protocol.itemId, changes: true }]); await firstView(request);
     const gate = await run((tx) => changes.openGate1(tx, request));
     expect(await w.view(gate)).toMatchObject({ requiredApprovals: ['engineering', 'quality', 'risk'], title: expect.stringMatching(/^Gate 1: plan CP-\d+ for CR-\d+$/) });
     await w.submit(gate); await signAll(gate);
     await expect(w.submit(early)).rejects.toThrow(/CHG-8/); // Approved, but not released yet.
     await w.release(gate);
     expect(await view(request)).toMatchObject({ plan: { approved: true, open: false }, mayReturn: true });
-    for (const id of [early, tests]) await w.submit(id);
-    await signAll(early); await w.release(early);
-    expect((await view(request)).mayReturn).toBe(false);
+    await w.releaseAll(tests); // Protocols are released before the tests, and the change goes on.
+    expect((await view(request)).mayReturn).toBe(true);
+    await expect(w.submit(early)).rejects.toThrow(/CHG-5/);
   });
 
   test('CHG-8: a plan goes only into a package of its own request, alone', async () => {
@@ -279,17 +301,158 @@ describe('Change Plan and Gate 1', () => {
     const d = await w.released(), request = await accepted('major'), late = await submit(); await passGate1(request, d.itemId);
     await decide(late, { decision: 'merged', intoId: request });
     expect((await view(request)).plan).toMatchObject({ approved: false });
-    await w.revise((await planOf(request)).item.id);
+    await run((tx) => changes.plans.start(tx, request));
     expect(await problems(request)).toMatch(/another request was merged/);
     await passGate1(request, d.itemId);
     expect((await planOf(request)).content.basis.requests).toEqual([(await view(request)).key, (await view(late)).key].sort());
   });
 
   test('CHG-8: a draft of a released record is tested only if an approved plan changes it', async () => {
-    const d = await w.released(), fresh = await w.draft(), next = await w.revise(d.itemId), check = (itemId: string, id: string) => w.uow.read((db) => changes.testProblem(db, itemId, id));
+    const d = await w.released(), fresh = await w.draft(), request = await accepted('minor'), next = await draftFor(request, d.itemId), check = (itemId: string, id: string) => w.uow.read((db) => changes.testProblem(db, itemId, id));
     expect([await check(d.itemId, d.revisionId), await check(fresh.itemId, fresh.revisionId)]).toEqual([null, null]); // Work before the first release needs no change.
     expect(await check(d.itemId, next)).toMatch(/only after Gate 1/);
-    const request = await accepted('minor'); await passGate1(request, d.itemId);
+    await passGate1(request, d.itemId);
     expect(await check(d.itemId, next)).toBeNull();
+  });
+});
+
+describe('Drafts of a change', () => {
+  test('CHG-11: the first change to open a draft holds the record, and only its packages release it', async () => {
+    const d = await w.released(), [first, second] = [await accepted('minor'), await accepted('minor')], next = await draftFor(first, d.itemId);
+    await expect(draftFor(second, d.itemId)).rejects.toMatchObject({ rule: 'CHG-11', message: expect.stringMatching(/already has a draft for CR-\d+; wait/) });
+    await expect(draftFor(first, d.itemId)).rejects.toThrow(/already has a draft of/);
+    expect(await view(first)).toMatchObject({ drafts: [{ key: d.key }] });
+    expect((await w.view(await open(second, next))).problems.join()).toContain(`the draft of ${d.key} belongs to ${(await view(first)).key} (CHG-11)`);
+    await expect(w.db.owner.query('update change.drafts set change_request_id = $1 where revision_id = $2', [second, next])).rejects.toThrow(/outside a package.*CHG-11/);
+    await expect(w.db.owner.query('delete from change.drafts where revision_id = $1', [next])).rejects.toThrow(/never deleted/);
+  });
+  test('CHG-11: a merged request passes its drafts on, and a rejected one gives them up', async () => {
+    const [a, b] = [await w.released(), await w.released()], [into, merged, rejected] = [await accepted('minor'), await accepted('minor'), await accepted('minor')];
+    const kept = await draftFor(merged, a.itemId); await w.write(kept, 'work');
+    await run((tx) => changes.returnToTriage(tx, merged, 'same change')); await decide(merged, { decision: 'merged', intoId: into });
+    expect((await view(into)).drafts).toEqual([{ itemId: a.itemId, key: a.key }]);
+    const left = await draftFor(rejected, b.itemId); await w.write(left, 'other work');
+    await expect(draftFor(into, b.itemId)).rejects.toThrow(/CR-/);
+    await run((tx) => changes.returnToTriage(tx, rejected, 'not needed')); await expect(draftFor(into, b.itemId)).rejects.toThrow(/CR-/); // Still waiting for its decision.
+    await decide(rejected, { decision: 'rejected' });
+    expect(await draftFor(into, b.itemId)).toBe(left); // Taken over with its content.
+    expect((await view(into)).drafts).toHaveLength(2);
+  });
+  test('CHG-1: a draft needs a request in progress that fits the record', async () => {
+    const d = await w.released(), waiting = await submit(), { rows: [q] } = await w.db.owner.query(`select id from kernel.items where key = 'CQ-001'`), fresh = await w.draft(), minor = await accepted('minor');
+    await expect(draftFor(waiting, d.itemId)).rejects.toMatchObject({ rule: 'CHG-1' });
+    await expect(draftFor(minor, q.id)).rejects.toThrow(/is a setting/);
+    await expect(draftFor(await accepted('settings'), d.itemId)).rejects.toThrow(/change of settings, so it cannot change/);
+    await expect(draftFor(minor, fresh.itemId)).rejects.toThrow(/never released/);
+  });
+});
+
+describe('Evidence, effectivity and release', () => {
+  test('CHG-3: a record that the plan does not list as changing sends the change back to Gate 1', async () => {
+    const [d, neighbor, fresh] = [await w.released(), await w.released(), await w.draft()], request = await accepted('minor'); await draftFor(request, d.itemId); await passGate1(request, d.itemId);
+    const id = await readyToRelease(request), extra = await draftFor(request, neighbor.itemId), problems = async (p: string) => (await w.view(p)).problems.join('\n');
+    expect(await problems(id)).toBe('engineering approval is missing\nquality approval is missing');
+    for (const [revisionId, key] of [[extra, neighbor.key], [fresh.revisionId, fresh.key]] as const) {
+      await run((tx) => w.packages.addDraft(tx, id, revisionId));
+      expect(await problems(id)).toContain(`the plan does not list ${key} as changing; revise the plan and take it through Gate 1 again (CHG-3)`); // New records too.
+    }
+    await run((tx) => w.packages.cancel(tx, id, 'scope grew'));
+    // The revised plan makes the review and the decision on the notified body outdated.
+    await passGate1(request, d.itemId, neighbor.itemId, fresh.itemId);
+    expect((await release(request)).review!.problems.join()).toMatch(/must be reviewed again \(CHG-12\)/);
+    expect((await release(request)).decision!.problems.join()).toMatch(/must decide again \(CHG-5\)/);
+    const last = await readyToRelease(request); await w.releaseAll(last);
+    expect(await w.status(extra)).toBe('released');
+  });
+  test('CHG-3: a planned record cannot be forgotten, and one without a draft is withdrawn', async () => {
+    const [d, gone] = [await w.released(), await w.released()], request = await accepted('minor'); await draftFor(request, d.itemId); await passGate1(request, d.itemId, gone.itemId);
+    const id = await readyToRelease(request);
+    expect((await w.view(id)).entries.filter((e) => e.itemId === gone.itemId)).toMatchObject([{ action: 'withdraw', reason: 'judged' }]);
+    await run((tx) => w.packages.remove(tx, id, gone.itemId));
+    expect((await w.view(id)).problems.join()).toContain(`the plan changes ${gone.key} too, but it is not in this package`);
+    await run((tx) => w.packages.addWithdrawal(tx, id, gone.itemId, 'old')); await w.releaseAll(id);
+    expect(await w.status(gone.revisionId)).toBe('withdrawn');
+  });
+  test('CHG-3, CHG-2: a minor change that turns out to be major keeps its drafts and goes through Gate 1 and Gate 2', async () => {
+    const [d, protocol] = [await w.released(), await w.released('sample.protocol')], request = await accepted('minor'), next = await draftFor(request, d.itemId), tests = await draftFor(request, protocol.itemId);
+    await passGate1(request, d.itemId, protocol.itemId); await w.releaseAll(await open(request, tests));
+    await run((tx) => changes.returnToTriage(tx, request, 'Affects safety'));
+    const { hash } = await view(request); await run((tx) => changes.edit(tx, request, input(answersFor.major), hash)); await decide(request, { decision: 'accepted', path: 'major' });
+    await expect(review(request)).rejects.toMatchObject({ rule: 'CHG-8' });
+    await passGate1(request, d.itemId, protocol.itemId);
+    expect((await release(request)).state.records.map((r) => r.revisionId)).toEqual([next]); // The protocol is already released.
+    await w.releaseAll(await readyToRelease(request));
+  });
+  test('CHG-12: a major change passes Gate 2 in a package of its own, and a later edit sends it back', async () => {
+    const d = await w.released(), request = await accepted('major'), next = await draftFor(request, d.itemId); await passGate1(request, d.itemId);
+    await review(request, {}, { residualRisk: '' });
+    expect((await release(request)).review!.problems).toEqual(['the review does not say whether the residual risk is acceptable']);
+    await review(request); await effectivity(request); await decideBody(request);
+    const early = await run((tx) => changes.openRelease(tx, request)), reviewId = (await release(request)).review!.revision.id;
+    expect((await w.view(early)).problems.join()).toMatch(/Gate 2 has not approved the evidence/);
+    await run((tx) => w.packages.addDraft(tx, early, reviewId));
+    expect((await w.view(early)).problems.join()).toMatch(/approved in a package of its own \(CHG-12\)/);
+    await run((tx) => w.packages.cancel(tx, early, 'Gate 2 first'));
+    const gate = await run((tx) => changes.openGate2(tx, request));
+    expect(await w.view(gate)).toMatchObject({ requiredApprovals: ['engineering', 'quality', 'risk'], title: expect.stringMatching(/^Gate 2: evidence ER-\d+ for CR-\d+$/) });
+    await w.submit(gate); await signAll(gate);
+    await w.write(next, 'edited during the gate');
+    await expect(w.release(gate)).rejects.toThrow(/must be reviewed again \(CHG-12\)/);
+    await run((tx) => w.packages.cancel(tx, gate, 'again')); await review(request); await w.releaseAll(await run((tx) => changes.openGate2(tx, request)));
+    expect((await release(request)).gate2Problems).toEqual([]);
+    await w.write(next, 'edited after the gate');
+    expect((await release(request)).gate2Problems.join()).toMatch(/must be reviewed again/);
+    await review(request); await decideBody(request); await w.releaseAll(await run((tx) => changes.openGate2(tx, request))); // A new revision of the review.
+    await w.releaseAll(await run((tx) => changes.openRelease(tx, request)));
+    expect(await w.uow.read((db) => changes.list(db)).then((l) => l.find((r) => r.id === request))).toMatchObject({ plan: 'released', released: true });
+  });
+  test('CHG-4: a minor change needs the same review, inside its release package', async () => {
+    const d = await w.released(), request = await accepted('minor'); await draftFor(request, d.itemId); await passGate1(request, d.itemId);
+    await effectivity(request); await decideBody(request);
+    await expect(run((tx) => changes.openRelease(tx, request))).rejects.toMatchObject({ rule: 'CHG-4' });
+    await review(request, {}, { results: ' ' }); await expect(run((tx) => changes.openGate2(tx, request))).rejects.toThrow(/not a major change/);
+    const id = await run((tx) => changes.openRelease(tx, request));
+    await expect(w.submit(id)).rejects.toThrow(/does not say why the evidence is enough/);
+    await run(async (tx) => w.packages.remove(tx, id, (await changes.releases.findReview(tx.db, request))!.item.id));
+    expect((await w.view(id)).problems.join()).toMatch(/Evidence Review is missing.*\(CHG-4\)/);
+    await review(request); await run(async (tx) => w.packages.addDraft(tx, id, (await changes.releases.findReview(tx.db, request))!.draft!.id));
+    expect((await w.view(id)).requiredApprovals).toEqual(['engineering', 'quality']);
+    await w.releaseAll(id);
+  });
+  test('CHG-5: nothing is released without effectivity and the decision of the Regulatory Lead', async () => {
+    const d = await w.released(), request = await accepted('minor'); await draftFor(request, d.itemId); await passGate1(request, d.itemId); await review(request);
+    await expect(run((tx) => changes.openRelease(tx, request))).rejects.toMatchObject({ rule: 'CHG-5' });
+    await expect(decideBody(request, {}, w.who.qual)).rejects.toMatchObject({ rule: 'CHG-5', kind: 'forbidden' });
+    const waits = async () => (await w.uow.read((db) => changes.list(db))).find((r) => r.id === request)!.plan;
+    await effectivity(request, { inField: { effect: '', note: '' } }); expect(await waits()).toBe('approved');
+    await effectivity(request); expect(await waits()).toBe('notified_body');
+    await decideBody(request, { needed: true });
+    const id = await run((tx) => changes.openRelease(tx, request));
+    await expect(w.submit(id)).rejects.toThrow(/its answer is not recorded yet \(CHG-5\)/);
+    await run(async (tx) => w.packages.remove(tx, id, (await changes.releases.findDecision(tx.db, request))!.item.id));
+    await expect(w.submit(id)).rejects.toThrow(/effectivity and the notified body is missing \(CHG-5\)/);
+    await decideBody(request, { needed: true, answer: 'Agreed, letter 7' }); await effectivity(request, { start: { from: 'lot', value: 'L-100' } });
+    await run(async (tx) => w.packages.addDraft(tx, id, (await changes.releases.findDecision(tx.db, request))!.draft!.id)); await w.releaseAll(id);
+    expect(await w.uow.read((db) => changes.releases.effectivityOf(db, d.itemId))).toMatchObject({ changeRequestId: request, start: { from: 'lot', value: 'L-100' } });
+  });
+  test('CHG-12, CHG-4: no test can be left out, a failure needs a later test, and a test of earlier content an explanation', () => {
+    const test = (over: Partial<TestNow> = {}): TestNow => ({ recordId: 'r', key: 'TR-001', hash: 'h', problems: [], edited: [], ...over });
+    const check = (t: TestNow, note = '', seen = 'h') => reviewProblems({ changeRequestId: 'x', planRevisionId: 'p', results: 'x', controls: 'x', residualRisk: 'x', records: [], tests: [{ recordId: 'r', key: 'TR-001', hash: seen, note }] }, { planRevisionId: 'p', records: [], missing: [], tests: [t] }).join();
+    expect(check(test())).toBe('');
+    expect(check(test({ problems: ['it failed'] }), 'It is fine')).toBe('TR-001: it failed (CHG-12)');
+    expect(check(test({ edited: ['DO-001 B'] }))).toMatch(/TR-001 tested DO-001 B before the last edit; explain/); expect(check(test({ edited: ['DO-001 B'] }), 'Only the title')).toBe('');
+    expect(check(test(), '', 'old')).toMatch(/must be reviewed again/);
+    expect(check(test({ recordId: 'new' }))).toMatch(/must be reviewed again/);
+  });
+  test('CHG-5: the start of a change is stated and possible', () => {
+    const at = (from: Effectivity['start']['from'], value = '') => decisionProblems({ ...none, start: { from, value }, changeRequestId: 'x', bodyDecision: { needed: false, reason: 'x', answer: '', userId: 'x', name: 'x', actingForName: null, seenHash: 'h' } }, 'h', '2026-06-15').join();
+    expect([at('release'), at('date', '2026-06-15'), at('lot', 'L-1'), at('condition', 'After training')]).toEqual(['', '', '', '']);
+    expect(at('')).toMatch(/from when/); expect(at('lot', ' ')).toMatch(/lot from which/); expect(at('date', '2026-02-31')).toMatch(/not a valid date/); expect(at('date', 'soon')).toMatch(/not a valid date/); expect(at('date', '2026-06-14')).toMatch(/in the past/);
+  });
+  test('CHG-5, CHG-12: a review or decision fits only the state that was shown', async () => {
+    const d = await w.released(), request = await accepted('minor'), next = await draftFor(request, d.itemId); await passGate1(request, d.itemId);
+    const { stateHash, seenHash } = await release(request); await w.write(next, 'edited meanwhile');
+    await expect(run((tx) => changes.releases.saveReview(tx, request, { results: 'x', controls: 'x', residualRisk: 'x', notes: [], stateHash }, null))).rejects.toMatchObject({ rule: 'CHG-12' });
+    await expect(run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'x', answer: '', seenHash }, null), w.who.reg)).rejects.toMatchObject({ rule: 'CHG-5' });
   });
 });

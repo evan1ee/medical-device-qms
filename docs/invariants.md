@@ -2,7 +2,7 @@
 
 Rules that must hold regardless of user, interface or agent. Each needs an automated test naming its ID; see [Principles](principles.md). [`invariants.test.ts`](../test/invariants.test.ts) fails if one is missing, and lists the rules planned for later steps.
 
-CHG-1 is checked at release: changed content needs a Change Request that was accepted at triage. The system does not yet compare what is released with what the plan lists (CHG-3); that and holding drafts for one change follow in part 3 of Step 4.
+CHG-1 is checked when a draft is opened and again at release: changed content needs a Change Request that was accepted at triage.
 
 ## Release and revision
 
@@ -95,14 +95,16 @@ CHG-1 is checked at release: changed content needs a Change Request that was acc
 |---|---|
 | **CHG-1** | A released item changes only under a Change Request. |
 | **CHG-2** | The path can be raised above the rule-based minimum, never lowered. |
-| **CHG-3** | Increased scope or reclassification to major returns the change to Gate 1. |
+| **CHG-3** | A design change releases exactly the records that its approved plan lists as changing, new ones included. More scope, or reclassification to major, returns it to Gate 1. |
 | **CHG-4** | The combined minor gate applies every Gate 2 and Gate 3 check. |
-| **CHG-5** | A design change cannot be released without a notified body decision and effectivity. |
+| **CHG-5** | A design change cannot be released without effectivity and the decision of the Regulatory Lead or their delegate on the notified body, made for the plan and records as they are released. |
 | **CHG-6** | One Quality approver, who did not submit the request, decides at triage on exactly the content they were shown. |
 | **CHG-7** | An administrative change releases only corrected wording. Any other difference blocks it, including a changed number in a text, link, file or shown record. |
 | **CHG-8** | Until Gate 1 approved the Change Plan of a design change as it is now, nothing else of that change is approved, protocols included, and no draft of a released record is tested. The plan is approved in a package of its own. |
 | **CHG-9** | Gate 1 needs a decision with a reason on every record that will change and every record next to one, each made on its current revision, and a plan that covers every request merged into the change. |
 | **CHG-10** | Only the Regulatory Lead or their delegate records the view on the notified body, and it counts only for the plan they read. |
+| **CHG-11** | A draft of a released record belongs to one change, and only a package of that change releases it. Another change waits, is merged with it, or takes over a draft that no change holds any more. |
+| **CHG-12** | The evidence is approved for the exact drafts and tests that were reviewed. Every test made for the change is approved as evidence, and a later test took the place of each failure. A later edit or test needs a new review. |
 
 ## AI work
 

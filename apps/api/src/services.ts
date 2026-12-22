@@ -40,7 +40,7 @@ export class Services {
     this.files = new EvidenceFiles(this.uow, store, this.intake);
     this.fileBlocks = new FileBlocks(this.items, this.records, this.approvers);
     this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
-    this.changes = new ChangeRequests(this.items, this.trace, this.packages, this.approvers);
+    this.changes = new ChangeRequests(this.items, this.trace, this.packages, this.approvers, this.evidence);
     this.imports = new Imports(this.items, this.trace, this.packages, store);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id), mayTest: (db, itemId, revisionId) => this.changes.testProblem(db, itemId, revisionId) });

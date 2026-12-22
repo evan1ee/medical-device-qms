@@ -76,7 +76,7 @@ describe('templates', () => {
   test('parts get lasting identifiers, and fixed wording names no record and shows no picture', async () => {
     const t = await released();
     expect(new Set(t.blocks.map((b) => b.id)).size).toBe(3);
-    await ok('POST', `items/${t.itemId}/drafts`);
+    await ok('POST', `items/${t.itemId}/drafts`, { changeRequestId: await acceptedRequest(services, await actorOf('ada'), await actorOf('quinn'), 'settings') });
     const d = await revisionOf(t.itemId, 'draft');
     expect(d.content.blocks).toEqual(t.blocks);
     await ok('PUT', `document-templates/drafts/${d.id}`, { content: { ...d.content, blocks: [...d.content.blocks, place('Result')] }, basedOn: d.contentHash });
@@ -99,11 +99,11 @@ describe('documents', () => {
   });
   test('DOC-1, DOC-3: a new template revision is taken over by a person, and a text that loses its place is kept', async () => {
     const t = await released(), scope = t.blocks.find((b) => b.label === 'Scope')!, d = await ok('POST', 'documents', document(t.revisionId, [{ blockId: scope.id, content: [p('All parts of the holder')] }]));
-    await ok('POST', `items/${t.itemId}/drafts`);
+    const request = await acceptedRequest(services, await actorOf('ada'), await actorOf('quinn'), 'settings'); await ok('POST', `items/${t.itemId}/drafts`, { changeRequestId: request });
     const next = await revisionOf(t.itemId, 'draft');
     await ok('PUT', `document-templates/drafts/${next.id}`, { content: template([heading, place('Result')]), basedOn: next.contentHash });
     expect((await save(d.itemId, { templateRevisionId: next.id })).body.message).toContain('only take over its released revision');
-    await releaseTemplate(next.id, await acceptedRequest(services, await actorOf('ada'), await actorOf('quinn'), 'settings'));
+    await releaseTemplate(next.id, request);
 
     expect(await ok('GET', `documents/revisions/${d.revisionId}/outline`)).toMatchObject({ template: { name: `${t.key}, revision A` }, newer: { revisionId: next.id, label: 'B' }, leftover: [] });
     const id = await pack(d.revisionId, 'baseline');

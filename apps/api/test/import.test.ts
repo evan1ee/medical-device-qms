@@ -7,7 +7,7 @@ import { FileChecks, type Actor, type Tx } from '@qms/kernel';
 import type { MappingEntry } from '@qms/risk';
 import { eicar, testDatabase, testScanner } from '@qms/testing';
 import { ExcelImport, ImportRefused } from '../src/import/excel-import.ts';
-import { acceptedRequest, passGate1 } from './accepted-request.ts';
+import { acceptedRequest, passGate1, releaseChange } from './accepted-request.ts';
 import { createApp, Services } from '../src/index.ts';
 import { examplePlan } from '../../../packages/contexts/risk/test/example-plan.ts';
 import { holder, importFile, type Rows } from './import-file.ts';
@@ -193,13 +193,10 @@ describe('RSK-9: old text ratings, their mapping and the reassessment', () => {
   test('a new Risk Plan revision ends the use of a mapping until it is approved again', async () => {
     const { plan, line, fmeaItemId } = await setup(), m = await map(fmeaItemId);
     await release([(await open(fmeaItemId)).id, m.revisionId]);
-    const request = await acceptedRequest(s, who.ada, who.quinn, 'minor'); await passGate1(s, request, plan.itemId, who.ada, { engineering: who.eva, quality: who.quinn, risk: who.eva, regulatory: who.quinn });
-    const next = await run((tx) => s.items.revise(tx, plan.itemId)), content = await s.uow.read((d) => s.risk.plans.load(d, next));
+    const request = await acceptedRequest(s, who.ada, who.quinn, 'minor'), people = { engineering: who.eva, quality: who.quinn, risk: who.eva, regulatory: who.quinn }; await passGate1(s, request, plan.itemId, who.ada, people);
+    const next = await run((tx) => s.changes.openDraft(tx, request, plan.itemId)), content = await s.uow.read((d) => s.risk.plans.load(d, next));
     await run(async (tx) => s.risk.plans.edit(tx, next, { ...content, scope: 'New scope' }, (await s.items.revision(tx.db, next)).contentHash));
-    const id = await run(async (tx) => { const p = await s.changes.openPackage(tx, request, 'P'); await s.packages.addDraft(tx, p, next); return p; });
-    await run((tx) => s.packages.submit(tx, id));
-    for (const f of ['engineering', 'quality', 'risk']) await sign(id, f);
-    await run((tx) => s.packages.release(tx, id), who.quinn);
+    await releaseChange(s, request, who.ada, people);
     expect(await fact(line, 'Old ratings, history only')).toMatch(/^No approved mapping/);
     expect(await fact(m.itemId, 'Made for')).toMatch(/no longer in force/);
     const draft = await run((tx) => s.items.revise(tx, m.itemId)), problems = await s.uow.read((d) => s.risk.mappings.releaseProblems(d, draft));

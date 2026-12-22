@@ -142,15 +142,14 @@ test('a first design baseline is written, reviewed, signed and released through 
   await shot(quinn, 'trace');
 
   // A change to the released need waits until the design input that depends on it is checked.
-  await ada.goto(`${base}/records/user-needs`);
-  await ada.getByRole('link', { name: need }).click();
-  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await classificationQuestions();
+  const request = await acceptedChange('Clarify need', 'minor');
+  await startRevision('User needs', need, 'Clarify need');
   await ada.getByLabel('Need').fill('The holder must not fall off or tilt.');
   await ada.getByRole('button', { name: 'Save draft' }).click();
   await ada.getByRole('heading', { level: 1, name: /or tilt/ }).waitFor();
-  await classificationQuestions();
-  await startChange('Clarify need', 'minor', need);
-  await ada.getByRole('button', { name: 'Add draft' }).click();
+  await passGate1(request, need);
+  await prepareRelease(request);
   await ada.getByText('Need (changed)').waitFor();
   await shot(ada, 'change');
   const change = ada.url();
@@ -168,7 +167,6 @@ test('a first design baseline is written, reviewed, signed and released through 
   expect(errors).toEqual([]);
 });
 
-/** Puts drafts into a new package and submits it. */
 /** Classification questions are released like a template. Without them, no change can be requested. */
 async function classificationQuestions() {
   await nav(ada, 'Change Requests'); await ada.getByRole('link', { name: 'New Change Request' }).click(); await ada.getByText('Quality must first write and release').waitFor();
@@ -195,8 +193,12 @@ async function accept(url: string, path: ChangePath) {
   await quinn.goto(url); await quinn.getByLabel('Decision', { exact: true }).selectOption(`accepted:${path}`); await quinn.getByRole('button', { name: 'Record decision' }).click();
   await quinn.getByRole('cell', { name: `Accepted, ${path} path` }).waitFor();
 }
+async function signAndRelease(pack: string, major: boolean) {
+  await sign(eva, pack, 'eva', 'Approved for Engineering'); if (major) await sign(eva, pack, 'eva', 'Approved for Risk'); await sign(quinn, pack, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.locator('h1 .badge.released').waitFor();
+}
 /** Plans the change of one record, decides on everything next to it, and takes the plan through Gate 1. */
-async function passGate1(url: string, record: string) {
+async function passGate1(url: string, record: string, major = false) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/);
   const plan = ada.url(), first = !rosa;
   await ada.getByLabel('What will change, and how').fill('A clearer record'); await ada.getByLabel('Effect on risk').fill('None'); await ada.getByLabel('How it will be tested').fill('No test needed');
@@ -208,7 +210,7 @@ async function passGate1(url: string, record: string) {
   await ada.getByRole('button', { name: 'Save plan' }).click();
   await ada.getByRole('heading', { name: 'Affected records', exact: true }).waitFor();
   expect(await ada.getByLabel('First view').count()).toBe(0); // Ada is not the Regulatory Lead.
-  await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Change Plans waiting for the Regulatory Lead' }).getByRole('link').waitFor();
+  await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Changes waiting for the Regulatory Lead' }).getByRole('link').waitFor();
   rosa ??= await signIn('rosa');
   await rosa.goto(plan); await rosa.getByLabel('First view').selectOption('not_needed'); await rosa.getByLabel('Why *').fill('Same intended use'); await rosa.getByRole('button', { name: 'Record first view' }).click();
   await rosa.getByText('(Rosa Regulatory)').waitFor();
@@ -216,15 +218,37 @@ async function passGate1(url: string, record: string) {
   await ada.goto(plan); await ada.getByRole('button', { name: 'Prepare Gate 1' }).click(); await ada.waitForURL(/\/packages\//);
   await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
   if (first) await shot(ada, 'gate-1');
-  await sign(eva, ada.url(), 'eva', 'Approved for Engineering'); await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.locator('h1 .badge.released').waitFor();
+  await signAndRelease(ada.url(), major);
   await ada.goto(url); await ada.getByText('approved at Gate 1').waitFor();
 }
-/** A Change Request that Quality accepted, with an open package for it. A design change passes Gate 1 first. */
-async function startChange(title: string, path: ChangePath, record?: string) {
-  const { url } = await requestChange(title, path);
-  await accept(url, path);
-  if (record) await passGate1(url, record);
+async function acceptedChange(title: string, path: ChangePath) { const { url } = await requestChange(title, path); await accept(url, path); return url; }
+/** Opens the draft of a released record for one change. */
+async function startRevision(list: string, key: string, title: string) {
+  await nav(ada, list); await ada.getByRole('link', { name: key, exact: true }).click();
+  await choose(ada, 'For which change', title); await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await ada.getByText('Last saved by').waitFor();
+}
+/** Reviews the evidence, records effectivity and the decision on the notified body, and prepares the release package. */
+async function prepareRelease(url: string, major = false) {
+  await ada.goto(url); await ada.getByRole('link', { name: 'Review the evidence and prepare the release' }).click();
+  await ada.getByLabel('Why the evidence is enough').fill('No test needed, only wording'); await ada.getByLabel('Do the risk controls still work?').fill('Unchanged'); await ada.getByLabel('Is the residual risk acceptable?').fill('Unchanged');
+  await ada.getByRole('button', { name: 'Save review' }).click(); await ada.getByRole('heading', { name: /Evidence Review ER-\d+/ }).waitFor();
+  if (major) {
+    const page = ada.url(); await ada.getByRole('button', { name: 'Prepare Gate 2' }).click(); await ada.waitForURL(/\/packages\//);
+    await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor(); await shot(ada, 'gate-2');
+    await signAndRelease(ada.url(), true); await ada.goto(page); await ada.locator('h2 .badge.released').waitFor();
+  }
+  await ada.getByLabel('Applies', { exact: true }).selectOption('lot'); await ada.getByLabel('Date, lot or condition').fill('L-100');
+  for (const part of ['Parts in stock', 'Work in progress', 'Devices in the field']) { const group = ada.getByRole('group', { name: part }); await group.getByLabel('Effect').selectOption('none'); await group.getByLabel('Why, or what happens to them').fill('Same function'); }
+  await ada.getByRole('button', { name: 'Save effectivity' }).click(); await ada.getByText('The Regulatory Lead has not decided on the notified body (CHG-5)').waitFor();
+  await shot(ada, 'release-open');
+  await nav(rosa!, 'Overview'); await rosa!.getByRole('link', { name: /^Final decision for/ }).click();
+  await rosa!.getByLabel('Decision').selectOption('no'); await rosa!.getByLabel('Why *').fill('Same intended use'); await rosa!.getByRole('button', { name: 'Record decision' }).click();
+  await rosa!.getByText('(Rosa Regulatory)').waitFor(); await shot(rosa!, 'release-ready');
+  await ada.reload(); await ada.getByRole('button', { name: 'Prepare the release package' }).click(); await ada.waitForURL(/\/packages\//);
+}
+/** An open package for an accepted request. */
+async function packageFor(url: string) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Create package' }).click(); await ada.waitForURL(/\/packages\//);
 }
 async function submit(page: Page, title: string, keys: string[]): Promise<string> {
@@ -467,9 +491,8 @@ test('a failed test, its deviation and retest lead to approved evidence, control
 });
 
 test('a design review with a blocking action holds back the reviewed drawing until the action is closed', async () => {
-  await nav(ada, 'Design outputs');
-  await ada.getByRole('link', { name: 'DO-001' }).click();
-  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  const url = await acceptedChange('Drawing B', 'major');
+  await startRevision('Design outputs', 'DO-001', 'Drawing B');
   await ada.getByLabel('Exact document revision').fill('B');
   await save(ada);
   await nav(ada, 'Design reviews');
@@ -487,9 +510,8 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await signRecord(quinn, clip, 'quinn');
   await quinn.locator('h1 .badge.complete').waitFor();
 
-  await startChange('Drawing B', 'minor', 'DO-001');
-  await choose(ada, 'Draft to release', 'DO-001');
-  await ada.getByRole('button', { name: 'Add draft' }).click();
+  await passGate1(url, 'DO-001', true);
+  await prepareRelease(url, true);
   await ada.getByText(/open blocking action: Add the radius/).first().waitFor();
   const pack = ada.url();
   await nav(ada, 'Overview');
@@ -503,6 +525,9 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await ada.goto(pack);
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
+  await signAndRelease(pack, true);
+  await nav(ada, 'Design outputs'); await ada.getByRole('link', { name: 'DO-001', exact: true }).first().click();
+  await ada.getByText('From a lot: L-100').waitFor(); await shot(ada, 'effectivity');
   expect(errors).toEqual([]);
 });
 
@@ -579,12 +604,11 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('cell', { name: 'RMR-7' }).waitFor();
 
   // A new template revision shows what changed, and the document takes it over without losing its text.
-  await nav(ada, 'Templates');
-  await ada.getByRole('link', { name: 'TPL-001' }).click();
-  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  const request = await acceptedChange('Report template, wording', 'settings');
+  await startRevision('Templates', 'TPL-001', 'Report template, wording');
   await ada.getByRole('group', { name: 'Part 2', exact: true }).getByLabel('Fixed wording', { exact: true }).fill('This report follows the current **Risk Plan**.');
   await save(ada);
-  await startChange('Report template, wording', 'settings');
+  await packageFor(request);
   await select.selectOption((await select.locator('option', { hasText: 'TPL-001' }).getAttribute('value'))!);
   await ada.getByRole('button', { name: 'Add draft' }).click();
   await ada.getByRole('heading', { level: 3, name: /TPL-001/ }).waitFor();
@@ -709,8 +733,7 @@ test('a request is raised above its answers, returned, and a correction with a c
   await ada.getByLabel('Why *').fill('Spelling'); await save(ada);
   await accept(url, 'administrative');
 
-  await nav(ada, 'Design inputs'); await ada.getByRole('link', { name: 'DI-001' }).click();
-  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await startRevision('Design inputs', 'DI-001', 'Correct a typo');
   await ada.getByLabel('Lower limit').fill('26'); await save(ada);
   await ada.goto(url); await ada.getByRole('button', { name: 'Create package' }).click(); await ada.waitForURL(/\/packages\//);
   await choose(ada, 'Draft to release', 'DI-001'); await ada.getByRole('button', { name: 'Add draft' }).click();

@@ -15,7 +15,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
   return (
     <>
-      <h1>{r.key} {r.title} <Badge code={r.status} /></h1>
+      <h1>{r.key} {r.title} <Badge code={r.released ? 'released' : r.status} /></h1>
       <section>
         <dl>
           <div><dt>What should change</dt><dd>{r.description}</dd></div>
@@ -58,10 +58,24 @@ export default async function Change({ params }: { params: Promise<{ id: string 
             : <><p>The plan lists what will change and what stays as it is. Drafts may start now. Protocols, tests and approvals wait until Gate 1 approves the plan.</p><ActionForm action={startPlan} submit="Write the Change Plan" hidden={hidden} /></>}
         </section>
       )}
+      {r.status === 'accepted' && !r.released && (
+        <section>
+          <h2>Drafts</h2>
+          {r.drafts.length === 0 ? <p className="soft">None yet.</p> : <ul>{r.drafts.map((x) => <li key={x.itemId}><Link href={`/items/${x.itemId}`}>{x.key}</Link></li>)}</ul>}
+          <p className="soft">Open a released record and start a new revision for {r.key}. Other changes then wait for it.</p>
+        </section>
+      )}
+      {r.needsPlan && r.plan?.approved && (
+        <section>
+          <h2>Evidence and release</h2>
+          <p><Link href={`/changes/${r.id}/release`}>{r.released ? 'Released. See from when it applies' : 'Review the evidence and prepare the release'}</Link></p>
+        </section>
+      )}
       {r.status === 'accepted' && (
         <section>
           <h2>Packages</h2>
           {r.packages.length === 0 ? <p className="soft">None yet.</p> : <ul>{r.packages.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}
+          {r.mayOpenPackage && r.needsPlan && <p className="soft">Create one here for protocols, which are released before the tests. The release has its own package, prepared under Evidence and release.</p>}
           {r.mayOpenPackage && <ActionForm action={openPackage} submit="Create package" hidden={hidden}><div className="field"><label htmlFor="package-title">Title of the package *</label><input id="package-title" name="title" defaultValue={r.title} required /></div></ActionForm>}
           {r.mayReturn && (mine || me.approvalFunctions.length > 0) && <details><summary>Return to triage</summary><p className="soft">If it turned out to be another kind of change. Its packages stop until it is accepted again.</p><ActionForm action={returnRequest} submit="Return to triage" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
         </section>

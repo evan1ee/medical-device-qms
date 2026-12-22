@@ -54,7 +54,7 @@ test('the API description includes request formats', async () => {
 test('full flow: change the approver roster, sign with re-authentication, release and read the history', async () => {
   const user = (name: string) => ({ kind: 'user' as const, id: ids[name]!, name }), request = await acceptedRequest(services, user('admin'), user('qual'), 'settings');
   const roster = (await call('GET', 'approver-roster', 'admin')).body;
-  const { revisionId } = (await call('POST', `items/${roster.item.id}/drafts`, 'admin')).body;
+  const { revisionId } = (await call('POST', `items/${roster.item.id}/drafts`, 'admin', { changeRequestId: request })).body;
   const added = (await call('POST', 'users', 'admin', { username: 'third', fullName: 'Theo Third', temporaryPassword: 'temporary-password' })).body.id;
   const entries = [...roster.revisions[0].content, { userId: added, approvalFunction: 'quality', capacity: 'delegate' }];
   expect((await call('PUT', `approver-roster/drafts/${revisionId}`, 'admin', { entries, reason: 'cover for absence' })).status).toBe(204);
