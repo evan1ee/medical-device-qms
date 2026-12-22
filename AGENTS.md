@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 0 risk spikes.** Disposable experiments belong in `spikes/`. Don't add application code, migrations or infrastructure until the project owner starts Step 1. Never copy spike code into the application without review.
+**Current phase: Step 1, the kernel.** Don't start Step 2 until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

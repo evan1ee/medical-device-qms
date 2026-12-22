@@ -20,7 +20,7 @@ The Regulatory Lead records the notified body decision for every design change. 
 
 **Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
 
-**First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.*
+**First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package. Who may release, return a package or manage delegations is proposed in [ADR-014](../adr/ADR-014-kernel-implementation.md).
 
 ## Independence rules
 

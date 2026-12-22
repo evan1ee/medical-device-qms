@@ -29,18 +29,22 @@ apps/
   web/  api/  worker/
 packages/
   kernel/
+  testing/
   contexts/
     product/  design/  risk/  verification/
     change/   documents/  ai-work/  access/
   contracts/
+db/
+  migrations/
+test/
 docs/
 ```
 
-Each context has `domain`, `application` and `infrastructure`. A build check enforces the dependency rules in [AGENTS.md](../AGENTS.md).
+Each context has `domain`, `application` and `infrastructure`. An automated test enforces the dependency rules in [AGENTS.md](../AGENTS.md).
 
 ## Data principles
 
-No database schema is defined yet. The design must follow these principles:
+Table definitions live in each context's `infrastructure/schema.ts`. They follow these principles:
 
 | Topic | Principle |
 |---|---|
@@ -52,17 +56,17 @@ No database schema is defined yet. The design must follow these principles:
 | Files | Content in object storage; metadata and hash in PostgreSQL |
 | Migrations | Version-controlled SQL, forward-only in production |
 
-Hashes need one documented, versioned way of serializing content, or identical content could produce different hashes.
+Hashes use one versioned way of serializing content, in [`hash.ts`](../packages/kernel/src/domain/hash.ts). Version 1 must never change, because signatures depend on it.
 
 ## Release transaction
 
 Release is a deliberate exception to one-context-per-transaction:
 
-1. Lock the package and affected items in a consistent order.
+1. Take the lock shared by all controlled writes ([ADR-014](adr/ADR-014-kernel-implementation.md)).
 2. Ask each owning context to validate its revisions.
 3. Recheck signatures, independence and suspect links.
 4. Have each context release its revisions.
-5. Update links, effectivity, audit entries and outbox messages.
+5. Write audit entries, and later effectivity and outbox messages.
 6. Commit everything, or nothing.
 
 PDFs are produced before signing, so no slow file work happens in this transaction.

@@ -1,0 +1,132 @@
+import { randomUUID } from 'node:crypto';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { ensure, found } from '../domain/errors.ts';
+import { contentHash } from '../domain/hash.ts';
+import { revisionLabel } from '../domain/package.ts';
+import { itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
+import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import type { ItemTypeHandler } from './ports.ts';
+
+export type Item = typeof items.$inferSelect;
+export type Revision = typeof itemRevisions.$inferSelect;
+
+export class ItemService {
+  readonly #handlers = new Map<string, ItemTypeHandler>();
+
+  register(handler: ItemTypeHandler): void {
+    if (this.#handlers.has(handler.type)) throw new Error(`item type already registered: ${handler.type}`);
+    this.#handlers.set(handler.type, handler);
+  }
+  handler(type: string): ItemTypeHandler {
+    const handler = this.#handlers.get(type);
+    if (!handler) throw new Error(`no handler for item type: ${type}`);
+    return handler;
+  }
+
+  async item(db: Db, itemId: string): Promise<Item> {
+    return found((await db.select().from(items).where(eq(items.id, itemId)))[0], 'item');
+  }
+  async byKey(db: Db, key: string): Promise<Item> {
+    return found((await db.select().from(items).where(eq(items.key, key)))[0], key);
+  }
+  async releasedByKey(db: Db, key: string) {
+    const [item] = await db.select().from(items).where(eq(items.key, key));
+    return item && this.released(db, item.id);
+  }
+  async revision(db: Db, revisionId: string): Promise<Revision> {
+    return found((await db.select().from(itemRevisions).where(eq(itemRevisions.id, revisionId)))[0], 'revision');
+  }
+  async released(db: Db, itemId: string): Promise<Revision | undefined> {
+    return (await db.select().from(itemRevisions).where(and(eq(itemRevisions.itemId, itemId), eq(itemRevisions.status, 'released'))))[0];
+  }
+  async open(db: Db, itemId: string): Promise<Revision | undefined> {
+    return (await db.select().from(itemRevisions).where(and(eq(itemRevisions.itemId, itemId), inArray(itemRevisions.status, ['draft', 'in_review']))))[0];
+  }
+  /** Every revision ever made, newest first, including superseded and withdrawn ones (REL-6). */
+  async history(db: Db, itemId: string) {
+    const item = await this.item(db, itemId);
+    const revisions = await db.select().from(itemRevisions).where(eq(itemRevisions.itemId, itemId)).orderBy(desc(itemRevisions.number));
+    return { item, revisions: await Promise.all(revisions.map(async (r) => ({ ...r, label: revisionLabel(r.number), content: await this.handler(item.type).loadContent(db, r.id) }))) };
+  }
+
+  /** Creates an item with its first draft. `write` stores the content in the owning context's tables. */
+  async create(tx: Tx, input: { type: string; key: string }, write: (revisionId: string) => Promise<void>): Promise<{ itemId: string; revisionId: string }> {
+    const handler = this.handler(input.type);
+    ensure(input.key.trim() === input.key && input.key !== '', 'an item needs a key without surrounding spaces');
+    ensure((await tx.db.select({ id: items.id }).from(items).where(eq(items.key, input.key))).length === 0, `${input.key} already exists`);
+    const itemId = randomUUID(), revisionId = randomUUID();
+    await tx.db.insert(items).values({ id: itemId, ...input });
+    await tx.db.insert(itemRevisions).values({ id: revisionId, itemId, number: 1, status: 'draft', contentHash: 'pending' });
+    await write(revisionId);
+    const content = await this.#recordContent(tx, handler, revisionId);
+    await tx.audit({ action: 'item created', objectType: 'item', objectId: itemId, after: { key: input.key, type: input.type, revisionId, content } });
+    return { itemId, revisionId };
+  }
+
+  /** Opens a new draft from the released revision, including its trace links. */
+  async revise(tx: Tx, itemId: string): Promise<string> {
+    const item = await this.item(tx.db, itemId);
+    ensure(!(await this.open(tx.db, itemId)), `${item.key} already has an open draft`, 'REL-2');
+    ensure(!item.heldByPackageId, `${item.key} is being withdrawn`, 'REL-2');
+    const released = await this.released(tx.db, itemId);
+    ensure(released, `${item.key} has no released revision to change`);
+    const [last] = await tx.db.select({ n: sql<number>`max(number)::int` }).from(itemRevisions).where(eq(itemRevisions.itemId, itemId));
+    const revisionId = randomUUID();
+    await tx.db.insert(itemRevisions).values({ id: revisionId, itemId, number: last!.n + 1, status: 'draft', contentHash: 'pending' });
+    const handler = this.handler(item.type);
+    await handler.copyContent(tx, released.id, revisionId);
+    for (const link of await tx.db.select().from(traceLinks).where(eq(traceLinks.dependentRevisionId, released.id))) {
+      const id = randomUUID();
+      await tx.db.insert(traceLinks).values({ ...link, id, dependentRevisionId: revisionId });
+      await tx.db.execute(sql`insert into kernel.link_assessments (link_id, upstream_revision_id, upstream_hash, rationale, assessed_by, assessed_at)
+        select ${id}, upstream_revision_id, upstream_hash, rationale, assessed_by, assessed_at from ${linkAssessments} where link_id = ${link.id} order by id`);
+    }
+    // Copying is not authorship. The first edit makes someone an author.
+    await tx.db.update(itemRevisions).set({ contentHash: contentHash(await handler.loadContent(tx.db, revisionId)) }).where(eq(itemRevisions.id, revisionId));
+    await tx.audit({ action: 'draft opened', objectType: 'item', objectId: itemId, after: { revisionId, number: last!.n + 1, from: released.id } });
+    return revisionId;
+  }
+
+  async edit(tx: Tx, revisionId: string, write: () => Promise<void>, reason?: string): Promise<void> {
+    const revision = await this.revision(tx.db, revisionId);
+    ensure(revision.status === 'draft', `a revision that is ${revision.status.replace('_', ' ')} cannot be edited`, 'REL-1');
+    const handler = this.handler((await this.item(tx.db, revision.itemId)).type);
+    const before = await handler.loadContent(tx.db, revisionId);
+    await write();
+    const after = await this.#recordContent(tx, handler, revisionId);
+    await tx.audit({ action: 'draft edited', objectType: 'item', objectId: revision.itemId, before: { revisionId, content: before }, after: { revisionId, content: after }, reason });
+  }
+
+  async discard(tx: Tx, revisionId: string, reason: string): Promise<void> {
+    const revision = await this.revision(tx.db, revisionId);
+    const item = await this.item(tx.db, revision.itemId);
+    ensure(revision.status === 'draft', 'only a draft can be discarded', 'REL-1');
+    ensure(!item.heldByPackageId, `${item.key} is in a package; remove it first`);
+    ensure(reason.trim(), 'a reason is required');
+    await tx.db.update(itemRevisions).set({ status: 'discarded' }).where(eq(itemRevisions.id, revisionId));
+    await tx.audit({ action: 'draft discarded', objectType: 'item', objectId: item.id, before: { revisionId }, reason });
+  }
+
+  /**
+   * Releases one revision without a package. Works only during first setup, while nothing has ever been released,
+   * because the first approvers cannot be approved by the system itself (ADR-013).
+   */
+  async releaseInitial(tx: Tx, revisionId: string): Promise<void> {
+    ensure(tx.actor.kind === 'system', 'only first setup can do this');
+    ensure((await tx.db.select({ id: itemRevisions.id }).from(itemRevisions).where(isNotNull(itemRevisions.releasedAt)).limit(1)).length === 0, 'content has already been released');
+    const revision = await this.revision(tx.db, revisionId);
+    await tx.db.update(itemRevisions).set({ status: 'released', releasedAt: new Date() }).where(eq(itemRevisions.id, revision.id));
+    await tx.audit({ action: 'revision released', objectType: 'item', objectId: revision.itemId, after: { revisionId, contentHash: revision.contentHash } });
+  }
+
+  async addAuthor(tx: Tx, revisionId: string): Promise<void> {
+    if (tx.actor.kind === 'user') await tx.db.insert(revisionAuthors).values({ revisionId, userId: userId(tx) }).onConflictDoNothing();
+  }
+
+  async #recordContent(tx: Tx, handler: ItemTypeHandler, revisionId: string) {
+    const content = await handler.loadContent(tx.db, revisionId);
+    await tx.db.update(itemRevisions).set({ contentHash: contentHash(content) }).where(eq(itemRevisions.id, revisionId));
+    await this.addAuthor(tx, revisionId);
+    return content;
+  }
+}

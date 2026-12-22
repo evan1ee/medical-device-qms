@@ -17,5 +17,6 @@
 | [011](ADR-011-local-accounts-and-regional-deployment.md) | Local accounts first; region-independent deployment | Accepted |
 | [012](ADR-012-postgresql-17.md) | PostgreSQL 17 everywhere | Accepted |
 | [013](ADR-013-approvers-for-other-packages.md) | Approvers for baselines, protocols, Risk Plan and settings | Accepted; quality lead to confirm |
+| [014](ADR-014-kernel-implementation.md) | How the kernel enforces its rules | Proposed |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

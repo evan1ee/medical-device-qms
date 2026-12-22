@@ -2,7 +2,7 @@
 
 An AI-assisted quality management system for one medical device company. People supply intent and judgment, external AI agents prepare drafts, and the QMS controls review, approval, release and evidence.
 
-**Status:** Step 0 risk spikes completed; no application code yet. The company's existing files remain the official quality records until this system is validated and approved for use.
+**Status:** Step 1, the kernel, is built with a basic API and no screens. It is not validated. The company's existing files remain the official quality records until this system is validated and approved for use.
 
 ## Where to start
 
@@ -18,6 +18,7 @@ An AI-assisted quality management system for one medical device company. People 
 | Which rules must always hold? | [Invariants](docs/invariants.md) |
 | How is it built? | [Architecture](docs/architecture.md) |
 | In what order, and how is it validated? | [Roadmap](docs/roadmap.md), [Validation](docs/validation.md) |
+| How do I run and test it? | [Development](docs/development.md) |
 | What did the risk spikes show? | [Spike results](spikes/README.md) |
 | Why was it decided this way? | [Decision records](docs/adr/README.md) |
 | What is still undecided? | [Open decisions](docs/open-decisions.md) |

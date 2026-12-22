@@ -1,0 +1,27 @@
+import 'reflect-metadata';
+import { Module, StandardSchemaValidationPipe, type DynamicModule, type INestApplication } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { AccessController } from './access.controller.ts';
+import { ErrorFilter, SessionGuard } from './http.ts';
+import { KernelController } from './kernel.controller.ts';
+import { Services } from './services.ts';
+
+@Module({})
+class AppModule {
+  static with(services: Services): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [AccessController, KernelController],
+      providers: [{ provide: Services, useValue: services }, { provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: ErrorFilter }],
+    };
+  }
+}
+
+export async function createApp(services: Services, logger: false | undefined = undefined): Promise<INestApplication> {
+  const app = await NestFactory.create(AppModule.with(services), logger === false ? { logger } : {});
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  const config = new DocumentBuilder().setTitle('Medical Device QMS').setVersion('0').addBearerAuth().build();
+  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, config), { jsonDocumentUrl: 'openapi.json' });
+  return app;
+}

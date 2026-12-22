@@ -14,6 +14,6 @@ Each step ends with something demonstrable. No dates are given, because staffing
 
 After go-live, the first real change is run on the marketed product. The product in development then tests design control from a clean start.
 
-**Status:** Step 0 is complete; see the [results](../spikes/README.md).
+**Status:** Step 0 is complete; see the [results](../spikes/README.md). Step 1 is built, apart from the rules planned for later steps in [`invariants.test.ts`](../test/invariants.test.ts). It still needs the quality lead's confirmation (OD-4).
 
 Spike code is disposable and must not become the foundation without review.
