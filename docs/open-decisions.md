@@ -5,8 +5,8 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | ID | Decision | Owner | Needed by |
 |---|---|---|---|
 | **OD-1** | Pilot product's certificate: MDR or older MDD | Regulatory lead | Before choosing the pilot change |
-| **OD-2** | Pilot subsystem and completed change to replay | Engineering | Step 2 |
-| **OD-3** | Severity and probability scales; acceptability criteria | Risk owner | Step 2 |
+| **OD-2** | Name the pilot subsystem and the completed change to replay. The owner chose a mechanical part and a dimension or tolerance change | Engineering | Before pilot data is loaded |
+| **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. An invented 5 × 5 example is used until then | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Storage must support versioning and write protection | Project owner | Step 6 |
 | **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
@@ -14,7 +14,6 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-8** | Questions that classify changes as administrative, minor or major | Quality and regulatory leads | Step 4 |
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
-| **OD-11** | Whether the device is sterile, patient-contacting or implantable | Engineering and regulatory | Step 2 |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |
 | **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties | Project owner and regulatory lead | Step 6 |
 
@@ -23,6 +22,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | ID | Decision | Result |
 |---|---|---|
 | **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
+| **OD-11** | Device characteristics | Sterile and patient-contacting; not implantable. See [Product scope](product.md) |
 
 ## Regulatory points to confirm
 

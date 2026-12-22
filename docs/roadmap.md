@@ -6,11 +6,20 @@ Each step ends with something demonstrable. No dates are given, because staffing
 |---|---|---|
 | **0. Risk spikes** | Local sign-in and signing re-authentication, agent access over MCP with a task token, template PDF, daily digest in write-protected storage | Each works locally, with at least one real agent client |
 | **1. Kernel** | Access, items, packages, signatures, links, audit trail | REL, SIG, IND, DEL, TRC and AUD kernel rules pass, including concurrent edits |
-| **2. Design, risk and V&V** | Product references, inputs, outputs, FMEA, protocols, test records | The pilot subsystem's baseline is loaded and reviewed |
+| **2. Design, risk and V&V** | Product references, inputs, outputs, FMEA, protocols, test records, evidence upload, Excel import, first screens | The pilot subsystem's baseline is loaded and reviewed |
 | **3. Documents** | Templates, linked tables, controlled files, frozen PDF | One real document is released on the test system |
 | **4. Change** | CR, administrative, minor and major paths | A completed past change is replayed |
 | **5. Agent work** | Tasks, snapshots, proposals, review; MCP and file fallback | Three task types work and AIW rules pass |
 | **6. Go-live** | Audit package, restore test, validation report | Pilot acceptance criteria are met |
+
+**Proposed order for Step 2**, each part with its screens and tests:
+
+1. Sign-in, packages, signing, product references, user needs, design inputs and outputs
+2. Risk Plan, Hazard List, FMEA lines and controls
+3. Protocols, test records, deviations and evidence upload
+4. Excel import and loading the pilot subsystem
+
+Parts 1 to 3 use invented data. Loading real data needs OD-2 and OD-3.
 
 After go-live, the first real change is run on the marketed product. The product in development then tests design control from a clean start.
 

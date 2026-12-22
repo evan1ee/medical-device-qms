@@ -41,7 +41,8 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **DES-1** | A design input cannot be released without a source and measurable acceptance criterion. |
 | **TST-1** | A test can start only against a released protocol revision. |
 | **TST-2** | A test records the exact protocol, tested item, equipment and evidence used. |
-| **TST-3** | A failed result stays failed. It is resolved by a deviation, retest or change. |
+| **TST-3** | A failed result stays failed. It needs a deviation, closed by someone other than the tester, before a retest or change can resolve it. |
+| **TST-4** | A result cannot be recorded as passed if a recorded value is outside its limit. |
 
 ## Risk
 

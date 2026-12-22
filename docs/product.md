@@ -11,7 +11,7 @@ Reduce the manual work of preparing design, risk and change records while keepin
 | Topic | Decision |
 |---|---|
 | Users | One company, 11–50 users in the first year |
-| Product | Hardware device without software |
+| Product | Hardware device without software; sterile, contacts the patient, not implantable |
 | Market and class | EU first; MDR Class IIa or IIb |
 | Manufacturing | Partly in-house, partly outsourced |
 | Current records | Word, Excel and folders |

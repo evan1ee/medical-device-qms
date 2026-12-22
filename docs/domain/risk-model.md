@@ -24,13 +24,16 @@ function or step → trigger → cause → hazardous situation → harm
 
 - **Trigger** is a failure, a use error, or *normal use with no failure*.
 - One failure with several harms has one line for each hazardous situation and harm.
+- Sterility and biocompatibility hazards are in the Hazard List like any other. External reports are attached as evidence.
 - Lines are marked **safety** or **quality only**. Quality-only lines don't enter the residual risk evaluation, and the marking needs a rationale.
 - Safety lines name the related hazard. This drives the hazard coverage check.
 
 ## Evaluation
 
 - Acceptability uses **severity and probability of harm** under a released Risk Plan.
-- RPN and detection may prioritize engineering work. They never determine safety acceptability.
+- Probability of harm has two parts: the probability of the hazardous situation, and the probability that it leads to harm. The Risk Plan defines how they combine.
+- The result is acceptable or not acceptable.
+- Severity, occurrence, detection and RPN values from imported FMEAs are read-only history. They are not reused as ratings and never determine safety acceptability.
 - Each evaluation pins its Risk Plan revision. New criteria make existing evaluations suspect.
 - An acceptable rating is not enough to stop. Each safety line records why further risk reduction is not appropriate. *This reflects our reading of the MDR and needs regulatory confirmation (OD-9).*
 - Benefit-risk analysis is recorded where the Risk Plan requires it.

@@ -94,7 +94,7 @@ A protocol and its test must often be completed against a design input that is s
 | **Design Output** | Usually points to an exact drawing, specification or part revision |
 | **Design Review** | Records participants, independence, scope, decisions and actions |
 | **Protocol** | Released before use |
-| **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status |
+| **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values |
 | **Deviation** | Explains a departure or failure and records its disposition |
 
 ## Documents

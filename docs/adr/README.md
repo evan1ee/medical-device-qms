@@ -18,5 +18,6 @@
 | [012](ADR-012-postgresql-17.md) | PostgreSQL 17 everywhere | Accepted |
 | [013](ADR-013-approvers-for-other-packages.md) | Approvers for baselines, protocols, Risk Plan and settings | Accepted; quality lead to confirm |
 | [014](ADR-014-kernel-implementation.md) | How the kernel enforces its rules | Accepted; quality lead to confirm permissions |
+| [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.
