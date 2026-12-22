@@ -25,6 +25,20 @@ Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-ex
 
 ### Choosing the pilot (OD-2)
 
+The owner chose **pilot part A** with **tolerance change 1**:
+
+| Point | Choice |
+|---|---|
+| Part | A holding or joining part with about 10 to 50 FMEA lines |
+| Change | One tolerance. It affected a design requirement, a risk and a test |
+| Originals | Drawing and FMEA before and after, change file, test protocol and report |
+| People | Someone who remembers the change, and an approver who wrote none of its records |
+| Expected path | Major, with three gates. Triage in the replay decides |
+
+These are the owner's statements; nobody has checked the originals yet. Real names and numbers stay in a record inside the company and never enter this repository.
+
+The choice was made against these criteria:
+
 - One mechanical part or small assembly, with about 10 to 50 FMEA lines
 - One finished dimension or tolerance change that affected at least one design input, one risk and one test
 - Approved originals that can still be found, including the drawing before and after
