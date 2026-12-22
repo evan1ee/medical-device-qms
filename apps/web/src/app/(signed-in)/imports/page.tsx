@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import { ActionForm } from '../../../components/action-form.tsx';
+import { ImportForm } from '../../../components/import-form.tsx';
 import { get } from '../../../lib/api.ts';
 import { time } from '../../../lib/kinds.ts';
 import type { Import, Listed, Me, Person } from '../../../lib/types.ts';
-import { importRecords } from '../../actions.ts';
 
 export default async function Imports() {
   const [imports, products, people, me] = await Promise.all([get<Import[]>('imports'), get<Listed[]>('products'), get<Person[]>('users'), get<Me>('me')]);
@@ -18,10 +17,10 @@ export default async function Imports() {
         <p><a className="button" href="/files/imports/template" download>Download template</a></p>
       </section>
       <section>
-        <h2>2. Import the file</h2>
-        <p className="soft">Every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first.</p>
+        <h2>2. Preview and import the file</h2>
+        <p className="soft">The preview shows what will happen before anything is stored. Then every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first.</p>
         {products.length === 0 ? <p>Enter a <Link href="/records/products/new">product</Link> first.</p> : (
-          <ActionForm action={importRecords} submit="Import">
+          <ImportForm>
             <div className="field"><label htmlFor="file">Excel file, up to 10 MB *</label><input id="file" name="file" type="file" accept=".xlsx" required /></div>
             <div className="field"><label htmlFor="productItemId">Product *</label><select id="productItemId" name="productItemId" required>{products.length > 1 && <option value="">Choose…</option>}{products.map((p) => <option key={p.item.id} value={p.item.id}>{p.item.key} {String((p.open ?? p.released)!.content.name)}</option>)}</select></div>
             {colleagues.length > 0 && (
@@ -30,7 +29,7 @@ export default async function Imports() {
                 <div className="choices">{colleagues.map((p) => <label key={p.id}><input type="checkbox" name="authorIds" value={p.id} /> {p.name}</label>)}</div>
               </fieldset>
             )}
-          </ActionForm>
+          </ImportForm>
         )}
       </section>
       <section className="scroll">

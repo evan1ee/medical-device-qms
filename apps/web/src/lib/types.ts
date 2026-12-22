@@ -11,6 +11,14 @@ export type Source = { importId: string; importKey: string; sheet: string; row: 
 export type Import = { id: string; key: string; fileName: string; authorIds: string[]; importedBy: string; importedAt: string; undoneBy: string | null; undoneAt: string | null; undoReason: string | null };
 export type ImportView = Import & { records: { itemId: string; key: string; type: string; status: string; source: Source }[] };
 export type Problem = { sheet: string; row: number | null; message: string };
+export type Preview = {
+  hash: string | null; problems: Problem[]; existing: { itemId: string; key: string; title: string; label: string; status: string; usedBy: { sheet: string; row: number }[] }[];
+  records: {
+    sheet: string; row: number; oldNumber: string; title: string; source: { document: string; documentRevision: string; place: string };
+    fields: { key: string; title: string; cell: string; written: string; value: string; conversion: string | null }[];
+    links: { title: string; to: { from: 'file'; sheet: string; row: number; number: string; title: string } | { from: 'system'; key: string; title: string } }[];
+  }[];
+};
 type Seen = { revisionId: string; hash: string };
 export type LinkState = 'current' | 'awaiting_release' | 'suspect';
 export type Link = { id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string; upstreamItemId: string; upstreamKey: string; state: LinkState; rationale: string | null; lastAssessment: Seen | null; upstreamReleased: Seen | null; upstreamOpen: Seen | null };

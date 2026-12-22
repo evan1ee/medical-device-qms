@@ -62,8 +62,9 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 
 | ID | Rule |
 |---|---|
-| **IMP-1** | An import creates all its drafts or none. It never releases anything. It is undone only as a whole. |
+| **IMP-1** | An import creates exactly the drafts its preview showed, or none. It never releases anything. It is undone only as a whole. |
 | **IMP-2** | Every imported record keeps its original document, revision and place. They never change, and approvers sign them with the record. |
+| **IMP-3** | An import refers to existing records only by system number, and only to one record of the right kind and product that is in use. A system number never changes. |
 
 ## Change
 

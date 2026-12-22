@@ -3,15 +3,16 @@ import writeExcelFile from 'write-excel-file/node';
 /** The fixed import template (ADR-018). Reading, checking and the downloadable file all use this one description. */
 export type SheetName = 'Parts' | 'User needs' | 'Design inputs' | 'Design outputs' | 'Hazards' | 'Risk controls' | 'FMEA lines';
 export type Column = { key: string; title: string; help: string; required?: true } & (
-  | { kind: 'text' | 'decimal' }
+  /** Decides which cell types are allowed. Only a date field takes a date. */
+  | { kind: 'text' | 'decimal' | 'date' }
   | { kind: 'choice'; options: [title: string, value: string][] }
-  /** Old numbers in the same file, or numbers of records already in the system. */
+  /** Rows of the same file by old number, or records in the system by their system number. */
   | { kind: 'refs'; to: SheetName; many: boolean }
   | { kind: 'fmea' });
 export type Sheet = { name: SheetName; columns: Column[] };
 
 const text = (key: string, title: string, help: string, required?: true): Column => ({ key, title, help, kind: 'text', ...(required ? { required } : {}) });
-const refs = (key: string, title: string, to: SheetName, many = true): Column => ({ key, title, kind: 'refs', to, many, help: many ? `Numbers from the sheet "${to}", separated by semicolons.` : `A number from the sheet "${to}".` });
+const refs = (key: string, title: string, to: SheetName, many = true): Column => ({ key, title, kind: 'refs', to, many, help: `${many ? 'Old numbers' : 'An old number'} from the sheet "${to}", or ${many ? 'system numbers' : 'the system number'} of records already in the system.${many ? ' Separate them with semicolons.' : ''}` });
 const oldNumber = text('oldNumber', 'Old number', 'The number in the original. If it has none, give the row a number here.', true);
 const reason = text('linkReason', 'Reason for the links', 'Why the linked records are right. Needed if the row has links.');
 const source = [text('document', 'Source document', 'The approved original this row comes from.', true), text('documentRevision', 'Source revision', 'The exact revision of the original.', true), text('place', 'Place in the source', 'For example a section, table or row.', true)];
@@ -29,11 +30,11 @@ export const sheets: Sheet[] = [
     refs('userNeeds', 'User needs', 'User needs'), refs('riskControls', 'Risk controls', 'Risk controls'), reason, ...source] },
   { name: 'Design outputs', columns: [oldNumber, text('title', 'Title', '', true), refs('part', 'Part number', 'Parts', false), text('documentNumber', 'Drawing or document number', ''), text('drawingRevision', 'Drawing or document revision', 'The exact revision.'), text('documentLocation', 'Location', 'The folder where this exact revision is kept.'),
     refs('designInputs', 'Design inputs', 'Design inputs'), reason, ...source] },
-  { name: 'FMEA lines', columns: [oldNumber, { key: 'fmea', title: 'FMEA', kind: 'fmea', required: true, help: 'The number or name of an FMEA already entered on screen.' }, text('functionOrStep', 'Function or step', '', true),
+  { name: 'FMEA lines', columns: [oldNumber, { key: 'fmea', title: 'FMEA', kind: 'fmea', required: true, help: 'The system number of an FMEA already entered on screen, such as FM-001.' }, text('functionOrStep', 'Function or step', '', true),
     { key: 'triggerType', title: 'What starts it', kind: 'choice', required: true, options: [['Failure', 'failure'], ['Use error', 'use_error'], ['Normal use', 'normal_use']], help: '' },
     text('trigger', 'Failure or use error', ''), text('cause', 'Cause', ''), text('hazardousSituation', 'Hazardous situation', ''), text('harm', 'Harm', ''), refs('hazard', 'Hazard', 'Hazards', false),
     { key: 'classification', title: 'Concerns', kind: 'choice', required: true, options: [['Safety', 'safety'], ['Quality only', 'quality_only']], help: '' }, text('classificationRationale', 'Reason if quality only', ''), refs('riskControls', 'Risk controls', 'Risk controls'), reason,
-    ...(['Severity', 'Occurrence', 'Detection', 'RPN'] as const).map((name) => text(`old${name}`, `Old ${name === 'RPN' ? name : name.toLowerCase()}`, 'Kept for reading only. People rate the risk again.')), ...source] },
+    ...(['Severity', 'Occurrence', 'Detection', 'RPN'] as const).map((name): Column => ({ key: `old${name}`, title: `Old ${name === 'RPN' ? name : name.toLowerCase()}`, kind: 'decimal', help: 'A number. Kept for reading only. People rate the risk again.' })), ...source] },
 ];
 export const INSTRUCTIONS = 'Instructions';
 export const heading = (c: Column) => (c.required ? `${c.title} *` : c.title);
@@ -42,7 +43,9 @@ const instructions = [
   'Copy records from the approved originals into the sheets that follow. Leave sheets you do not need empty.',
   'Enter the product, the Risk Plan and the FMEAs on screen first. This file does not create them.',
   'Do not rename, move or delete sheets or columns. Columns marked * must be filled in for every row.',
-  'Do not use merged cells or formulas. Paste values only.',
+  'Do not merge cells below the headings. Fill in every row, because a merged value is never copied to the rows it covers.',
+  'Do not use formulas. Paste values only. Cells that show an error, such as #REF!, are refused.',
+  'If a number means both a row of this file and a record in the system, write file: or system: before it, such as system:DI-001.',
   'Remove patient, complaint and other personal data first. The file is kept unchanged.',
   'If any row has an error, nothing is imported. Every error is listed with its sheet and row.',
 ];

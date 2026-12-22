@@ -1,6 +1,7 @@
 'use client';
 import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import type { FormState } from '../app/actions.ts';
+import { Problems } from './problems.tsx';
 
 type Props = { action: (state: FormState, data: FormData) => Promise<FormState>; submit: string; hidden?: Record<string, string>; quiet?: boolean; keep?: boolean; children?: ReactNode };
 
@@ -20,7 +21,7 @@ export function ActionForm({ action, submit, hidden = {}, quiet, keep, children 
       {Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       {children}
       {state.error && <p role="alert" className="error">{state.error}</p>}
-      {state.problems && state.problems.length > 0 && <div className="scroll"><table className="found"><thead><tr><th>Sheet</th><th>Row</th><th>What to correct</th></tr></thead><tbody>{state.problems.map((p, i) => <tr key={i}><td>{p.sheet}</td><td>{p.row ?? 'All'}</td><td>{p.message[0]!.toUpperCase() + p.message.slice(1)}</td></tr>)}</tbody></table></div>}
+      <Problems problems={state.problems ?? []} />
       <button className={quiet ? 'quiet' : ''} disabled={pending}>{pending ? 'Working…' : submit}</button>
     </form>
   );

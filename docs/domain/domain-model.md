@@ -113,7 +113,7 @@ A record that names a product or part can be released only if that product or pa
 
 ## Imported records
 
-An import turns one Excel file into drafts, as decided in [ADR-018](../adr/ADR-018-excel-import-and-pilot-data.md). Each draft keeps its old number and its source: the original document, revision and place. The rules are IMP-1 and IMP-2.
+An import turns one Excel file into drafts, as decided in [ADR-018](../adr/ADR-018-excel-import-and-pilot-data.md). Each draft keeps its old number and its source: the original document, revision and place. The rules are IMP-1 to IMP-3.
 
 ## Documents
 

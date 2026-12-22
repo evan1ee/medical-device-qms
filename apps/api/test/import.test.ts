@@ -11,7 +11,7 @@ import { holder, importFile, type Rows } from './import-file.ts';
 
 type Person = Extract<Actor, { kind: 'user' }>;
 let db: Awaited<ReturnType<typeof testDatabase>>, s: Services, excel: ExcelImport, who: Record<'ada' | 'eva' | 'quinn' | 'ben', Person>;
-let app: INestApplication, base: string, product: string;
+let app: INestApplication, base: string, product: string, fmea: string;
 const stored = new Map<string, Uint8Array>(), password = 'temporary-password';
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
@@ -26,18 +26,27 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   product = (await run((tx) => s.product.products.create(tx, { name: 'Holder', description: '' }))).itemId;
-  await run((tx) => s.risk.fmeas.create(tx, { productItemId: product, name: 'Holder design', type: 'design', scope: 'All' }));
+  fmea = await newFmea();
 });
 afterAll(async () => { await app?.close(); await db?.close(); });
 
 const run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = who.ada) => s.uow.run(actor, work);
-const load = async (rows: Rows, authorIds: string[] = []) => excel.run(who.ada, { fileName: 'old.xlsx', productItemId: product, authorIds }, await importFile(rows));
+const newFmea = async () => (await run((tx) => s.risk.fmeas.create(tx, { productItemId: product, name: 'Holder design', type: 'design', scope: 'All' }))).key;
+const newProduct = async () => { product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId; };
+const input = (authorIds: string[] = []) => ({ fileName: 'old.xlsx', productItemId: product, authorIds });
+const preview = async (rows: Rows) => excel.preview(input(), await importFile(rows));
+/** Previews a file and imports it. */
+async function load(rows: Rows, authorIds: string[] = []) {
+  const bytes = await importFile(rows), { hash, problems } = await excel.preview(input(authorIds), bytes);
+  if (!hash) throw new ImportRefused(problems);
+  return excel.run(who.ada, { ...input(authorIds), previewHash: hash }, bytes);
+}
 const view = (id: string) => s.uow.read((d) => s.imports.view(d, id));
 const refusal = (rows: Rows) => load(rows).then(() => [], (e) => { if (e instanceof ImportRefused) return e.problems.map((p) => `${p.sheet} ${p.row}: ${p.message}`); throw e; });
 const count = async () => Number((await db.owner.query('select (select count(*) from kernel.items) + (select count(*) from kernel.imports) + (select count(*) from kernel.audit_entries) as n')).rows[0].n);
 
 test('a file becomes linked drafts with new numbers', async () => {
-  const { id, records } = await load(holder());
+  const { id, records } = await load(holder(fmea));
   expect(records).toBe(7);
   const v = await view(id), of = (type: string) => v.records.find((r) => r.type === type)!;
   expect(v.records.every((r) => r.status === 'draft')).toBe(true);
@@ -50,8 +59,76 @@ test('a file becomes linked drafts with new numbers', async () => {
   expect((await s.uow.read((d) => s.design.inputs.list(d))).find((r) => r.item.id === of('design.input').itemId)).toMatchObject({ oldNumber: 'REQ-7', open: { content: { lowerLimit: '25.1' } } });
 });
 
+describe('the preview', () => {
+  test('IMP-1: shows records, links, conversions and sources, and stores nothing', async () => {
+    const need = (await view((await load({ 'User needs': [{ oldNumber: 'UN 5', statement: 'Quiet' }] })).id)).records[0]!, rows = holder(fmea), before = await count(), files = stored.size;
+    rows['Design inputs'][0]!.userNeeds = `UN 1; ${need.key}`;
+    rows['Design inputs'][0]!.place = ' Table 1 ';
+    const p = await preview(rows), record = p.records.find((r) => r.sheet === 'Design inputs')!;
+    expect(p).toMatchObject({ hash: expect.any(String), problems: [] });
+    expect(p.records.map((r) => [r.sheet, r.row, r.oldNumber])).toEqual([['Parts', 2, 'P-100'], ['User needs', 2, 'UN 1'], ['Hazards', 2, 'H1'], ['Risk controls', 2, 'M1'], ['Design inputs', 2, 'REQ-7'], ['Design outputs', 2, 'DO-1'], ['FMEA lines', 2, '1']]);
+    expect(record.source).toEqual({ document: 'DHF-1', documentRevision: 'C', place: 'Table 1' });
+    expect(record.links).toEqual([
+      { title: 'User needs', to: { from: 'file', sheet: 'User needs', row: 2, number: 'UN 1', title: 'The holder must not fall off.' } },
+      { title: 'User needs', to: { from: 'system', itemId: need.itemId, key: need.key, title: 'Quiet', label: 'A', status: 'draft' } },
+      { title: 'Risk controls', to: { from: 'file', sheet: 'Risk controls', row: 2, number: 'M1', title: 'Clip with 25 N holding force' } }]);
+    expect(record.fields.filter((f) => f.conversion)).toEqual([{ key: 'place', title: 'Place in the source', cell: 'M2', written: ' Table 1 ', value: 'Table 1', conversion: 'spaces removed' }]);
+    expect(p.records.at(-1)!.fields).toEqual(expect.arrayContaining([{ key: 'classification', title: 'Concerns', cell: 'J2', written: 'Safety', value: 'safety', conversion: 'choice' }]));
+    expect(p.existing.map((e) => [e.key, e.usedBy])).toEqual([[fmea, [{ sheet: 'FMEA lines', row: 2 }]], [need.key, [{ sheet: 'Design inputs', row: 2 }]]]);
+    expect([await count(), stored.size]).toEqual([before, files]);
+  });
+  test('shows the good rows and links next to the errors, but cannot be confirmed', async () => {
+    const rows = holder(fmea);
+    rows['Design inputs'][0]!.userNeeds = 'UN 1; UN 9';
+    expect(await preview(rows)).toMatchObject({ hash: null, problems: [{ sheet: 'Design inputs', row: 2 }], records: { length: 7 } });
+  });
+  test('IMP-1: only what was previewed is imported', async () => {
+    const need = (await view((await load({ 'User needs': [{ oldNumber: 'UN 5', statement: 'Quiet' }] })).id)).records[0]!;
+    const file = (statement: string) => importFile({ 'Design inputs': [{ ...holder()['Design inputs'][0]!, statement, riskControls: '', userNeeds: need.key }] }), bytes = await file('One'), { hash } = await excel.preview(input(), bytes);
+    const before = await count(), attempt = (over: Partial<ReturnType<typeof input>> = {}, b = bytes) => excel.run(who.ada, { ...input(), ...over, previewHash: hash! }, b);
+    await expect(attempt({}, await file('Two'))).rejects.toMatchObject({ rule: 'IMP-1' });
+    await expect(attempt({ authorIds: [who.ben.id] })).rejects.toMatchObject({ rule: 'IMP-1' });
+    expect(await count()).toBe(before);
+    const draft = (await s.uow.read((d) => s.items.open(d, need.itemId)))!;
+    await run((tx) => s.design.userNeeds.edit(tx, draft.id, { productItemId: product, statement: 'Loud', source: '' }, draft.contentHash));
+    await expect(attempt()).rejects.toThrow('a linked record changed after the preview');
+  });
+});
+
+describe('IMP-3: numbers of existing records', () => {
+  const refer = (userNeeds: string, extra: Rows = {}) => refusal({ ...extra, 'Design inputs': [{ ...holder()['Design inputs'][0]!, riskControls: '', userNeeds }] });
+  const existing = async (oldNumber: string) => (await view((await load({ 'User needs': [{ oldNumber, statement: 'Quiet' }] })).id)).records[0]!;
+  test('a reference needs the system number of the right kind of record, in use, in the same product', async () => {
+    const need = await existing('UN 5'), at = 'Design inputs 2: User needs: ';
+    expect(await refer('UN 5')).toEqual([`${at}UN 5 is the old number of ${need.key}; write ${need.key}`]);
+    expect(await refer(fmea)).toEqual([`${at}${fmea} is not a user need but an FMEA`]);
+    expect(await refer(`${need.key}; ${need.key}`)).toEqual([`${at}${need.key} is listed twice`]);
+    const approvers = (await db.owner.query("select key from kernel.items where type like 'access.%' limit 1")).rows[0].key;
+    expect(await refer(approvers)).toEqual([`${at}${approvers} is not a user need`]);
+    await run(async (tx) => s.items.discard(tx, (await s.items.open(tx.db, need.itemId))!.id, 'Not needed'));
+    expect(await refer(need.key)).toEqual([`${at}${need.key} is no longer in use`]);
+    const other = await existing('UN 6');
+    await newProduct();
+    expect(await refer(other.key)).toEqual([`${at}${other.key} belongs to another product`]);
+  });
+  test('a number that means both a row and a record must say which', async () => {
+    const need = await existing('UN 5'), rows = (userNeeds: string): Rows => ({ 'User needs': [{ oldNumber: need.key, statement: 'From the file' }], 'Design inputs': [{ ...holder()['Design inputs'][0]!, riskControls: '', userNeeds }] });
+    expect(await refusal(rows(need.key))).toEqual([`Design inputs 2: User needs: ${need.key} is both a row of this file and a record in the system; write file:${need.key} or system:${need.key}`]);
+    const target = async (n: string) => (await preview(rows(n))).records.find((r) => r.sheet === 'Design inputs')!.links[0]!.to;
+    expect(await target(`file:${need.key}`)).toMatchObject({ from: 'file', title: 'From the file' });
+    expect(await target(`system:${need.key}`)).toMatchObject({ from: 'system', title: 'Quiet' });
+  });
+  test('an old number never replaces a system number, not even one that looks the same', async () => {
+    const need = await existing('UN 5'), imported = await existing(need.key);
+    expect(imported.key).not.toBe(need.key);
+    expect(imported.source.oldNumber).toBe(need.key);
+    expect((await s.uow.read((d) => s.items.byKey(d, need.key))).id).toBe(need.itemId);
+    for (const pool of [db.app, db.owner]) await expect(pool.query(`update kernel.items set key = 'UN 5' where id = '${need.itemId}'`)).rejects.toThrow(/IMP-3/);
+  });
+});
+
 test('RSK-3: ratings from an old FMEA are kept for reading and never become ratings', async () => {
-  const line = (await view((await load(holder())).id)).records.find((r) => r.type === 'risk.fmea_line')!;
+  const line = (await view((await load(holder(fmea))).id)).records.find((r) => r.type === 'risk.fmea_line')!;
   expect(line.source.oldRatings).toEqual({ severity: '7', occurrence: '3', detection: '2', rpn: '42' });
   const revision = (await s.uow.read((d) => s.items.history(d, line.itemId))).revisions[0]!;
   expect(revision.content).toMatchObject({ initialSeverity: null, initialSituation: null, initialHarm: null, residualSeverity: null, residualSituation: null, residualHarm: null });
@@ -60,18 +137,18 @@ test('RSK-3: ratings from an old FMEA are kept for reading and never become rati
 
 describe('IMP-1: an import creates all its drafts or nothing', () => {
   test('one wrong reference stops everything, and every error is listed', async () => {
-    const before = await count(), files = stored.size, rows = holder();
+    const before = await count(), files = stored.size, rows = holder(fmea);
     rows['Design inputs'][0]!.userNeeds = 'UN 1; UN 9';
-    rows['FMEA lines'][0]!.fmea = 'Unknown';
+    rows['FMEA lines'][0]!.fmea = 'Holder design';
     rows['FMEA lines'][0]!.hazard = 'H7';
-    expect(await refusal(rows)).toEqual(['Design inputs 2: User needs: UN 9 is not in the sheet "User needs" and not in the system', 'FMEA lines 2: FMEA: "Unknown" is not an FMEA of this product; enter it on screen first', 'FMEA lines 2: Hazard: H7 is not in the sheet "Hazards" and not in the system']);
+    expect(await refusal(rows)).toEqual(['Design inputs 2: User needs: UN 9 is not in the sheet "User needs" and not in the system', 'FMEA lines 2: FMEA: Holder design is not the system number of an FMEA; enter the FMEA on screen first and write its number, such as FM-001', 'FMEA lines 2: Hazard: H7 is not in the sheet "Hazards" and not in the system']);
     expect(await count()).toBe(before);
     expect(stored.size).toBe(files);
   });
   test('a failure halfway leaves nothing behind', async () => {
     const before = await count();
     await db.owner.query(`create function pg_temp.fail() returns trigger language plpgsql as 'begin raise exception ''simulated''; end'; create trigger fail before insert on risk.fmea_lines for each row execute function pg_temp.fail()`);
-    await expect(load(holder())).rejects.toThrow();
+    await expect(load(holder(fmea))).rejects.toThrow();
     await db.owner.query('drop trigger fail on risk.fmea_lines');
     expect(await count()).toBe(before);
   });
@@ -79,15 +156,15 @@ describe('IMP-1: an import creates all its drafts or nothing', () => {
     const need: Rows = { 'User needs': holder()['User needs'] };
     const first = await view((await load(need)).id);
     expect(await refusal(need)).toEqual([`User needs 2: UN 1 was already imported as ${first.records[0]!.key}`]);
-    product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId;
+    await newProduct();
     await load(need);
   });
   test('a later file can refer to records in the system by their new number, within the same product', async () => {
     const need = (await view((await load({ 'User needs': holder()['User needs'] })).id)).records[0]!, input: Rows = { 'Design inputs': [{ ...holder()['Design inputs'][0]!, riskControls: '', userNeeds: need.key }] };
     const imported = (await view((await load(input)).id)).records[0]!;
     expect((await s.uow.read((d) => s.trace.around(d, imported.itemId))).upstream.map((l) => l.upstreamKey)).toEqual([need.key]);
-    product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId;
-    expect(await refusal(input)).toEqual([expect.stringContaining(`${need.key} is not in the sheet`)]);
+    await newProduct();
+    expect(await refusal(input)).toEqual([`Design inputs 2: User needs: ${need.key} belongs to another product`]);
   });
   test('hundreds of rows are imported in reasonable time', async () => {
     const start = Date.now();
@@ -99,14 +176,14 @@ describe('IMP-1: an import creates all its drafts or nothing', () => {
 describe('undoing an import', () => {
   const undo = (id: string, reason = 'Wrong column') => run((tx) => s.imports.undo(tx, id, reason));
   test('discards every draft, keeps the history and allows the corrected file', async () => {
-    const { id } = await load(holder());
+    const { id } = await load(holder(fmea));
     await expect(undo(id, ' ')).rejects.toThrow('a reason is required');
     await undo(id);
     const v = await view(id);
     expect(v).toMatchObject({ undoReason: 'Wrong column', undoneBy: who.ada.id });
     expect(v.records.map((r) => r.status)).toEqual(Array(7).fill('discarded'));
     await expect(undo(id)).rejects.toThrow('already undone');
-    expect((await load(holder())).records).toBe(7);
+    expect((await load(holder(fmea))).records).toBe(7);
   });
   test('is refused once someone changed, linked, used or packed a draft', async () => {
     const need = async () => { const { id } = await load({ 'User needs': [{ oldNumber: `N${Math.random()}`, statement: 'x' }] }); const r = (await view(id)).records[0]!, revision = (await s.uow.read((d) => s.items.open(d, r.itemId)))!; return { id, key: r.key, revision }; };
@@ -180,21 +257,27 @@ test('over HTTP: template, import, listed errors and download', async () => {
   const json = (path: string, body: unknown) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   await json('change-password', { username: 'ada', currentPassword: password, newPassword: 'ada-own-password' });
   const { token } = await (await json('sign-in', { username: 'ada', password: 'ada-own-password' })).json() as { token: string }, headers = { authorization: `Bearer ${token}` };
-  const send = async (bytes: Uint8Array<ArrayBuffer>, authorIds: string[] = []) => {
+  const send = async (bytes: Uint8Array<ArrayBuffer>, authorIds: string[] = [], previewHash?: string) => {
     const form = new FormData();
     form.append('name', 'Übersicht.xlsx'); form.append('productItemId', product);
     for (const a of authorIds) form.append('authorIds', a);
+    if (previewHash) form.append('previewHash', previewHash);
     form.append('file', new Blob([bytes]), 'x');
-    return fetch(`${base}imports`, { method: 'POST', headers, body: form });
+    return fetch(`${base}imports${previewHash ? '' : '/preview'}`, { method: 'POST', headers, body: form });
   };
   const template = await fetch(`${base}imports/template`, { headers });
   expect(template.headers.get('content-disposition')).toContain('qms-import-template.xlsx');
   const empty = await send(new Uint8Array(await template.arrayBuffer()));
-  expect([empty.status, await empty.json()]).toEqual([422, { message: 'nothing was imported, because of one error', problems: [{ sheet: 'All sheets', row: null, message: 'the file has no records' }] }]);
-  expect((await send(new Uint8Array([1, 2, 3]))).status).toBe(422);
-  const file = await importFile(holder());
+  const none = { problems: [{ sheet: 'All sheets', row: null, message: 'the file has no records' }] };
+  expect([empty.status, await empty.json()]).toEqual([200, { hash: null, records: [], existing: [], ...none }]);
+  const refused = await send(await importFile({}), [], 'x');
+  expect([refused.status, await refused.json()]).toEqual([422, { message: 'nothing was imported, because of one error', ...none }]);
+  expect(await (await send(new Uint8Array([1, 2, 3]))).json()).toMatchObject({ hash: null, problems: [{ sheet: 'File' }] });
+  const file = await importFile(holder(fmea));
   for (const authors of [[], [who.ben.id], [who.ben.id, who.eva.id]]) {
-    const r = await send(file, authors);
+    const { hash } = await (await send(file, authors)).json() as { hash: string };
+    expect((await send(file, authors, 'guessed')).status).toBe(409);
+    const r = await send(file, authors, hash);
     expect(r.status).toBe(201);
     const { id } = await r.json() as { id: string }, back = await fetch(`${base}imports/${id}/content`, { headers });
     expect(back.headers.get('content-disposition')).toContain('%C3%9Cbersicht.xlsx');

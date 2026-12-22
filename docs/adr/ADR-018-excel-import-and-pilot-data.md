@@ -1,6 +1,6 @@
 # ADR-018: How existing records are imported and the pilot baseline is loaded
 
-**Status:** Accepted, except the details listed as proposed · **Date:** 2026-12-22
+**Status:** Accepted · **Date:** 2026-12-22
 
 ## Context
 
@@ -18,9 +18,28 @@
 8. **Older test reports are uploaded as evidence files.** The control conclusion explains why each is still valid. No test record is created for them.
 9. **The pilot baseline gets a new design review**, with the old minutes attached. DES-2 has no exception for imports.
 10. **The Risk Owner enters the real Risk Plan on screen.** It is released before the risk records.
-11. **Real pilot data is loaded only on a test installation inside the company**, with backups. It never enters the code repository or a development workspace.
+11. **A preview comes before every import.** It shows the records to create, the existing records to link, converted values, errors and source locations. It stores nothing. The import must match the preview, or a new preview is needed.
+12. **Real pilot data is loaded only on a test installation inside the company**, with backups. It never enters the code repository or a development workspace.
+
+### How a file is read
+
+- **Merged cells** are allowed in a title above the headings, and where they don't touch the template's columns. They are errors among the records or across headings. A merged value is never copied to other rows.
+- **Formulas and Excel error values** are errors everywhere in the file. Formulas are never evaluated.
+- **Cell types follow the field.** A date is accepted only in a date field, of which the template has none yet. Old ratings must be numbers.
+- **Links within the file** use the old numbers of its rows and need a reason.
+- **Links to existing records** use the system number only, also for the FMEA of a line. The kind of record, its product and whether it is in use are checked. If a number means both a row and an existing record, the file must say `file:` or `system:`.
+
+### What is kept
+
+- The uploaded Excel file, unchanged and with its hash.
+- The source and the old severity, occurrence, detection and RPN values of each record, read-only. Approvers sign them with the record. If a record was edited after the import, the approval page says so.
+- The old number. If the original has none, the row gets one in the file.
+
+All drafts of an import can be added to a package in one step.
 
 ## Consequences
+
+- An old rating that isn't a number, such as "high", cannot be imported. It stays only in the original document.
 
 - Approvers carry the full checking effort. If they sign without comparing, the system cannot tell.
 - The design review needs a participant who is neither the importer nor a named author.
@@ -39,15 +58,7 @@
 - **Updating existing drafts from a new file:** it could overwrite edits made on screen. **Correcting only on screen:** slow after a systematic mistake.
 - **Entering old tests as test records:** someone would sign today for work done earlier, perhaps by another person. **Repeating them:** cost without new knowledge.
 - **Accepting old review minutes alone:** needs an exception to DES-2.
+- **Importing without a preview:** wrong links or values would be found only in the drafts. **Keeping the previewed file on the server until it is confirmed:** untrusted files would be stored without need. The file is sent again instead, and a hash shows that nothing changed.
+- **Finding records by name or old number:** neither is unique.
+- **Filling merged cells down:** the system would guess what the author meant.
 - **Loading pilot data in a cloud test system:** provider, access and data rules are not settled.
-
-## Details still proposed
-
-- Links in the template need a reason, like links made on screen.
-- Old severity, occurrence, detection and RPN values are kept with the source, read-only.
-- The source is part of what approvers sign. If a record was edited after the import, the approval page says so.
-- The uploaded Excel file is kept with its hash as the record of the import.
-- An original without a number gets one in the file. It is then shown as the old number.
-- Merged cells, formulas, error values and values that Excel turned into dates are errors, because reading them could silently lose data.
-- A later file can link to records already in the system by their new number.
-- All drafts of an import can be added to a package in one step.

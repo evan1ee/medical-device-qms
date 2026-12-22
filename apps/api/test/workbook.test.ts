@@ -1,14 +1,14 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
-import { readRows } from '../src/import/rows.ts';
-import { sheets, templateFile } from '../src/import/template.ts';
+import { convert, readRows } from '../src/import/rows.ts';
+import { sheets, templateFile, type Column } from '../src/import/template.ts';
 import { readWorkbook } from '../src/import/workbook.ts';
 import { holder, importFile, type Rows } from './import-file.ts';
 
 const problems = async (bytes: Uint8Array) => { const w = await readWorkbook(bytes); return [...w.problems, ...(w.problems.some((p) => p.row === null) ? [] : readRows(w.sheets).problems)].map((p) => `${p.sheet} ${p.row}: ${p.message}`); };
 const changed = async (change: (r: Required<Rows>) => void) => { const r = holder(); change(r); return problems(await importFile(r)); };
 /** Edits the stored XML of the first sheet, "Parts". */
-const damaged = async (edit: (xml: string) => string) => { const files = unzipSync(await importFile(holder())), path = 'xl/worksheets/sheet1.xml'; files[path] = strToU8(edit(strFromU8(files[path]!))); return zipSync(files); };
+const damaged = async (edit: (xml: string) => string, titleRows = 0) => { const files = unzipSync(await importFile(holder(), titleRows)), path = 'xl/worksheets/sheet1.xml'; files[path] = strToU8(edit(strFromU8(files[path]!))); return zipSync(files); };
 const cell = (xml: string) => damaged((x) => x.replace('</row></sheetData>', `${xml}</row></sheetData>`));
 
 test('the empty template can be read back and has no records', async () => {
@@ -35,15 +35,35 @@ describe('every error is listed with its sheet and row', () => {
     ]);
   });
   test('values that Excel changed', async () => {
-    expect((await changed((r) => Object.assign(r['Parts'][0]!, { documentRevision: new Date(), name: true, place: 1.1 }))).join('\n')).toMatch(/Name: Excel turned this into TRUE[\s\S]*Source revision: Excel turned this into a date[\s\S]*Place in the source: 1.1 is stored as a number/);
+    expect((await changed((r) => Object.assign(r['Parts'][0]!, { name: true, place: 1.1 }))).join('\n')).toMatch(/Name: this cell holds TRUE or FALSE[\s\S]*Place in the source: 1.1 is stored as a number/);
   });
+  test('date cells in text, identifier and numeric risk fields', async () => {
+    const day = new Date('2026-03-01');
+    expect(await changed((r) => { Object.assign(r['Parts'][0]!, { oldNumber: day, name: day, documentRevision: day }); Object.assign(r['FMEA lines'][0]!, { oldSeverity: day, oldRPN: day }); r['Design inputs'][0]!.lowerLimit = day; })).toEqual([
+      ...['Part number', 'Name', 'Source revision'].map((c) => `Parts 2: ${c}: this cell is formatted as a date, but the field takes text; correct its format and enter it again`),
+      ...['Design inputs 2: Lower limit', 'FMEA lines 2: Old severity', 'FMEA lines 2: Old RPN'].map((c) => `${c}: this cell is formatted as a date, but the field takes a number; correct its format and enter it again`),
+    ]);
+  });
+  test('old ratings that are not numbers', async () => expect(await changed((r) => { r['FMEA lines'][0]!.oldSeverity = 'high'; })).toEqual(['FMEA lines 2: Old severity: "high" is not a number such as 25.5']));
   test('line numbers may start again in another FMEA, but not in the same one', async () => {
     expect(await changed((r) => r['FMEA lines'].push({ ...r['FMEA lines'][0]!, fmea: 'Process' }))).toEqual([]);
     expect(await changed((r) => r['FMEA lines'].push(r['FMEA lines'][0]!))).toEqual(['FMEA lines 3: 1 is already used in row 2']);
   });
-  test('what the reader would silently drop: formulas, error values and merged cells', async () => {
+  test('formulas and error values, also without a stored value or copied as text', async () => {
     expect(await problems(await cell('<c r="B3"><f>A1</f></c><c r="C3" t="e"><v>#REF!</v></c>'))).toEqual(expect.arrayContaining(['Parts 3: cell B3 has a formula; paste its value instead', 'Parts 3: cell C3 shows an error; correct it']));
-    expect(await problems(await damaged((x) => x.replace('</sheetData>', '</sheetData><mergeCells count="1"><mergeCell ref="B2:B5"/></mergeCells>')))).toEqual(['Parts 2: the cells B2:B5 are merged; unmerge them and fill in every row']);
+    expect(await problems(await cell('<c r="B3"><f>A1</f><v>7</v></c><c r="C3"><f t="shared" si="0"/><v>7</v></c>'))).toEqual(expect.arrayContaining([expect.stringMatching(/cell B3 has a formula/), expect.stringMatching(/cell C3 has a formula/)]));
+    expect(await changed((r) => { r['Parts'][0]!.name = '#N/A'; })).toEqual(['Parts 2: Name: #N/A is an Excel error; correct it']);
+  });
+  test('merged cells among the records or across headings, but not in a title', async () => {
+    const merged = (area: string, titleRows = 0) => damaged((x) => x.replace('</sheetData>', `</sheetData><mergeCells count="1"><mergeCell ref="${area}"/></mergeCells>`), titleRows).then(problems);
+    expect(await merged('B2:B5')).toEqual(['Parts 2: the cells B2:B5 are merged; unmerge them and fill in every row']);
+    expect(await merged('A1:A2')).toEqual(['Parts 2: the cells A1:A2 are merged; unmerge them and fill in every row']); // Reaches into the records.
+    expect(await merged('A1:B1')).toEqual(['Parts 1: the headings A1:B1 are merged, so their columns are unclear; unmerge them']);
+    for (const [area, titleRows] of [['A1:E1', 1], ['A1:E2', 2], ['A2:C2', 2], ['F1:H1', 0]] as const) expect(await merged(area, titleRows)).toEqual([]);
+  });
+  test('a title may stand above the headings, a record may not', async () => {
+    expect(await problems(await importFile(holder(), 2))).toEqual([]);
+    expect(await problems(await damaged((x) => x.replace(/(<c r="A1"[\s\S]*?<\/c>)/, '$1<c r="B1"><v>5</v></c>'), 1))).toEqual(['Parts 1: only a title may stand above the headings']);
   });
   test('a changed template', async () => {
     expect(await problems(await damaged((x) => x.replace(/<c r="A1"[\s\S]*?<\/c>/, '')))).toEqual([expect.stringMatching(/^Parts 1: column 1 must be "Part number \*"/)]);
@@ -70,5 +90,20 @@ describe('untrusted files', () => {
     const start = Date.now();
     await problems(await damaged(() => `<worksheet><sheetData>${'<c '.repeat(2_000_000)}`)).catch(() => {});
     expect(Date.now() - start).toBeLessThan(5000);
+  });
+});
+
+describe('cell types follow the field', () => {
+  const field = (kind: 'text' | 'decimal' | 'date'): Column => ({ key: 'x', title: 'X', help: '', kind });
+  test('a date field takes a date, and nothing else', () => {
+    // The template has no date field yet. The rule is ready for the first one.
+    expect(convert(field('date'), new Date('2026-03-01'))).toEqual({ value: '2026-03-01', conversion: 'date' });
+    expect(convert(field('date'), '2026-03-01')).toEqual({ value: '2026-03-01', conversion: null });
+    for (const cell of [new Date('2026-03-01T13:30:00Z'), '2026-02-30', '1 March', 46082, true]) expect(convert(field('date'), cell)).toHaveProperty('problem');
+  });
+  test('every change to a value is reported', () => {
+    expect(convert(field('text'), ' x ')).toEqual({ value: 'x', conversion: 'spaces removed' });
+    expect(convert(field('text'), 7)).toEqual({ value: '7', conversion: 'number to text' });
+    expect(convert(field('decimal'), 25.1)).toEqual({ value: '25.1', conversion: null });
   });
 });

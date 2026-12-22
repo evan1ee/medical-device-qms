@@ -9,8 +9,12 @@ import { attachment, id, main } from './records.ts';
 import { Services } from './services.ts';
 
 const details = z.strictObject({ name: z.string().min(1).max(255), productItemId: id, /** Colleagues who also count as authors. */ authorIds: z.union([id, z.array(id).max(50)]).optional() });
+/** The hash shows that the person saw a preview of exactly this import. */
+const confirmed = details.extend({ previewHash: z.string().min(1).max(100) });
 const reason = z.strictObject({ reason: main }), chosen = z.strictObject({ importId: id });
-const maxFileBytes = 10 * 1024 * 1024;
+const file = () => FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 60, fieldSize: 20_000 } });
+type Uploaded = { buffer: Uint8Array };
+const input = (b: z.infer<typeof details>) => ({ fileName: b.name, productItemId: b.productItemId, authorIds: [b.authorIds ?? []].flat() });
 
 /** Importing existing records from the Excel template. */
 @ApiBearerAuth()
@@ -24,11 +28,17 @@ export class ImportController {
   async template() { return new StreamableFile(await templateFile(), attachment('qms-import-template.xlsx')); }
   @Get('imports/:id') view(@Param('id', { schema: id }) importId: string) { return this.s.uow.read((db) => this.s.imports.view(db, importId)); }
 
-  @Post('imports') @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxFileBytes, files: 1, fields: 60, fieldSize: 20_000 } }))
-  async run(@CurrentSession() u: Session, @Body({ schema: details }) b: z.infer<typeof details>, @UploadedFile() file?: { buffer: Uint8Array }) {
+  /** Shows what an import would do. It stores nothing. */
+  @Post('imports/preview') @HttpCode(200) @ApiConsumes('multipart/form-data') @UseInterceptors(file())
+  preview(@Body({ schema: details }) b: z.infer<typeof details>, @UploadedFile() file?: Uploaded) {
+    if (!file) throw new BadRequestException('choose a file');
+    return this.#excel.preview(input(b), file.buffer);
+  }
+  @Post('imports') @ApiConsumes('multipart/form-data') @UseInterceptors(file())
+  async run(@CurrentSession() u: Session, @Body({ schema: confirmed }) b: z.infer<typeof confirmed>, @UploadedFile() file?: Uploaded) {
     if (!file) throw new BadRequestException('choose a file');
     try {
-      return await this.#excel.run(u.actor, { fileName: b.name, productItemId: b.productItemId, authorIds: [b.authorIds ?? []].flat() }, file.buffer);
+      return await this.#excel.run(u.actor, { ...input(b), previewHash: b.previewHash }, file.buffer);
     } catch (e) {
       if (e instanceof ImportRefused) throw new UnprocessableEntityException({ message: e.message, problems: e.problems });
       throw e;

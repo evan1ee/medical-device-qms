@@ -21,6 +21,6 @@
 | [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
 | [016](ADR-016-risk-records.md) | How risk records are structured and released | Accepted |
 | [017](ADR-017-tests-evidence-and-reviews.md) | How tests, evidence, control conclusions and design reviews work | Accepted |
-| [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted; details to confirm |
+| [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

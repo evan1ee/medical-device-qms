@@ -429,22 +429,34 @@ test('nothing is readable after signing out', async () => {
 
 test('existing records are imported from Excel, and approvers see where each one comes from', async () => {
   const old = await create(ada, 'Products', 'product', { 'Name': 'Old holder' });
-  await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Old FMEA', 'Scope': 'All' }, { 'Product': `${old} Old holder` });
-  const rows = holder(), good = { ...rows, 'FMEA lines': rows['FMEA lines'].map((l) => ({ ...l, fmea: 'Old FMEA' })) };
+  const fmea = await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Old FMEA', 'Scope': 'All' }, { 'Product': `${old} Old holder` });
   const send = async (bytes: Uint8Array) => {
     await ada.getByLabel('Excel file').setInputFiles({ name: 'old records.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
     await ada.getByLabel('Product *').selectOption({ label: `${old} Old holder` });
-    await ada.getByRole('button', { name: 'Import', exact: true }).click();
+    await ada.getByRole('button', { name: 'Preview' }).click();
   };
   await nav(ada, 'Import');
   const [template] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Download template' }).click()]);
   expect(template.suggestedFilename()).toBe('qms-import-template.xlsx');
   await ada.getByLabel('Eva Engineer').check();
-  await send(await importFile({ ...rows, 'Hazards': [] })); // The FMEA is unknown and the hazard is missing.
-  await ada.locator('p[role=alert]', { hasText: 'Nothing was imported, because of 2 errors.' }).waitFor();
+  await send(await importFile({ ...holder('Old FMEA'), 'Hazards': [] })); // An FMEA is named by its number, and the hazard is missing.
+  await ada.locator('p[role=alert]', { hasText: 'Correct 2 errors and preview it again.' }).waitFor();
+  expect(await ada.getByRole('button', { name: /^Import \d/ }).count()).toBe(0);
   await ada.getByRole('cell', { name: /H1 is not in the sheet "Hazards"/ }).waitFor();
   await shot(ada, 'import-errors');
-  await send(await importFile(good));
+  await send(await importFile(holder(fmea)));
+  const preview = ada.getByRole('region', { name: 'Preview' });
+  await preview.getByText('No errors. Nothing is stored yet.').waitFor();
+  await preview.getByRole('row', { name: new RegExp(`${fmea} Old FMEA`) }).waitFor();
+  await preview.getByText('Design inputs, row 2: REQ-7').click();
+  await preview.getByText('Source: DHF-1, revision C, Table 1').filter({ visible: true }).waitFor();
+  await preview.getByText('Show converted values').click();
+  await shot(ada, 'import-preview');
+  await ada.getByLabel('Quinn Quality').check(); // Any change needs a new preview.
+  expect(await preview.count()).toBe(0);
+  await ada.getByLabel('Quinn Quality').uncheck();
+  await ada.getByRole('button', { name: 'Preview' }).click();
+  await ada.getByRole('button', { name: 'Import 7 records' }).click();
   await ada.getByRole('heading', { name: /IMP-001 old records.xlsx/ }).waitFor();
   expect(await ada.getByRole('main').getByText('Eva Engineer').count()).toBe(1); // The first choice was kept.
   await shot(ada, 'import');
