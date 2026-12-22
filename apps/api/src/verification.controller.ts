@@ -23,6 +23,7 @@ const review = z.strictObject({
   actions: z.array(z.strictObject({ id: id.nullable(), text: main, ownerId: id, dueOn: day, blocking: z.boolean() })).max(200),
 });
 const protocolEdit = edit(protocol), testEdit = edit(testEntries), deviationEdit = edit(z.strictObject(deviationEntries)), reviewEdit = edit(review);
+const confirmation = z.strictObject({ revisionId: id, contentHash: z.string().max(100), rationale: main });
 const closure = z.strictObject({ outcome: main });
 
 /** Protocols, tests, deviations and design reviews. */
@@ -48,5 +49,7 @@ export class VerificationController extends RecordRoutes {
   @Post('design-reviews') createReview(@CurrentSession() u: Session, @Body({ schema: review }) b: z.infer<typeof review>) { return this.s.uow.run(u.actor, (tx) => this.s.reviews.create(tx, b)); }
   @Put('design-reviews/versions/:id') @HttpCode(204) editReview(@CurrentSession() u: Session, @Param('id', { schema: id }) v: string, @Body({ schema: reviewEdit }) b: z.infer<typeof reviewEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.reviews.edit(tx, v, b.content, b.basedOn)); }
   @Get('review-actions') actions() { return this.s.uow.read((db) => this.s.reviews.actions(db)); }
+  @Get('design-reviews/:id/reviewed-records') reviewed(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.reviews.reviewed(db, r)); }
+  @Post('design-reviews/:id/confirmations') @HttpCode(204) confirmChange(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: confirmation }) b: z.infer<typeof confirmation>) { return this.s.uow.run(u.actor, (tx) => this.s.reviews.confirmChange(tx, { ...b, reviewId: r })); }
   @Post('design-reviews/:id/actions/:actionId/closure') @HttpCode(204) closeAction(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Param('actionId', { schema: id }) a: string, @Body({ schema: closure }) b: z.infer<typeof closure>) { return this.s.uow.run(u.actor, (tx) => this.s.reviews.closeAction(tx, r, a, b.outcome)); }
 }

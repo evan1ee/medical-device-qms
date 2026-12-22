@@ -39,6 +39,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | ID | Rule |
 |---|---|
 | **DES-1** | A design input cannot be released without a source and measurable acceptance criterion. |
+| **DES-2** | A design input or output in a baseline or major change is released only if a signed design review covers its exact content, or an independent participant confirmed the change since. |
 | **TST-1** | A test can start only against a released protocol revision. |
 | **TST-2** | A test records the exact protocol, tested item, equipment and evidence used. |
 | **TST-3** | A failed result stays failed. It needs a deviation, closed by someone other than the tester, before a retest or change can resolve it. |
@@ -55,6 +56,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **RSK-5** | Every control has an assessment of new hazards. |
 | **RSK-6** | Overall residual risk is a human conclusion, never a calculated one. |
 | **RSK-7** | Every safety line has a rationale on further risk reduction. |
+| **RSK-8** | Once a product has a released overall evaluation, a hazard or safety line it has not considered is released only together with an updated evaluation. |
 
 ## Change
 

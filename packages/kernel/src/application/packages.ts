@@ -12,7 +12,8 @@ import type { TraceService } from './trace.ts';
 
 export type Package = typeof packages.$inferSelect;
 /** Returns readable problems for items about to be released. */
-export type ReleaseBlocker = (db: Db, itemIds: string[]) => Promise<string[]>;
+export type Releasing = { kind: PackageKind; path: ChangePath | null; entries: Pick<Entry, 'item' | 'revision'>[] };
+export type ReleaseBlocker = (db: Db, releasing: Releasing) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
 
 export class PackageService {
@@ -237,8 +238,7 @@ export class PackageService {
       }
     }
     for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
-    const releasingItems = entries.filter((e) => e.entry.action === 'release').map((e) => e.item.id);
-    for (const blocker of this.#blockers) problems.push(...(await blocker(db, releasingItems)));
+    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, entries: entries.filter((e) => e.entry.action === 'release') })));
     // TRC-5: links from the released items, and links to them from items that stay as they are.
     for (const l of await this.#trace.links(db, { dependentRevisionIds: [...releasing] }, projected)) if (l.state === 'suspect') problems.push(`${l.dependentKey} has a suspect link to ${l.upstreamKey} (TRC-5)`);
     for (const l of await this.#trace.links(db, { upstreamItemIds: [...projected.keys()] }, projected)) {

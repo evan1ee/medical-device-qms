@@ -116,11 +116,15 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByRole('button', { name: 'Add draft' }).click(); // The product is the only draft left.
   await ada.getByRole('heading', { level: 3, name: new RegExp(product) }).waitFor();
   await ada.getByRole('button', { name: 'Submit for review' }).click();
-  await ada.getByText('Waiting for approvals.').waitFor();
+  await ada.locator('p[role=alert]', { hasText: `${input} needs a signed design review` }).waitFor();
   const url = ada.url();
+  [eva, quinn] = [await signIn('eva'), await signIn('quinn')];
+  await review('First review', input);
+  await ada.goto(url);
+  await ada.getByRole('button', { name: 'Submit for review' }).click();
+  await ada.getByText('Waiting for approvals.').waitFor();
   expect(await ada.locator('#meaning option').allInnerTexts()).toEqual(['Reviewed, not an approval', 'Authored']); // Ada is no approver.
 
-  [eva, quinn] = [await signIn('eva'), await signIn('quinn')];
   await sign(eva, url, 'eva', 'Approved for Engineering');
   await shot(eva, 'signing');
   await sign(quinn, url, 'quinn', 'Approved for Quality');
@@ -249,6 +253,20 @@ async function signRecord(page: Page, url: string, name: string) {
   await page.getByRole('button', { name: 'Sign', exact: true }).click();
   await page.waitForURL(url);
 }
+/** A design review with Quinn as the independent participant. */
+async function review(title: string, key: string): Promise<string> {
+  await nav(ada, 'Design reviews');
+  await ada.getByRole('link', { name: 'New design review' }).click();
+  await ada.getByLabel('Product').selectOption({ index: 1 });
+  await ada.getByLabel('Title').fill(title); await ada.getByLabel('Date', { exact: true }).fill('2026-03-01'); await ada.getByLabel('Scope').fill(key); await ada.getByLabel('Decisions').fill('Go on, and add a radius to any clip');
+  await ada.getByLabel(new RegExp(key)).first().check();
+  await ada.getByLabel('Participant 1').selectOption({ label: 'Quinn Quality' });
+  await ada.getByRole('button', { name: 'Create review' }).click();
+  await ada.waitForURL(/quality-records/);
+  await signRecord(quinn, ada.url(), 'quinn');
+  await quinn.locator('h1 .badge.complete').waitFor();
+  return ada.url();
+}
 async function release(title: string, keys: string[], functions = ['Engineering', 'Quality']) {
   const url = await submit(ada, title, keys);
   for (const f of functions) await (f === 'Quality' ? sign(quinn, url, 'quinn', 'Approved for Quality') : sign(eva, url, 'eva', `Approved for ${f}`));
@@ -262,6 +280,17 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await link(ada, 'DI-001');
   const protocol = await create(ada, 'Protocols', 'protocol', { 'Title': 'Pull test', 'Method': 'Pull until it slips', 'Number of samples': '2', 'Why this number': 'Example only' }, { 'Product': holder });
   await link(ada, 'DI-001');
+  // The drawing changes after its review, so the independent participant confirms the change.
+  const reviewed = await review('Drawing review', output);
+  await nav(ada, 'Design outputs'); await ada.getByRole('link', { name: output }).click();
+  await ada.getByLabel('Title').fill('Clip drawing with radius');
+  await save(ada);
+  await quinn.goto(reviewed);
+  await quinn.getByText('Title (changed)').waitFor();
+  await shot(quinn, 'confirm-change');
+  await quinn.getByLabel('Which decision it carries out').fill('Adds the agreed radius');
+  await quinn.getByRole('button', { name: 'Confirm change' }).click();
+  await quinn.getByText(/Confirmed by Quinn Quality/).waitFor();
   await release('Protocol and drawing', [output, protocol]);
 
   await nav(ada, 'Evidence files');
@@ -360,9 +389,9 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await ada.getByRole('button', { name: 'Create review' }).click();
   await ada.waitForURL(/quality-records/);
   await shot(ada, 'review');
-  const review = ada.url();
-  await signRecord(ada, review, 'ada');
-  await signRecord(quinn, review, 'quinn');
+  const clip = ada.url();
+  await signRecord(ada, clip, 'ada');
+  await signRecord(quinn, clip, 'quinn');
   await quinn.locator('h1 .badge.complete').waitFor();
 
   await nav(ada, 'Packages');
@@ -376,11 +405,11 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await nav(ada, 'Overview');
   await ada.getByText(/Add the radius \(Ada Author, blocks release\)/).waitFor();
   await shot(ada, 'overview');
-  await ada.goto(review);
-  await ada.getByText('Close this action').click();
-  await ada.getByLabel('What was done').fill('Radius added');
-  await ada.getByRole('button', { name: 'Close action' }).click();
-  await ada.getByText(/Closed by Ada Author/).waitFor();
+  await eva.goto(clip);
+  await eva.getByText('Close this action').click();
+  await eva.getByLabel('What was done').fill('Radius added');
+  await eva.getByRole('button', { name: 'Close action' }).click();
+  await eva.getByText(/Closed by Eva Engineer/).waitFor();
   await ada.goto(pack);
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();

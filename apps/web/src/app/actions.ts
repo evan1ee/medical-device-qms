@@ -157,6 +157,8 @@ export async function createReview(_: FormState, d: Data) { return attempt(async
 export async function saveReview(_: FormState, d: Data) { return attempt(() => api('PUT', `design-reviews/versions/${text(d, 'versionId')}`, { content: reviewFrom(d), basedOn: text(d, 'basedOn') })); }
 export async function closeAction(_: FormState, d: Data) { return attempt(() => api('POST', `design-reviews/${text(d, 'reviewId')}/actions/${text(d, 'actionId')}/closure`, { outcome: text(d, 'outcome') })); }
 
+export async function confirmChange(_: FormState, d: Data) { return attempt(() => api('POST', `design-reviews/${text(d, 'reviewId')}/confirmations`, { revisionId: text(d, 'revisionId'), contentHash: text(d, 'contentHash'), rationale: text(d, 'rationale') })); }
+
 export async function correctRecord(_: FormState, d: Data) { return attempt(async () => { await api('POST', `records/${text(d, 'recordId')}/corrections`, { reason: text(d, 'reason') }); }); }
 export async function cancelRecord(_: FormState, d: Data) { return attempt(() => api('POST', `records/${text(d, 'recordId')}/cancellation`, { reason: text(d, 'reason') })); }
 

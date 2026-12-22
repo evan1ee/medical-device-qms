@@ -57,6 +57,20 @@
       "when": 1797930256185,
       "tag": "0007_evidence_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797931533256,
+      "tag": "0008_review_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797931533975,
+      "tag": "0009_review_confirmation_rules",
+      "breakpoints": true
     }
   ]
 }

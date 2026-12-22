@@ -37,3 +37,4 @@ export type Review = {
   participants: { userId: string; role: string }[]; actions: { id: string; text: string; ownerId: string; dueOn: string | null; blocking: boolean }[];
 };
 export type ReviewAction = Review['actions'][number] & { reviewId: string; reviewKey: string; closed: { outcome: string; byName: string; at: string } | null };
+export type ReviewedRecord = { itemId: string; revisionId: string; key: string; label: string; type: string; content: Content; currentContent: Content; currentHash: string; changed: boolean; accepted: boolean; confirmation: { rationale: string; byName: string; at: string } | null };

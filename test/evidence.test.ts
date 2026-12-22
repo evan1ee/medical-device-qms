@@ -12,7 +12,7 @@ let w: World, product: ProductDefinition, design: Design, verification: Verifica
 let s: Awaited<ReturnType<typeof setup>>;
 beforeAll(async () => {
   w = await createWorld();
-  product = new ProductDefinition(w.items); design = new Design(w.items, w.trace); risk = new RiskManagement(w.items, w.trace, w.evidence); reviews = new DesignReviews(w.items, w.records, w.packages);
+  product = new ProductDefinition(w.items); design = new Design(w.items, w.trace); risk = new RiskManagement(w.items, w.trace, w.evidence); reviews = new DesignReviews(w.items, w.records, w.packages, w.approvers);
   verification = new Verification({ items: w.items, trace: w.trace, records: w.records, evidence: w.evidence, policy: w.approvers, requirements: (db, type, id) => design.requirement(db, type, id) });
 });
 beforeEach(async () => { s = await setup(); });
@@ -30,6 +30,8 @@ async function setup() {
   const need: DesignInput = { productItemId, statement: 'Stays attached', otherSource: 'Standard', acceptanceCriterion: 'Holding force', lowerLimit: '25', upperLimit: null, unit: 'N' };
   const input = await run((tx) => design.inputs.create(tx, need));
   const output = await run((tx) => design.outputs.create(tx, { productItemId, partItemId: null, title: 'Clip', documentNumber: 'D-1', documentRevision: 'A', documentLocation: 'Folder' }));
+  const r = await run((tx) => reviews.create(tx, { productItemId, title: 'First review', heldOn: '2026-03-01', scope: 'All', reviewedRevisionIds: [input.revisionId, output.revisionId], participants: [{ userId: w.who.eng.id, role: '' }], guests: '', decisions: 'Go on', actions: [], fileIds: [] }));
+  await sign(r.recordId, w.who.eng);
   await w.releaseAll(await w.pack([p.revisionId, input.revisionId, output.revisionId]));
   const protocol = await run((tx) => verification.protocols.create(tx, { productItemId, title: 'Pull test', purpose: 'verification', method: 'Pull', sampleSize: 2, sampleRationale: 'Example' }));
   const checks = await link('checks', protocol.revisionId, input.revisionId);
@@ -212,6 +214,25 @@ describe('risk conclusions', () => {
     await expect(w.submit(await w.pack([next], 'change', { path: 'minor', changeRequestRef: 'CR-1' }))).rejects.toThrow(/RE-\d+ depends on .* \(TRC-5\)/);
   });
 
+  test('RSK-8: after the overall evaluation, new hazards and safety lines are released only with an updated one', async () => {
+    const r = await productRisk(), t = await finished();
+    await approveAll(t.recordId);
+    await w.releaseAll(await w.pack([(await conclude('implemented', r.control.revisionId, t.recordId)).revisionId, (await conclude('effective', r.control.revisionId, t.recordId)).revisionId]));
+    const evaluation = await run((tx) => risk.createEvaluation(tx, { productItemId: s.productItemId, result: 'acceptable', rationale: 'Benefits outweigh' }));
+    await run((tx) => risk.consider(tx, evaluation.revisionId, 'Read them all'));
+    await w.releaseAll(await w.pack([evaluation.revisionId]));
+
+    const hazard = await run((tx) => risk.hazards.create(tx, { productItemId: s.productItemId, name: 'Heat', description: '', applicability: 'not_applicable', rationale: 'No energy source' }));
+    const old = await read((db) => risk.lines.load(db, r.line.revisionId)), line = await run((tx) => risk.lines.create(tx, { ...old, trigger: 'Slips' }));
+    for (const id of [hazard.revisionId, line.revisionId]) expect((await w.view(await w.pack([id]))).problems.join()).toMatch(/RSK-8/);
+    await run(async (tx) => { for (const i of [hazard, line]) await w.packages.cancel(tx, (await w.items.item(tx.db, i.itemId)).heldByPackageId!, 'test'); await w.items.discard(tx, line.revisionId, 'test'); });
+
+    const next = await w.revise(evaluation.itemId), pack = await w.pack([hazard.revisionId, next], 'change', { path: 'minor', changeRequestRef: 'CR-1' });
+    expect((await w.view(pack)).problems.join()).toMatch(/consider all current risks again/);
+    await run((tx) => risk.consider(tx, next, 'Read the new hazard too'));
+    await w.releaseAll(pack);
+    expect(await w.status(hazard.revisionId)).toBe('released');
+  });
   test('REL-5: a correction keeps the original and makes the conclusions that rely on it suspect', async () => {
     const r = await productRisk(), t = await finished();
     await approveAll(t.recordId);
@@ -277,8 +298,37 @@ describe('design reviews', () => {
     await run((tx) => reviews.edit(tx, v.id, { ...e, actions: [] }, v.contentHash));
     await expect(w.submit(id)).rejects.toThrow(/open blocking action/);
     const [blocking] = (await read((db) => reviews.actions(db))).filter((a) => a.reviewId === r.recordId && a.blocking);
-    await run((tx) => reviews.closeAction(tx, r.recordId, blocking!.id, 'Radius added'));
+    const close = (id: string, actor: Actor) => run((tx) => reviews.closeAction(tx, r.recordId, id, 'Radius added'), actor);
+    await expect(close(blocking!.id, w.who.author)).rejects.toThrow(/owner cannot/);
+    await expect(close(blocking!.id, w.who.writer)).rejects.toThrow(/only an Engineering or Quality approver/);
+    await close(blocking!.id, w.who.eng);
     expect((await w.view(id)).problems.join()).not.toMatch(/blocking/);
+  });
+  test('DES-2: a baseline or major change releases only reviewed design content', async () => {
+    const next = await w.revise(s.output.itemId), edit = (title: string) => run(async (tx) => design.outputs.edit(tx, next, { ...(await design.outputs.load(tx.db, next)), title }, (await w.items.revision(tx.db, next)).contentHash));
+    const minor = await w.pack([next], 'change', { path: 'minor', changeRequestRef: 'CR-1' });
+    expect((await w.view(minor)).problems.join()).not.toMatch(/DES-2/);
+    await run((tx) => w.packages.cancel(tx, minor, 'test'));
+    const major = await w.pack([next], 'change', { path: 'major', changeRequestRef: 'CR-1' }), problems = async () => (await w.view(major)).problems.join();
+    expect(await problems()).toMatch(/needs a signed design review \(DES-2\)/); // The review of revision A does not count for B.
+    const r = await create(review([w.who.author, w.who.eng], [next]));
+    await sign(r.recordId, w.who.author);
+    expect(await problems()).toMatch(/needs a signed design review/);
+    await sign(r.recordId, w.who.eng);
+    expect(await problems()).not.toMatch(/DES-2/);
+
+    await edit('Clip with radius');
+    expect(await problems()).toMatch(/changed after design review/);
+    const confirm = async (actor: Actor, contentHash?: string) => { const hash = contentHash ?? (await read((db) => w.items.revision(db, next))).contentHash; await run((tx) => reviews.confirmChange(tx, { reviewId: r.recordId, revisionId: next, contentHash: hash, rationale: 'Adds the agreed radius' }), actor); };
+    await expect(confirm(w.who.author)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' }); // Wrote the change.
+    await expect(confirm(w.who.qual)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' }); // Was not there.
+    await expect(confirm(w.who.eng, 'v1:old')).rejects.toMatchObject({ rule: 'DES-2' });
+    await confirm(w.who.eng);
+    expect(await problems()).not.toMatch(/DES-2/);
+    expect((await read((db) => reviews.reviewed(db, r.recordId)))[0]).toMatchObject({ content: { title: 'Clip' }, currentContent: { title: 'Clip with radius' } });
+    await expect(w.db.owner.query('delete from design.review_confirmations')).rejects.toThrow(/permanent/);
+    await edit('Another idea');
+    expect(await problems()).toMatch(/changed after design review/); // A confirmation covers one exact content.
   });
   test('a correction keeps the content that was reviewed', async () => {
     const next = await w.revise(s.output.itemId), e = review([w.who.eng], [next]), r = await create(e), hash = async () => ((await read((db) => w.records.history(db, r.recordId))).versions[0]!.content as { reviewed: { hash: string }[] }).reviewed[0]!.hash;

@@ -27,7 +27,7 @@ export class RiskManagement {
     });
     this.hazards = new ControlledContent(items, {
       type: 'risk.hazard', prefix: 'HZ', approvalClass: 'risk', table: hazards, references: [product],
-      problems: async (h, db, revisionId) => hazardProblems(h, await this.#linesNaming(db, revisionId)),
+      problems: async (h, db, revisionId) => [...hazardProblems(h, await this.#linesNaming(db, revisionId)), ...(await this.#unevaluated(db, h.productItemId, revisionId))],
       facts: async (_, db, revisionId) => [{ label: 'FMEA lines', value: (await this.#linesNaming(db, revisionId)).join(', ') || 'None yet' }],
     });
     this.fmeas = new ControlledContent(items, { type: 'risk.fmea', prefix: 'FM', approvalClass: 'risk', table: fmeas, references: [product], problems: fmeaProblems });
@@ -149,12 +149,24 @@ export class RiskManagement {
     ];
   }
 
+  /** RSK-8: a released overall evaluation is updated together with any hazard or safety line it has not considered. */
+  async #unevaluated(db: Db, productItemId: string, revisionId: string): Promise<string[]> {
+    const item = await this.#items.item(db, (await this.#items.revision(db, revisionId)).itemId), problems: string[] = [];
+    for (const e of await this.evaluations.list(db)) {
+      if (!e.released || (e.released.content as RiskEvaluation).productItemId !== productItemId) continue;
+      const considered = (await this.#trace.links(db, { dependentRevisionIds: [e.released.id] })).some((l) => l.type === CONSIDERS && l.upstreamItemId === item.id);
+      const together = e.open !== null && e.item.heldByPackageId !== null && e.item.heldByPackageId === item.heldByPackageId;
+      if (!considered && !together) problems.push(`${e.item.key} has not considered it; update that evaluation in the same package (RSK-8)`);
+    }
+    return problems;
+  }
   async #lineProblems(db: Db, line: FmeaLine, revisionId: string): Promise<string[]> {
     const links = await this.#trace.links(db, { dependentRevisionIds: [revisionId] });
     const planLinks = links.filter((l) => l.type === EVALUATED_UNDER), controls = links.filter((l) => l.type === REDUCED_BY);
     const productItemId = (await this.#newest(db, this.fmeas, line.fmeaItemId))?.productItemId;
     const plan = await this.#planOf(db, planLinks);
     const problems = lineProblems(line, plan, controls.length);
+    if (line.classification === 'safety' && productItemId) problems.push(...(await this.#unevaluated(db, productItemId, revisionId)));
     if (planLinks.length > 1) problems.push('it is linked to more than one Risk Plan (RSK-1)');
     if (line.classification === 'safety') for (const l of planLinks) problems.push(...(await this.#planInForce(db, l, revisionId)));
     if (plan && plan.productItemId !== productItemId) problems.push('its Risk Plan belongs to another product (RSK-1)');

@@ -104,7 +104,7 @@ A protocol and its test must often be completed against a design input that is s
 | **User Need** | Has a source |
 | **Design Input** | Has a source and measurable acceptance criterion before release. The source is a linked user need, a linked risk control or another named source. Numeric limits and their unit are recorded separately where they exist |
 | **Design Output** | Usually points to an exact drawing, specification or part revision |
-| **Design Review** | Pins the reviewed revisions. Records participants, scope, decisions and actions. Every participant signs, and one must be independent. An open blocking action holds back the reviewed records |
+| **Design Review** | Pins the reviewed revisions. Records participants, scope, decisions and actions. Every participant signs, and one must be independent. An open blocking action holds back the reviewed records. Required for baselines and major changes (DES-2) |
 | **Protocol** | Released before use |
 | **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values and is signed by the tester |
 | **Deviation** | Explains a departure, failure, missing result or equipment out of calibration, and records its disposition |

@@ -1,4 +1,6 @@
-export type Reviewed = { itemId: string; revisionId: string; key: string; label: string; hash: string };
+type Stored = string | number | boolean | null | Stored[] | { [field: string]: Stored };
+/** `content` is a copy of what was reviewed, so later changes can be compared with it. */
+export type Reviewed = { itemId: string; revisionId: string; key: string; label: string; hash: string; content: Stored };
 export type Participant = { userId: string; role: string };
 export type ReviewAction = { id: string; text: string; ownerId: string; dueOn: string | null; blocking: boolean };
 export type Review = {

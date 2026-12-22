@@ -63,7 +63,9 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Record, sign and correct a test | The person who started it |
 | Close a deviation | A Quality approver or their delegate, but not the tester |
 | Sign a design review | Its participants |
-| Close a review action | Any signed-in user, until OD-4. *Proposed* |
+| Close a blocking review action | An Engineering or Quality approver or delegate, but not the action's owner |
+| Close another review action | Any signed-in user |
+| Confirm a change made after a design review | A participant who wrote none of the reviewed records |
 | Return tests sent for approval, with a reason | Whoever sent them or any approver |
 | Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
 

@@ -31,6 +31,6 @@ export class Services {
     this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id) });
-    this.reviews = new DesignReviews(this.items, this.records, this.packages);
+    this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
   }
 }

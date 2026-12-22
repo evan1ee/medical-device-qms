@@ -55,4 +55,4 @@ Each conclusion links to its control and its evidence. If either changes, the co
 
 It is evaluated separately from individual lines. The system shows inputs and missing items, but never calculates the conclusion.
 
-A product has one evaluation. It is linked to every current hazard, safety line and conclusion, so a later change to one of them must be checked against it. See [ADR-017](../adr/ADR-017-tests-evidence-and-reviews.md).
+A product has one evaluation. It is linked to every current hazard, safety line and conclusion, so a later change to one of them must be checked against it. A new hazard or safety line needs an updated evaluation (RSK-8). See [ADR-017](../adr/ADR-017-tests-evidence-and-reviews.md).

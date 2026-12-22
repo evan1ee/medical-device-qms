@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
-import { Badge, Credentials, Reason } from '../../../../components/content.tsx';
+import { Badge, ContentView, Credentials, Reason } from '../../../../components/content.tsx';
 import { DeviationFields, ReviewFields, TestFields, VersionView } from '../../../../components/records.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kinds, label, recordName, time } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, Deviation, Listed, Me, Person, RecordView, Review, ReviewAction, Test } from '../../../../lib/types.ts';
-import { cancelRecord, closeAction, correctRecord, openDeviation, saveDeviation, saveReview, saveTest, signRecord } from '../../../actions.ts';
+import type { AuditEntry, Deviation, Listed, Me, Person, RecordView, Review, ReviewAction, ReviewedRecord, Test } from '../../../../lib/types.ts';
+import { cancelRecord, closeAction, confirmChange, correctRecord, openDeviation, saveDeviation, saveReview, saveTest, signRecord } from '../../../actions.ts';
 
 const statements: Record<string, string> = { performed: 'I performed this test, and this record is complete and correct.', closed: 'I have assessed this deviation and close it.', participated: 'I took part in this review, and this record is correct.' };
 
@@ -18,6 +18,7 @@ export default async function QualityRecordPage({ params, searchParams }: { para
   const mayEdit = open && !(isTest && (latest.content as Test).testerId !== me.id), signing = open && sign === '1';
   const items = isReview && mayEdit && !signing ? await Promise.all(kinds.map((k) => get<Listed[]>(k.slug))) : [];
   const actions = isReview ? (await get<ReviewAction[]>('review-actions')).filter((a) => a.reviewId === id) : [];
+  const changed = isReview && latest.status === 'complete' ? (await get<ReviewedRecord[]>(`design-reviews/${id}/reviewed-records`)).filter((x) => x.changed) : [];
   const edit = { versionId: latest.id, basedOn: latest.contentHash };
 
   return (
@@ -49,13 +50,25 @@ export default async function QualityRecordPage({ params, searchParams }: { para
         </section>
       )}
 
+      {changed.map((x) => (
+        <section key={x.revisionId} className={x.accepted ? '' : 'problems'}>
+          <h2><Link href={`/items/${x.itemId}`}>{x.key}</Link> revision {x.label} changed after this review</h2>
+          <ContentView type={x.type} content={x.currentContent} previous={x.content} names={names} />
+          {x.confirmation ? <p>Confirmed by {x.confirmation.byName}, {time(x.confirmation.at)}: {x.confirmation.rationale}</p> : (
+            <details open><summary>Confirm this change</summary>
+              <p className="soft">For a participant who wrote none of the reviewed records. Confirm only if the change does nothing beyond the decisions of this review. Otherwise it needs a new review.</p>
+              <ActionForm action={confirmChange} submit="Confirm change" quiet hidden={{ reviewId: id, revisionId: x.revisionId, contentHash: x.currentHash }}><Reason id={`confirm-${x.revisionId}`} name="rationale" text="Which decision it carries out" /></ActionForm></details>
+          )}
+        </section>
+      ))}
+
       {actions.length > 0 && !signing && (
         <section>
           <h2>Actions</h2>
           {actions.map((a) => (
             <div key={a.id} className="field">
               <span>{a.text} ({people.find((p) => p.id === a.ownerId)?.name}{a.dueOn && `, due ${a.dueOn}`}{a.blocking && ', blocks release'})</span>
-              {a.closed ? <small>Closed by {a.closed.byName}, {time(a.closed.at)}: {a.closed.outcome}</small> : <details><summary>Close this action</summary><ActionForm action={closeAction} submit="Close action" quiet hidden={{ reviewId: id, actionId: a.id }}><Reason id={`outcome-${a.id}`} name="outcome" text="What was done" /></ActionForm></details>}
+              {a.closed ? <small>Closed by {a.closed.byName}, {time(a.closed.at)}: {a.closed.outcome}</small> : <details><summary>Close this action</summary>{a.blocking && <p className="soft">An Engineering or Quality approver closes this, but not its owner.</p>}<ActionForm action={closeAction} submit="Close action" quiet hidden={{ reviewId: id, actionId: a.id }}><Reason id={`outcome-${a.id}`} name="outcome" text="What was done" /></ActionForm></details>}
             </div>
           ))}
         </section>

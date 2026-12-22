@@ -58,3 +58,14 @@ export const closedActions = design.table('closed_actions', {
   closedByName: text('closed_by_name').notNull(),
   closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.reviewId, t.actionId] })]);
+
+/** An independent participant confirms that changed content only carries out the review's decisions (DES-2). */
+export const reviewConfirmations = design.table('review_confirmations', {
+  reviewId: uuid('review_id').notNull(),
+  revisionId: uuid('revision_id').notNull(),
+  contentHash: text('content_hash').notNull(),
+  rationale: text().notNull(),
+  confirmedBy: uuid('confirmed_by').notNull(),
+  confirmedByName: text('confirmed_by_name').notNull(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.reviewId, t.revisionId, t.contentHash] })]);

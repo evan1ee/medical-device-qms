@@ -9,7 +9,7 @@
 
 A hash proves that a file has not changed since upload. It does not prove that the content was true.
 
-Files are untrusted. They are only ever downloaded, never opened in the page, and are not scanned for malware.
+Files are untrusted. They are only ever downloaded, never opened in the page, and are not yet scanned for malware (OD-15).
 
 ## Signing
 
