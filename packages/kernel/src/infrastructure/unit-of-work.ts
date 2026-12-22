@@ -5,8 +5,8 @@ import type { Json } from '../domain/hash.ts';
 import { DomainError } from '../domain/errors.ts';
 import { auditEntries } from './schema.ts';
 
-/** Who is acting. The system actor is used for setup and scheduled work only. */
-export type Actor = { kind: 'user'; id: string; name: string } | { kind: 'system'; name: string };
+/** Who is acting. The system actor is used for setup and scheduled work only. An agent has no rights of its own (AIW-2). */
+export type Actor = { kind: 'user'; id: string; name: string } | { kind: 'system'; name: string } | { kind: 'agent'; name: string };
 
 export type AuditInput = {
   action: string; objectType: string; objectId: string;

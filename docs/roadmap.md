@@ -44,11 +44,11 @@ All four parts are built, with invented data and invented questions. An automate
 **Proposed order for Step 5** ([ADR-024](adr/ADR-024-how-agent-work-works.md)), each part with its screens and tests:
 
 1. Task instructions as a setting, tasks with frozen context, file handoff and review, with drafting design inputs. AI help declared on drafts
-2. Direct connection over MCP with a key per task, tried with a real Claude client
+2. Direct connection over MCP with a key per task, tried with a real Claude Code
 3. Change impacts after a person's first assessment
 4. Traceability gaps
 
-Part 1 is built. Building needs only invented data. Using real data needs OD-7.
+Parts 1 and 2 are built, and a real Claude Code completed an invented task. Building needs only invented data. Using real data needs OD-7.
 
 ### Choosing the pilot (OD-2)
 

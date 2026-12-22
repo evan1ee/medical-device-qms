@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, revisionLabel, userId, type Db, type ItemService, type Revision, type Tx } from '@qms/kernel';
 import { isUnsourced, proposalProblems, recordsUsed, resulting, sameFields, type Answer, type Fields, type Proposal, type ProposalProblem, type Snapshot, type SnapshotRecord, type Suggestion } from '../domain/proposal.ts';
-import { decisions, instructions, proposals, taskRecords, tasks, type DecisionKind, type TaskStatus } from '../infrastructure/schema.ts';
+import { decisions, instructions, proposals, taskKeys, taskRecords, tasks, type DecisionKind, type TaskStatus } from '../infrastructure/schema.ts';
 import type { PersonalData } from './personal-data.ts';
 
 export type { TaskStatus };
@@ -130,11 +130,12 @@ export class AgentTasks {
     await tx.audit({ action: 'agent task issued', objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash, noPersonalData: true } });
   }
   /** What the agent gets. Every handover is recorded. */
-  async handOver(tx: Tx, id: string, via: 'file'): Promise<{ key: string; snapshot: Snapshot; snapshotHash: string }> {
-    const task = await this.#task(tx.db, id); userId(tx);
+  async handOver(tx: Tx, id: string, via: 'file' | 'direct: task' | 'direct: content'): Promise<{ key: string; snapshot: Snapshot; snapshotHash: string }> {
+    const task = await this.#task(tx.db, id);
+    if (via === 'file') userId(tx);
     ensure(task.status === 'issued', task.status === 'ready' ? `issue ${task.key} first` : `${task.key} no longer waits for a proposal`, 'AIW-3');
     await this.#personal.ensureNone(tx.db, await this.#records(tx.db, id));
-    await tx.audit({ action: `agent task handed over as a ${via}`, objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash } });
+    await tx.audit({ action: { file: 'agent task handed over as a file', 'direct: task': 'agent read the task', 'direct: content': 'agent read the content' }[via], objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash } });
     return { key: task.key, snapshot: task.snapshot, snapshotHash: task.snapshotHash };
   }
   async cancel(tx: Tx, id: string, reason: string): Promise<void> {
@@ -142,19 +143,23 @@ export class AgentTasks {
     ensure(reason.trim(), 'a reason is required');
     ensure(task.status === 'ready' || task.status === 'issued', `${task.key} already has a proposal; decide on its suggestions`);
     await tx.db.update(tasks).set({ status: 'cancelled', finishedAt: new Date() }).where(eq(tasks.id, id));
+    await this.endKeys(tx, id);
     await tx.audit({ action: 'agent task cancelled', objectType: 'agent_task', objectId: id, reason });
   }
+  /** Part of a larger step, which writes the audit entry. */
+  async endKeys(tx: Tx, taskId: string): Promise<void> { await tx.db.update(taskKeys).set({ endedAt: new Date() }).where(and(eq(taskKeys.taskId, taskId), isNull(taskKeys.endedAt))); }
 
   // --- The proposal ---
   /** Stores a proposal and changes nothing else (AIW-1). */
-  async submit(tx: Tx, id: string, proposal: Proposal, via: 'file'): Promise<'received' | 'already received'> {
-    const task = await this.#task(tx.db, id), receivedBy = userId(tx), hash = contentHash(proposal), [earlier] = await tx.db.select().from(proposals).where(eq(proposals.taskId, id));
+  async submit(tx: Tx, id: string, proposal: Proposal, via: 'file' | 'mcp'): Promise<'received' | 'already received'> {
+    const task = await this.#task(tx.db, id), receivedBy = via === 'file' ? userId(tx) : null, hash = contentHash(proposal), [earlier] = await tx.db.select().from(proposals).where(eq(proposals.taskId, id));
     if (earlier && earlier.submissionKey === proposal.submissionKey && earlier.contentHash === hash) return 'already received';
     ensure(!earlier, `${task.key} already has a proposal; make a new task from it for another round`);
     ensure(task.status === 'issued', `${task.key} does not wait for a proposal`);
     const problems = proposalProblems(proposal, task.snapshot, task.snapshotHash);
     if (problems.length) throw new ProposalRefused(problems);
     await tx.db.insert(proposals).values({ taskId: id, submissionKey: proposal.submissionKey, content: proposal, contentHash: hash, receivedVia: via, receivedBy, receivedByName: tx.actor.name });
+    await this.endKeys(tx, id);
     // A proposal with only questions has nothing to decide.
     await tx.db.update(tasks).set(proposal.suggestions.length ? { status: 'proposed' } : { status: 'reviewed', finishedAt: new Date() }).where(eq(tasks.id, id));
     await tx.audit({ action: 'proposal received', objectType: 'agent_task', objectId: id, after: { hash, via, agent: proposal.agent, model: proposal.model, suggestions: proposal.suggestions.length } });

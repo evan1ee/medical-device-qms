@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
-import { DomainError, ensure, found, type Actor, type IdentityConfirmations, type SigningIntent, type Tx, type UnitOfWork } from '@qms/kernel';
+import { DomainError, ensure, found, userId, type Actor, type IdentityConfirmations, type SigningIntent, type Tx, type UnitOfWork } from '@qms/kernel';
 import { identityConfirmations, sessions, users } from '../infrastructure/schema.ts';
 import { decoyHash, hashPassword, newToken, passwordMatches, tokenHash } from '../infrastructure/secrets.ts';
 
@@ -139,7 +139,7 @@ export class Accounts implements IdentityConfirmations {
   }
   async #requireAdministrator(tx: Tx) {
     if (tx.actor.kind === 'system') return; // First setup only.
-    const [u] = await tx.db.select().from(users).where(eq(users.id, tx.actor.id));
+    const [u] = await tx.db.select().from(users).where(eq(users.id, userId(tx)));
     if (!u?.active || !u.systemAdministrator) throw new DomainError('only a system administrator can do this', { kind: 'forbidden' });
   }
   #checkPassword(password: string) { ensure(password.length >= signInRules.minPasswordLength, `a password needs at least ${signInRules.minPasswordLength} characters`); }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, Post, Put, StreamableFile, UnprocessableEntityException } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, Post, Put, StreamableFile, UnprocessableEntityException } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ProposalRefused } from '@qms/ai-work';
@@ -18,8 +18,8 @@ const acceptance = z.strictObject({ content: designInputFields, basis: hash, che
 const help = z.strictObject({ tool: z.string().trim().min(1).max(300), use: main });
 
 /**
- * Work for external agents, used by people. An agent itself has no access here. Whatever it proposes arrives through
- * `proposal`, and only a signed-in person can take something over (AIW-1, AIW-2).
+ * Work for external agents, used by people. An agent itself has no access here; it uses `/mcp`. A proposal in a file
+ * arrives through `proposal`, and only a signed-in person can take something over (AIW-1, AIW-2).
  */
 @ApiBearerAuth()
 @Controller()
@@ -31,7 +31,15 @@ export class AiWorkController extends RecordRoutes {
   @Put('task-instructions/drafts/:id') @HttpCode(204) editInstructions(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: instructionsEdit }) b: z.infer<typeof instructionsEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.editInstructions(tx, r, b.content, b.basedOn, b.reason)); }
 
   @Get('agent-tasks') tasks() { return this.s.uow.read((db) => this.s.agentTasks.list(db)); }
-  @Get('agent-tasks/:id') task(@Param('id', { schema: id }) t: string) { return this.s.uow.read((db) => this.s.agentTasks.view(db, t)); }
+  @Get('agent-tasks/:id') task(@Param('id', { schema: id }) t: string) { return this.s.uow.read(async (db) => ({ ...(await this.s.agentTasks.view(db, t)), directConnection: Boolean(this.s.agentAddress), agentKey: await this.s.agentKeys.of(db, t) })); }
+  /** The only time the key is shown. */
+  @Post('agent-tasks/:id/key')
+  async makeKey(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string) {
+    const address = this.s.agentAddress?.href;
+    if (!address) throw new ConflictException('the direct connection is not set up here; use the task file');
+    return { ...(await this.s.uow.run(u.actor, (tx) => this.s.agentKeys.make(tx, t))), address };
+  }
+  @Post('agent-tasks/:id/key/end') @HttpCode(204) endKey(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string) { return this.s.uow.run(u.actor, (tx) => this.s.agentKeys.end(tx, t)); }
   @Post('agent-tasks') async create(@CurrentSession() u: Session, @Body({ schema: task }) b: z.infer<typeof task>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.agentTasks.create(tx, b)) }; }
   @Post('agent-tasks/:id/issue') @HttpCode(204) issue(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Body({ schema: issue }) b: z.infer<typeof issue>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.issue(tx, t, b)); }
   @Post('agent-tasks/:id/cancellation') @HttpCode(204) cancel(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.cancel(tx, t, b.reason)); }

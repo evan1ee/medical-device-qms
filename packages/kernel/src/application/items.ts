@@ -190,6 +190,7 @@ export class ItemService {
     return (await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).innerJoin(itemRevisions, eq(itemRevisions.id, revisionAuthors.revisionId)).where(eq(itemRevisions.itemId, itemId))).map((a) => a.id);
   }
   async addAuthor(tx: Tx, revisionId: string): Promise<void> {
+    ensure(tx.actor.kind !== 'agent', 'an agent cannot write a record', 'AIW-1');
     if (tx.actor.kind === 'user') await tx.db.insert(revisionAuthors).values({ revisionId, userId: userId(tx) }).onConflictDoNothing();
   }
 

@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { INestApplication } from '@nestjs/common';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, inject, test } from 'vitest';
@@ -20,7 +20,7 @@ let control: string, checkFiles: () => Promise<unknown>;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  const store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }));
+  const apiPort = await freePort(), store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }), `http://127.0.0.1:${apiPort}/mcp`);
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
@@ -29,10 +29,10 @@ beforeAll(async () => {
     { username: 'rosa', fullName: 'Rosa Regulatory', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'regulatory', capacity: 'approver' }] },
   ] });
   app = await createApp(services, false);
-  await app.listen(0, '127.0.0.1');
+  await app.listen(apiPort, '127.0.0.1');
   const port = await freePort(), root = join(import.meta.dirname, '..');
   if (!existsSync(join(root, '.next/BUILD_ID'))) throw new Error('run "npm run build" first');
-  web = spawn(process.execPath, [join(root, '../../node_modules/next/dist/bin/next'), 'start', '-H', 'localhost', '-p', String(port)], { cwd: root, env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', API_URL: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}` }, stdio: ['ignore', 'ignore', 'pipe'] });
+  web = spawn(process.execPath, [join(root, '../../node_modules/next/dist/bin/next'), 'start', '-H', 'localhost', '-p', String(port)], { cwd: root, env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', API_URL: `http://127.0.0.1:${apiPort}` }, stdio: ['ignore', 'ignore', 'pipe'] });
   web.stderr!.on('data', (d) => errors.push(String(d)));
   base = `http://localhost:${port}`;
   for (let i = 0; ; i++) { try { await fetch(`${base}/sign-in`); break; } catch (e) { if (i > 100) throw e; await new Promise((r) => setTimeout(r, 100)); } }
@@ -812,6 +812,16 @@ test('an AI assistant drafts design inputs in a file handoff, and a person decid
   await ada.getByRole('heading', { name: 'Suggestion 3 of 3' }).waitFor(); await ada.getByLabel('Reason *').fill('Nobody asked for a color'); await ada.getByRole('button', { name: 'Reject' }).click();
   await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.getByText('Accepted with changes').waitFor();
   await ada.getByRole('link', { name: 'New task from this one' }).click(); await ada.getByLabel('Which hand size applies?').waitFor(); expect(await ada.getByRole('group', { name: 'Records it may read' }).getByLabel(need).isChecked()).toBe(true);
+
+  // The next round goes over the direct connection. The key is shown once.
+  await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByLabel('I read all of this').check(); await ada.getByRole('button', { name: 'Issue task' }).click();
+  await ada.getByRole('button', { name: 'Make key' }).click(); const command = await ada.getByText('claude mcp add').innerText(); await shot(ada, 'ai-task-key');
+  const [, address, key] = /(http\S+) --header "Authorization: Bearer (\S+)"/.exec(command)!, agent = new Client({ name: 'browser-test', version: '0' });
+  await agent.connect(new StreamableHTTPClientTransport(new URL(address!), { authProvider: { token: async () => key! } }));
+  const given = JSON.parse(((await agent.callTool({ name: 'get_task', arguments: {} })).content as { text: string }[])[0]!.text) as { task: string; snapshotHash: string };
+  await ada.reload(); await ada.getByText('A key is in use until').waitFor(); expect(await ada.content()).not.toContain(key);
+  await agent.callTool({ name: 'submit_proposal', arguments: { task: given.task, snapshotHash: given.snapshotHash, submissionKey: 'direct-round', agent: 'Example assistant', model: 'example-1', extraSources: [], suggestions: [], openQuestions: ['Is one hand still enough?'] } }); await agent.close();
+  await ada.reload(); await ada.getByText('Sent directly by').waitFor(); await ada.getByText('Is one hand still enough?').waitFor(); await shot(ada, 'ai-task-direct');
 
   // Approvers see the help of the assistant and what was declared by hand.
   await ada.goto(url); await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByText('suggestion 1').waitFor();

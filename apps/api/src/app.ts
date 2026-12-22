@@ -3,6 +3,7 @@ import { Module, StandardSchemaValidationPipe, type DynamicModule, type INestApp
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { agentEndpoint } from './ai/mcp.ts';
 import { AiWorkController } from './ai-work.controller.ts';
 import { AccessController } from './access.controller.ts';
 import { ChangeController } from './change.controller.ts';
@@ -29,6 +30,7 @@ class AppModule {
 
 export async function createApp(services: Services, logger: false | undefined = undefined): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.with(services), logger === false ? { logger } : {});
+  if (services.agentAddress) app.use('/mcp', agentEndpoint(services, services.agentAddress)); // Before the body parser, because it reads the request itself.
   app.useBodyParser('json', { limit: '1mb' }); // The default of 100 KB is too small for a long document.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   const config = new DocumentBuilder().setTitle('Medical Device QMS').setVersion('0').addBearerAuth().build();

@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { AgentTasks, AiHelp, isUnsourced, PersonalData, ProposalRefused, proposalProblems, resulting, type Acceptance, type Proposal, type Snapshot, type Suggestion, type TaskInput } from '@qms/ai-work';
+import { AgentKeys, AgentTasks, AiHelp, isUnsourced, PersonalData, ProposalRefused, proposalProblems, resulting, type Acceptance, type Proposal, type Snapshot, type Suggestion, type TaskInput } from '@qms/ai-work';
 import { Services } from '@qms/api';
 import { contentHash, type Actor, type Tx } from '@qms/kernel';
 import type { DesignInput } from '@qms/design';
 import { createWorld, type World } from './support.ts';
 
-let w: World, s: Services, tasks: AgentTasks, personal: PersonalData, help: AiHelp, productItemId: string, need: { itemId: string; revisionId: string; key: string }, instructionsItemId: string;
+let w: World, s: Services, tasks: AgentTasks, keys: AgentKeys, personal: PersonalData, help: AiHelp, productItemId: string, need: { itemId: string; revisionId: string; key: string }, instructionsItemId: string;
 const run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = w.who.author) => w.uow.run(actor, work);
 /** The services register the real record types on their own, so packages go through them. */
 const release = async (kind: 'baseline' | 'settings', ...revisionIds: string[]) => {
@@ -26,7 +26,7 @@ const confirm = async (actor: Extract<Actor, { kind: 'user' }>, subjectId: strin
 };
 
 beforeAll(async () => {
-  w = await createWorld(); s = new Services(w.db.app); tasks = s.agentTasks; personal = s.personalData; help = s.aiHelp;
+  w = await createWorld(); s = new Services(w.db.app); tasks = s.agentTasks; keys = s.agentKeys; personal = s.personalData; help = s.aiHelp;
   const product = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube' })); productItemId = product.itemId;
   need = await run((tx) => s.design.userNeeds.create(tx, { productItemId, statement: 'It must not fall off.', source: 'Interview 3' }));
   await expect(make()).rejects.toThrow(/release the instructions/);
@@ -198,6 +198,62 @@ describe('deciding on suggestions', () => {
     await expect(w.db.app.query(`insert into ai_work.decisions (task_id, suggestion, decision, reason, reassessment, checked_unsourced, content, item_id, revision_id, decided_by, decided_by_name) values ($1, 1, 'accepted', '', '', false, '{}', $2, $3, $4, 'x')`, [id, need.itemId, need.revisionId, w.who.author.id])).rejects.toThrow(/AIW-6/);
     await accept(id, 1, { checkedUnsourced: true });
     expect((await view(id))).toMatchObject({ status: 'proposed', suggestions: [{ decision: { checkedUnsourced: true } }, { decision: null }] });
+  });
+});
+
+describe('the key of a task', () => {
+  const makeKey = async (id: string) => (await run((tx) => keys.make(tx, id))).key;
+  const agent = (key: string) => w.uow.read((db) => keys.agent(db, key));
+  const asAgent = async <T>(key: string, work: (tx: Tx) => Promise<T>) => run(work, (await agent(key)) ?? { kind: 'agent', name: 'late agent' });
+  const inUse = (id: string) => w.uow.read((db) => keys.of(db, id));
+  test('AIW-3: opens only its own issued task, and only its hash is stored', async () => {
+    const ready = await make(); await expect(makeKey(ready)).rejects.toThrow(/does not wait/);
+    const id = await issued(), other = await issued(), key = await makeKey(id); await makeKey(other);
+    expect((await asAgent(key, (tx) => keys.read(tx, key, 'task'))).snapshot.task).toBe((await view(id)).key);
+    expect(JSON.stringify((await w.db.owner.query('select * from ai_work.task_keys')).rows)).not.toContain(key);
+    expect(JSON.stringify((await w.db.owner.query('select * from kernel.audit_entries')).rows)).not.toContain(key);
+    expect((await w.db.owner.query(`select action, actor_id, actor_name from kernel.audit_entries where object_id = $1 order by id desc limit 1`, [id])).rows).toEqual([{ action: 'agent read the task', actor_id: null, actor_name: `AI assistant with the key of ${w.who.author.name}` }]);
+    await expect(run((tx) => keys.read(tx, key, 'task'))).rejects.toThrow(/only an agent/);
+  });
+  test('ends with a valid answer, but not with a refused one', async () => {
+    const id = await issued(), key = await makeKey(id), good = await proposal(id, [added()]);
+    await expect(asAgent(key, (tx) => keys.submit(tx, key, { ...good, snapshotHash: 'v1:x' }))).rejects.toThrow(ProposalRefused);
+    expect(await inUse(id)).not.toBeNull();
+    expect(await asAgent(key, (tx) => keys.submit(tx, key, good))).toBe('received');
+    expect(await agent(key)).toBeNull(); await expect(asAgent(key, (tx) => keys.submit(tx, key, good))).rejects.toThrow(/not valid/);
+    expect((await view(id)).proposal).toMatchObject({ receivedVia: 'mcp', receivedByName: `AI assistant with the key of ${w.who.author.name}` });
+  });
+  test('ends when it is replaced, ended, the task is cancelled, or an answer arrives as a file', async () => {
+    const id = await issued(), first = await makeKey(id), second = await makeKey(id);
+    expect([await agent(first), Boolean(await agent(second))]).toEqual([null, true]);
+    await run((tx) => keys.end(tx, id)); expect(await agent(second)).toBeNull(); await expect(run((tx) => keys.end(tx, id))).rejects.toThrow(/no key/);
+    const third = await makeKey(id); await submit(id, [added()]); expect(await agent(third)).toBeNull();
+    const cancelled = await issued(), key = await makeKey(cancelled); await run((tx) => tasks.cancel(tx, cancelled, 'Wrong notes')); expect(await agent(key)).toBeNull();
+  });
+  test('ends after 24 hours and cannot be extended', async () => {
+    const id = await issued(), key = await makeKey(id), { expiresAt } = (await inUse(id))!;
+    expect(Math.round((expiresAt.getTime() - Date.now()) / 60_000)).toBe(24 * 60);
+    await expect(w.db.app.query(`update ai_work.task_keys set expires_at = expires_at + interval '1 day' where task_id = $1`, [id])).rejects.toThrow(/can only end/);
+    const old = await w.db.owner.connect();
+    try { await old.query('set session_replication_role = replica'); await old.query(`update ai_work.task_keys set made_at = made_at - interval '25 hours', expires_at = expires_at - interval '25 hours' where task_id = $1`, [id]); } finally { await old.query('reset session_replication_role'); old.release(); }
+    expect([await agent(key), await inUse(id)]).toEqual([null, null]); await expect(asAgent(key, (tx) => keys.read(tx, key, 'context'))).rejects.toThrow(/not valid/);
+    expect(await agent(await makeKey(id))).not.toBeNull();
+  });
+  test('AIW-7: gives nothing once a record is marked as containing personal data', async () => {
+    const n = await run((tx) => s.design.userNeeds.create(tx, { productItemId, statement: 'x', source: 'y' })), id = await issued({ readRevisionIds: [n.revisionId] }), key = await makeKey(id);
+    await run((tx) => personal.mark(tx, n.itemId));
+    await expect(asAgent(key, (tx) => keys.read(tx, key, 'context'))).rejects.toMatchObject({ rule: 'AIW-7' });
+  });
+  test('AIW-1, AIW-2: an agent can do nothing that people do', async () => {
+    const id = await issued(), key = await makeKey(id), before = await itemCount(), i = await input(), { snapshotHash } = await view(id);
+    const attempts: ((tx: Tx) => Promise<unknown>)[] = [
+      (tx) => s.design.inputs.create(tx, { productItemId, statement: 'x', otherSource: '', acceptanceCriterion: '', lowerLimit: null, upperLimit: null, unit: '' }),
+      async (tx) => s.design.inputs.edit(tx, i.revisionId, { ...(await s.design.inputs.load(tx.db, i.revisionId)), statement: 'x' }, (await s.items.revision(tx.db, i.revisionId)).contentHash),
+      (tx) => tasks.issue(tx, id, { snapshotHash, noPersonalData: true }), (tx) => tasks.cancel(tx, id, 'x'), (tx) => keys.make(tx, id), (tx) => tasks.handOver(tx, id, 'file'),
+      (tx) => s.items.releaseInitial(tx, i.revisionId), (tx) => personal.mark(tx, i.itemId), (tx) => help.declare(tx, i.revisionId, { tool: 'x', use: 'x' }),
+    ];
+    for (const attempt of attempts) await expect(asAgent(key, attempt)).rejects.toThrow(/agent|named person|first setup/);
+    expect(await itemCount()).toBe(before + 1); // Only the draft that the person made.
   });
 });
 

@@ -1,0 +1,65 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { DomainError, ensure, found, userId, type Actor, type Db, type Tx } from '@qms/kernel';
+import { taskKeys, tasks } from '../infrastructure/schema.ts';
+import type { Proposal, Snapshot } from '../domain/proposal.ts';
+import type { AgentTasks } from './agent-tasks.ts';
+
+export const KEY_HOURS = 24;
+export type AgentActor = Extract<Actor, { kind: 'agent' }>;
+export type KeyView = { madeByName: string; expiresAt: Date };
+const hashOf = (key: string) => createHash('sha256').update(key).digest('hex');
+const refused = () => new DomainError('this key is not valid; ask the person who gave you the task', { kind: 'forbidden' });
+const valid = () => and(isNull(taskKeys.endedAt), gt(taskKeys.expiresAt, sql`now()`), eq(tasks.status, 'issued'));
+
+/**
+ * Everything an agent can do itself: read one task and answer it once (AIW-1, AIW-2).
+ * The task always comes from the key, so an agent cannot name another one. Only a hash of the key is stored.
+ */
+export class AgentKeys {
+  readonly #tasks: AgentTasks;
+  constructor(agentTasks: AgentTasks) { this.#tasks = agentTasks; }
+
+  // --- For people ---
+  /** Returns the key, which is never shown again. A new key ends the earlier one. */
+  async make(tx: Tx, taskId: string): Promise<{ key: string; expiresAt: Date }> {
+    const madeBy = userId(tx), task = await this.#task(tx.db, taskId);
+    ensure(task.status === 'issued', `${task.key} does not wait for a proposal`, 'AIW-3');
+    await this.#tasks.endKeys(tx, taskId);
+    const key = `qms_${randomBytes(32).toString('base64url')}`, id = randomUUID();
+    const [row] = await tx.db.insert(taskKeys).values({ id, taskId, keyHash: hashOf(key), madeBy, madeByName: tx.actor.name, expiresAt: sql`now() + make_interval(hours => ${KEY_HOURS})` }).returning({ expiresAt: taskKeys.expiresAt });
+    await tx.audit({ action: 'key made for the agent task', objectType: 'agent_task', objectId: taskId, after: { keyId: id, expiresAt: row!.expiresAt.toISOString() } });
+    return { key, expiresAt: row!.expiresAt };
+  }
+  async end(tx: Tx, taskId: string): Promise<void> {
+    userId(tx);
+    ensure(await this.of(tx.db, taskId), 'this task has no key in use');
+    await this.#tasks.endKeys(tx, taskId);
+    await tx.audit({ action: 'key of the agent task ended', objectType: 'agent_task', objectId: taskId });
+  }
+  /** The key in use, without the key itself. */
+  async of(db: Db, taskId: string): Promise<KeyView | null> {
+    return (await db.select({ madeByName: taskKeys.madeByName, expiresAt: taskKeys.expiresAt }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.taskId, taskId), valid())))[0] ?? null;
+  }
+
+  // --- For the agent ---
+  /** Who is calling. Null for a key that is unknown, ended or expired. */
+  async agent(db: Db, key: string): Promise<AgentActor | null> {
+    const [row] = await db.select({ madeByName: taskKeys.madeByName }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
+    return row ? { kind: 'agent', name: `AI assistant with the key of ${row.madeByName}` } : null;
+  }
+  async read(tx: Tx, key: string, part: 'task' | 'context'): Promise<{ snapshot: Snapshot; snapshotHash: string }> {
+    const { snapshot, snapshotHash } = await this.#tasks.handOver(tx, await this.#taskOf(tx, key), part === 'task' ? 'direct: task' : 'direct: content');
+    return { snapshot, snapshotHash };
+  }
+  async submit(tx: Tx, key: string, proposal: Proposal): Promise<'received' | 'already received'> { return this.#tasks.submit(tx, await this.#taskOf(tx, key), proposal, 'mcp'); }
+
+  /** Checked again inside each change, because the key may have ended since the request began. */
+  async #taskOf(tx: Tx, key: string): Promise<string> {
+    ensure(tx.actor.kind === 'agent', 'only an agent uses a key');
+    const [row] = await tx.db.select({ taskId: taskKeys.taskId }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
+    if (!row) throw refused();
+    return row.taskId;
+  }
+  async #task(db: Db, id: string) { return found((await db.select({ key: tasks.key, status: tasks.status }).from(tasks).where(eq(tasks.id, id)))[0], 'task'); }
+}

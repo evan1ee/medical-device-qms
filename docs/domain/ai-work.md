@@ -1,6 +1,6 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, drafting design inputs, review, and declared AI help. The rest is described as planned.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, the direct connection, drafting design inputs, review, and declared AI help. The rest is described as planned.
 
 ## Objects
 
@@ -38,7 +38,7 @@ A traceability gap that a person confirms stays on a list until someone marks it
 
 ## Handoff
 
-Claude connects over MCP. Other assistants use file download and upload. Both use the same formats and checks. The key of a task opens only that task and ends after 24 hours, after the first valid proposal, or on cancellation.
+Claude Code connects over MCP. The other Claude apps and other assistants use file download and upload. Both use the same formats and checks. The key of a task opens only that task and ends after 24 hours, after the first valid proposal, or on cancellation.
 
 The first release needs three MCP operations: **get task**, **get context** and **submit proposal**. General search and object retrieval come later, because extra retrieval would make the frozen context incomplete. When added, everything retrieved must be logged to the task.
 

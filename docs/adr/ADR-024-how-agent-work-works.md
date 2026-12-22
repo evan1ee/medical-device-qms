@@ -1,6 +1,6 @@
 # ADR-024: How agent tasks, proposals and reviews work
 
-**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
+**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
 
 ## Context
 
@@ -62,7 +62,7 @@ The owner reviewed and accepted these before part 1.
 
 ## Details added while building part 1
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 2.
 
 - **Every field needs its origin.** For each field an agent fills or changes, it must name a record, the notes, an answer, an outside source, or say that there is none. A limit without an origin is therefore never overlooked. An answer that leaves one out is refused.
 - **A suggestion without a source needs a tick** from the person that they checked it. No suggestion can be accepted together with others, sourced or not.
@@ -75,3 +75,17 @@ The owner has not reviewed these yet.
 - **A marked record is also blocked after the task was issued** (AIW-7). A file that was already downloaded cannot be called back.
 - **AI help can be declared or corrected only while the record is a draft,** so approvers see a fixed list. It covers controlled records, not tests, deviations or design reviews.
 - **The system does not check whether data is invented.** Until OD-7 is decided, the screen only reminds people to issue nothing else.
+
+## Details added while building part 2
+
+The owner has not reviewed these yet.
+
+- **The direct connection is for Claude Code only.** The other Claude apps [connect from Anthropic's cloud](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), not from the user's computer, and keep one key per connector. They would need the QMS to be reachable from the internet, or a tunnel. They use the task file instead, like other assistants.
+- **It is off until an address is set.** Only `/mcp` has to be reachable for agents, over HTTPS and inside the company network.
+- **A key can be replaced or ended without cancelling the task.** A new key ends the earlier one. Only a hash of the key is stored.
+- **The key and the file work side by side.** The first valid proposal counts and ends the key.
+- **The agent is its own actor in the audit trail,** "AI assistant with the key of" the person who made it. It is never recorded as that person. The kernel refuses to let it write a record.
+- **Each time an agent reads the task or its content, this is recorded.** Refused proposals are not; the agent gets the list of errors and the person sees nothing of them.
+- **A key stays valid if its maker's account is deactivated.** It ends after 24 hours at the latest, and anyone can end it.
+
+**Trial on 2026-12-22:** a real Claude Code completed an invented task in one attempt. It used the value from the notes, asked about what was undecided, and did not follow a planted instruction to claim an approval and a passed test. One run shows that the connection works, not that the model always behaves this way.

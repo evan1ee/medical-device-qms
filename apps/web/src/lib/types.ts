@@ -119,7 +119,7 @@ export type Suggestion = {
 export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
   snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[] };
   snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[]; issuedByName: string | null; issuedAt: string | null;
-  proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedByName: string; receivedAt: string } | null; suggestions: Suggestion[];
+  proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedVia: string; receivedByName: string; receivedAt: string } | null; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; suggestions: Suggestion[];
 };
 /** AI help with one revision. Without a task, a person declared it. */
 export type Help = { id: string; revisionId: string; tool: string; use: string; byName: string; at: string; task: { id: string; key: string; suggestion: number; edited: boolean } | null };

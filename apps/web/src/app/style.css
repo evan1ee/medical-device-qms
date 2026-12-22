@@ -36,6 +36,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .problems { border-left: 4px solid var(--warn); }
 details { margin: .75rem 0 0; } summary { cursor: pointer; color: var(--main); } details[open] > summary { margin-bottom: .75rem; }
 pre { overflow-x: auto; }
+.notice { border: 1px solid; border-radius: 6px; padding: .2rem 1rem; margin: .8rem 0; } .notice pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { dl > div { grid-template-columns: 1fr; gap: 0; } main { padding: 1rem; } header { padding: .6rem 1rem; } }
 td.wrap { white-space: normal; }
 .after { margin-top: 1rem; }

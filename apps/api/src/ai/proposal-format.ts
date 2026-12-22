@@ -28,8 +28,7 @@ export const proposal = z.strictObject({
 });
 
 /** Rules that hold for every task. The company's own instructions come on top and cannot replace them. */
-const rules = [
-  'Answer with one JSON object that follows answerFormat, and nothing else.',
+export const rules = [
   'Use only this task. If you use anything else, declare it in extraSources.',
   'Never invent a value, limit, standard, test result, approval or conclusion. Leave what you do not know empty and ask about it in openQuestions.',
   'Give the source of every field you fill or change. If there is none, set source to null. A person will check it.',
@@ -37,7 +36,7 @@ const rules = [
   'Your answer is only a proposal. A person decides on each suggestion.',
 ];
 /** The complete file for an assistant without a direct connection. */
-export const taskFile = (snapshot: Snapshot, snapshotHash: string): string => JSON.stringify({ rules, snapshotHash, context: snapshot, answerFormat: z.toJSONSchema(proposal, { io: 'input' }) }, null, 2);
+export const taskFile = (snapshot: Snapshot, snapshotHash: string): string => JSON.stringify({ rules: ['Answer with one JSON object that follows answerFormat, and nothing else.', ...rules], snapshotHash, context: snapshot, answerFormat: z.toJSONSchema(proposal, { io: 'input' }) }, null, 2);
 
 /** Reads an answer as people copy it from a chat, with or without a code block around it. */
 export function readProposal(text: string): Proposal {

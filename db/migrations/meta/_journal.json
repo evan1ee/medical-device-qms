@@ -246,6 +246,20 @@
       "when": 1797959906588,
       "tag": "0034_agent_tasks_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797982137554,
+      "tag": "0035_agent_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797982169234,
+      "tag": "0036_agent_keys_rules",
+      "breakpoints": true
     }
   ]
 }

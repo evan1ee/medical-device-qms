@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
-import { AgentTasks, AiHelp, PersonalData } from '@qms/ai-work';
+import { AgentKeys, AgentTasks, AiHelp, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews } from '@qms/design';
 import { ControlledFiles, Documents, type PdfPrinter } from '@qms/documents';
@@ -10,7 +10,7 @@ import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
 import { draftDesignInputs } from './ai/task-types.ts';
 
-/** Connects the contexts to the kernel. REST and, later, MCP use these same services. */
+/** Connects the contexts to the kernel. REST and MCP use these same services. */
 export class Services {
   readonly uow: UnitOfWork;
   readonly accounts: Accounts;
@@ -36,7 +36,10 @@ export class Services {
   readonly personalData = new PersonalData(this.items);
   readonly aiHelp = new AiHelp(this.items);
   readonly agentTasks: AgentTasks;
-  constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter) {
+  readonly agentKeys: AgentKeys;
+  /** Where agents connect directly. Without it only the file handoff works. */
+  readonly agentAddress: URL | undefined;
+  constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter, agentAddress?: string) {
     this.uow = new UnitOfWork(pool);
     this.accounts = new Accounts(this.uow);
     this.records = new RecordService(this.accounts);
@@ -55,6 +58,7 @@ export class Services {
       tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs({ product: this.product, design: this.design, risk: this.risk })]);
+    this.agentKeys = new AgentKeys(this.agentTasks); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
   }
 }

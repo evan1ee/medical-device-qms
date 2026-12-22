@@ -259,6 +259,13 @@ export async function createTask(_: FormState, d: Data) {
 }
 export async function issueTask(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/issue`, { snapshotHash: text(d, 'snapshotHash'), noPersonalData: d.has('noPersonalData') })); }
 export async function cancelTask(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/cancellation`, { reason: text(d, 'reason') })); }
+export type KeyState = { error?: string; made?: { key: string; address: string } };
+export async function makeAgentKey(_: KeyState, d: Data): Promise<KeyState> {
+  let made: KeyState['made'];
+  const { error } = await attempt(async () => { made = await api<{ key: string; address: string }>('POST', `${task(d)}/key`); });
+  return error ? { error } : { made: made! };
+}
+export async function endAgentKey(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/key/end`)); }
 export async function submitAnswer(_: FormState, d: Data) {
   // An empty file field still arrives as a file, with a made-up name.
   const file = d.get('file'), answer = file instanceof File && file.size > 0 ? (file.size > 500_000 ? null : await file.text()) : text(d, 'text');

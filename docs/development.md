@@ -7,7 +7,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser and PDF tests need Chrome; set `CHROME_PATH` if it is not found. The PDF tests also need `pdftotext` from Poppler (`poppler-utils` on Ubuntu). The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program.
+`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser and PDF tests need Chrome; set `CHROME_PATH` if it is not found. The PDF tests also need `pdftotext` from Poppler (`poppler-utils` on Ubuntu). The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program. The trial with a real [Claude Code](#direct-connection-for-claude-code) runs only on request.
 
 ## Running the API
 
@@ -67,6 +67,20 @@ Example `setup.json`, with invented people:
       { "approvalFunction": "regulatory", "capacity": "approver" }] }
   ]
 }
+```
+
+## Direct connection for Claude Code
+
+People can always give a task to an assistant as a file. The direct connection is off until the API gets `AGENT_ADDRESS`, for example `https://qms.example.com/mcp`.
+
+1. Let the HTTPS server pass only the path `/mcp` to the API and keep the `Host` header. Everything else on the API stays reachable for the screens only.
+2. Allow access only from the company network. Claude Code connects from the user's own computer.
+3. Don't log the `Authorization` header, because it contains the task key.
+
+The trial with a real Claude Code uses the account signed in on the computer and invented data. Run it after a change to the rules, the instructions or the connection, and read the answer:
+
+```bash
+CLAUDE_TRIAL=claude npx vitest run apps/api/test/claude-trial.test.ts
 ```
 
 ## Test installation for pilot data

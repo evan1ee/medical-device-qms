@@ -1,4 +1,5 @@
-import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { Fields, Proposal, Snapshot } from '../domain/proposal.ts';
 
 export const aiWork = pgSchema('ai_work');
@@ -42,14 +43,27 @@ export const taskRecords = aiWork.table('task_records', {
   contentHash: text('content_hash').notNull(),
 }, (t) => [primaryKey({ columns: [t.taskId, t.key] }), index('task_records_item').on(t.itemId)]);
 
+/** A key opens one task for one agent. Only its hash is kept. */
+export const taskKeys = aiWork.table('task_keys', {
+  id: uuid().primaryKey(),
+  taskId: uuid('task_id').notNull().references(() => tasks.id),
+  keyHash: text('key_hash').notNull().unique(),
+  madeBy: uuid('made_by').notNull(),
+  madeByName: text('made_by_name').notNull(),
+  madeAt: at('made_at').notNull().defaultNow(),
+  expiresAt: at('expires_at').notNull(),
+  endedAt: at('ended_at'),
+}, (t) => [uniqueIndex('task_keys_in_use').on(t.taskId).where(sql`ended_at is null`)]);
+
 /** One per task, kept exactly as received. */
 export const proposals = aiWork.table('proposals', {
   taskId: uuid('task_id').primaryKey().references(() => tasks.id),
   submissionKey: text('submission_key').notNull(),
   content: jsonb().$type<Proposal>().notNull(),
   contentHash: text('content_hash').notNull(),
-  receivedVia: text('received_via').$type<'file'>().notNull(),
-  receivedBy: uuid('received_by').notNull(),
+  receivedVia: text('received_via').$type<'file' | 'mcp'>().notNull(),
+  /** Empty if the agent sent it itself. */
+  receivedBy: uuid('received_by'),
   receivedByName: text('received_by_name').notNull(),
   receivedAt: at('received_at').notNull().defaultNow(),
 });

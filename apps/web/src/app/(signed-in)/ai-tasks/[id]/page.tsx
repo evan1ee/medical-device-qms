@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
+import { AgentKey } from '../../../../components/agent-key.tsx';
 import { namedFields, summaryOf, TaskBadge } from '../../../../components/ai-work.tsx';
 import { Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { label, time } from '../../../../lib/kinds.ts';
 import type { AgentTask, AuditEntry } from '../../../../lib/types.ts';
-import { cancelTask, issueTask, submitAnswer } from '../../../actions.ts';
+import { cancelTask, endAgentKey, issueTask, submitAnswer } from '../../../actions.ts';
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -39,13 +40,21 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
       )}
       {t.status === 'issued' && (
         <>
+          {t.directConnection && (
+            <section>
+              <h2>With Claude Code: connect directly</h2>
+              <p>Claude Code on your computer reads the task and sends its answer here itself. It needs a key, which opens only this task. The key ends after 24 hours, with the answer, or when you end it.</p>
+              {t.agentKey && <p>A key is in use until {time(t.agentKey.expiresAt)}, made by {t.agentKey.madeByName}.</p>}
+              <AgentKey taskId={t.id} name={`qms-${t.key.toLowerCase()}`} again={Boolean(t.agentKey)} />
+              {t.agentKey && <details><summary>End this key</summary><ActionForm action={endAgentKey} submit="End key" quiet hidden={hidden}><p className="soft">The task stays open. You can make another key or use the file.</p></ActionForm></details>}
+            </section>
+          )}
           <section>
-            <h2>1. Give the file to the assistant</h2>
+            <h2>{t.directConnection ? 'With any other assistant: use a file' : 'Use a file'}</h2>
+            <h3>1. Give the file to the assistant</h3>
             <p>It contains the task, the rules and the format for the answer. Use only an approved tool, and delete the file from your computer afterwards. Each download is recorded.</p>
             <form method="post" action={`/files/agent-tasks/${t.id}`}><button>Download task file</button></form>
-          </section>
-          <section>
-            <h2>2. Bring back the answer</h2>
+            <h3 className="after">2. Bring back the answer</h3>
             <p>Nothing changes until a person accepts a suggestion. If something is wrong with the answer, you see what the assistant must correct.</p>
             <ActionForm action={submitAnswer} submit="Check and save answer" hidden={hidden}>
               <div className="field"><label htmlFor="text">Answer of the assistant</label><textarea id="text" name="text" rows={6} /></div>
@@ -59,7 +68,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           <h2>Answer</h2>
           <dl>
             <div><dt>From</dt><dd>{p.agent}, {p.model} <span className="soft">(as declared by the assistant)</span></dd></div>
-            <div><dt>Brought in by</dt><dd>{p.receivedByName}, {time(p.receivedAt)}</dd></div>
+            <div><dt>{p.receivedVia === 'mcp' ? 'Sent directly by' : 'Brought in by'}</dt><dd>{p.receivedByName}, {time(p.receivedAt)}</dd></div>
             {p.extraSources.length > 0 && <div><dt>Used besides the task</dt><dd>{p.extraSources.join('\n')}</dd></div>}
           </dl>
           {t.suggestions.length > 0 && <div className="scroll"><table><thead><tr><th>Suggestion</th><th>For</th><th>Requirement</th><th>Status</th></tr></thead><tbody>{t.suggestions.map((s) => (
