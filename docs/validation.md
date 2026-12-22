@@ -25,7 +25,7 @@ The company is responsible for validating this software for its intended use. Th
 
 ## Pilot acceptance criteria
 
-1. The subsystem baseline is imported and checked against its approved originals.
+1. The subsystem baseline is imported, and approvers have checked it against its approved originals.
 2. A completed past change is replayed, and every difference is explained.
 3. A person outside the change team can identify what changed, why, who acted, the evidence, AI involvement, approvals and released revisions using only the audit package.
 4. A failed test cannot be hidden or released without disposition.

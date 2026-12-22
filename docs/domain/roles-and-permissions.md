@@ -27,7 +27,7 @@ The Regulatory Lead records the notified body decision for every design change. 
 
 | ID | Rule |
 |---|---|
-| **IND-1** | An **author** is anyone who wrote or edited content in the package, or accepted an AI suggestion into it. Comments alone don't count. The system determines this from history. |
+| **IND-1** | An **author** is anyone who wrote or edited content in the package, accepted an AI suggestion into it, or was named as an author when it was imported. Comments alone don't count. The system determines this from history. |
 | **IND-2** | Where a package needs more than one approval, an author may approve only if at least one other required approver is not an author. |
 | **IND-3** | A person who performed a test may approve its evidence only if at least one other required approver did not perform it. |
 | **IND-4** | Engineering and Quality approvals on the same decision come from two different people. |

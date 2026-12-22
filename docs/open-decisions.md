@@ -6,9 +6,9 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 |---|---|---|---|
 | **OD-1** | Pilot product's certificate: MDR or older MDD | Regulatory lead | Before choosing the pilot change |
 | **OD-2** | Name the pilot subsystem and the completed change to replay. The owner chose a mechanical part and a dimension or tolerance change | Engineering | Before pilot data is loaded |
-| **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. An invented 5 × 5 example is used until then | Risk owner | Before pilot data is loaded |
+| **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
-| **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Storage must support versioning and write protection | Project owner | Step 6 |
+| **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Pilot data runs on a test installation inside the company until then. Storage must support versioning and write protection | Project owner | Step 6 |
 | **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
 | **OD-7** | Approved AI tools, contracts and data rules | Project owner and quality lead | Step 5 |
 | **OD-8** | Questions that classify changes as administrative, minor or major | Quality and regulatory leads | Step 4 |
@@ -16,7 +16,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |
 | **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties | Project owner and regulatory lead | Step 6 |
-| **OD-15** | Which malware scanner checks uploaded files, and where it runs. The owner decided that one is required | Project owner | Before the first real evidence file; Step 6 at the latest |
+| **OD-15** | Which malware scanner checks uploaded files, and where it runs. The owner decided that one is required | Project owner | Before the first real evidence file, such as an old test report in part 4 |
 
 ## Settled
 
