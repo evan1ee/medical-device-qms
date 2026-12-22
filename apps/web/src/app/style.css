@@ -52,3 +52,6 @@ fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; } legend { fon
 .choices label { display: block; font-weight: 400; } input[type=checkbox] { width: auto; }
 .badge.complete { color: var(--good); } .badge.returned, .badge.fail { color: var(--bad); } .badge.pass { color: var(--good); }
 .rows input, .rows select { min-width: 8rem; }
+.source { border-left: 4px solid var(--main); padding: .1rem .8rem; margin: .6rem 0; background: var(--bg); } .source p { margin: .3rem 0; }
+.found { margin-bottom: .9rem; }
+.find { display: flex; gap: .5rem; align-items: center; max-width: 32rem; margin-bottom: 1rem; }

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, type AnyPgColumn, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ChangePath, EntryAction, Meaning, PackageKind, PackageStatus, RevisionStatus } from '../domain/package.ts';
 import type { Json } from '../domain/hash.ts';
+import type { OldRatings } from '../domain/import.ts';
 import type { EvidenceSetStatus, VersionStatus } from '../domain/record.ts';
 
 // Constraints, triggers and privileges that Drizzle cannot express are in db/migrations/*_rules.sql.
@@ -187,3 +188,37 @@ export const auditEntries = kernel.table('audit_entries', {
   after: jsonb().$type<Json>(),
   reason: text(),
 }, (t) => [index('audit_entries_object').on(t.objectType, t.objectId)]);
+
+/** One Excel file whose rows became drafts. The original file is kept outside the database. */
+export const imports = kernel.table('imports', {
+  id: uuid().primaryKey(),
+  key: text().notNull().unique(),
+  fileName: text('file_name').notNull(),
+  size: integer().notNull(),
+  sha256: text().notNull(),
+  /** Colleagues who prepared the file or wrote the originals. They count as authors, like the importer. */
+  authorIds: uuid('author_ids').array().notNull(),
+  importedBy: uuid('imported_by').notNull(),
+  importedAt: at('imported_at').notNull().defaultNow(),
+  undoneBy: uuid('undone_by'),
+  undoneAt: at('undone_at'),
+  undoReason: text('undo_reason'),
+});
+
+/** Where an imported record comes from. It never changes, and approvers sign it with the record. */
+export const importSources = kernel.table('import_sources', {
+  revisionId: uuid('revision_id').primaryKey().references(() => itemRevisions.id),
+  importId: uuid('import_id').notNull().references(() => imports.id),
+  sheet: text().notNull(),
+  row: integer().notNull(),
+  oldNumber: text('old_number').notNull(),
+  /** The product or FMEA within which the old number is unique. */
+  scopeItemId: uuid('scope_item_id').notNull().references(() => items.id),
+  document: text().notNull(),
+  documentRevision: text('document_revision').notNull(),
+  place: text().notNull(),
+  /** Ratings from the old FMEA, for reading only (RSK-3). */
+  oldRatings: jsonb('old_ratings').$type<OldRatings>(),
+  /** The content as imported, to show whether someone changed it since. */
+  contentHash: text('content_hash').notNull(),
+}, (t) => [index('import_sources_import').on(t.importId)]);

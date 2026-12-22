@@ -9,6 +9,9 @@ export const main = z.string().trim().min(1).max(5000), optional = z.string().tr
 export const decimal = z.string().regex(/^-?\d{1,12}(\.\d{1,9})?$/, 'write a number such as 25.5').nullable();
 export const edit = <T extends z.ZodType>(content: T) => z.strictObject({ content, basedOn: z.string().max(100), reason: z.string().max(2000).optional() });
 
+/** Files are always downloaded, never shown in the browser, because they are untrusted. */
+export const attachment = (name: string) => ({ type: 'application/octet-stream', disposition: `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` });
+
 /** What every controller for controlled records shares. */
 export abstract class RecordRoutes {
   constructor(protected readonly s: Services) {}

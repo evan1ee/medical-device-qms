@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
 import { z } from 'zod';
 import { approvalFunctions } from '@qms/access';
 import { CurrentSession, type Session } from './http.ts';
-import { id, main } from './records.ts';
+import { attachment, id, main } from './records.ts';
 import { Services } from './services.ts';
 
 const hash = z.string().max(100), confirmation = z.string().max(200), reason = z.strictObject({ reason: main });
@@ -57,6 +57,6 @@ export class EvidenceController {
   @Get('evidence-files/:id/content') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')
   async content(@Param('id', { schema: id }) fileId: string) {
     const { file, bytes } = await this.s.files.download(fileId);
-    return new StreamableFile(bytes, { type: 'application/octet-stream', disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` });
+    return new StreamableFile(bytes, attachment(file.name));
   }
 }

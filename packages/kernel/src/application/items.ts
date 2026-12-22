@@ -6,6 +6,7 @@ import { contentHash, type Json } from '../domain/hash.ts';
 import { revisionLabel } from '../domain/package.ts';
 import { evidenceAssessments, evidenceLinks, itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import { oldNumbersOf, sourcesOf } from './import-sources.ts';
 import type { Fact, ItemTypeHandler } from './ports.ts';
 
 export type Item = typeof items.$inferSelect;
@@ -57,7 +58,8 @@ export class ItemService {
       entry[revision.status === 'released' ? 'released' : 'open'] = await this.#full(db, handler, revision);
       byItem.set(item.id, entry);
     }
-    return [...byItem.values()];
+    const oldNumbers = await oldNumbersOf(db, [...byItem.keys()]);
+    return [...byItem.values()].map((entry) => ({ ...entry, oldNumber: oldNumbers.get(entry.item.id) ?? null }));
   }
   async nextKey(tx: Tx, prefix: string): Promise<string> {
     return nextKey(tx, items, prefix);
@@ -84,8 +86,8 @@ export class ItemService {
   async history(db: Db, itemId: string) {
     const item = await this.item(db, itemId);
     const revisions = await db.select().from(itemRevisions).where(eq(itemRevisions.itemId, itemId)).orderBy(desc(itemRevisions.number));
-    const full: ContentRevision[] = [];
-    for (const r of revisions) full.push(await this.#full(db, this.handler(item.type), r));
+    const sources = await sourcesOf(db, revisions.map((r) => r.id)), full = [];
+    for (const r of revisions) full.push({ ...(await this.#full(db, this.handler(item.type), r)), source: sources.get(r.id) ?? null });
     return { item, revisions: full };
   }
 

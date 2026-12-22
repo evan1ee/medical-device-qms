@@ -7,6 +7,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
+import { holder, importFile } from '../../api/test/import-file.ts';
 import { freePort, testDatabase } from '@qms/testing';
 
 // CHROME_PATH, or the browser of the development container, or an installed Chrome.
@@ -423,5 +424,47 @@ test('nothing is readable after signing out', async () => {
   await quinn.getByRole('button', { name: 'Sign in' }).waitFor();
   await quinn.goto(url);
   await quinn.waitForURL(/sign-in/);
+  expect(errors).toEqual([]);
+});
+
+test('existing records are imported from Excel, and approvers see where each one comes from', async () => {
+  const old = await create(ada, 'Products', 'product', { 'Name': 'Old holder' });
+  await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Old FMEA', 'Scope': 'All' }, { 'Product': `${old} Old holder` });
+  const rows = holder(), good = { ...rows, 'FMEA lines': rows['FMEA lines'].map((l) => ({ ...l, fmea: 'Old FMEA' })) };
+  const send = async (bytes: Uint8Array) => {
+    await ada.getByLabel('Excel file').setInputFiles({ name: 'old records.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+    await ada.getByLabel('Product *').selectOption({ label: `${old} Old holder` });
+    await ada.getByRole('button', { name: 'Import', exact: true }).click();
+  };
+  await nav(ada, 'Import');
+  const [template] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Download template' }).click()]);
+  expect(template.suggestedFilename()).toBe('qms-import-template.xlsx');
+  await ada.getByLabel('Eva Engineer').check();
+  await send(await importFile({ ...rows, 'Hazards': [] })); // The FMEA is unknown and the hazard is missing.
+  await ada.locator('p[role=alert]', { hasText: 'Nothing was imported, because of 2 errors.' }).waitFor();
+  await ada.getByRole('cell', { name: /H1 is not in the sheet "Hazards"/ }).waitFor();
+  await shot(ada, 'import-errors');
+  await send(await importFile(good));
+  await ada.getByRole('heading', { name: /IMP-001 old records.xlsx/ }).waitFor();
+  expect(await ada.getByRole('main').getByText('Eva Engineer').count()).toBe(1); // The first choice was kept.
+  await shot(ada, 'import');
+
+  await nav(ada, 'Design inputs');
+  await ada.getByLabel('Find').fill('req-7');
+  await ada.getByRole('button', { name: 'Find' }).click();
+  await ada.waitForURL(/find=req-7/);
+  expect(await ada.getByRole('row').count()).toBe(2);
+  await ada.getByRole('cell', { name: 'REQ-7' }).waitFor();
+
+  await nav(ada, 'Packages');
+  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByLabel('Title').fill('Old records');
+  await ada.getByRole('button', { name: 'Create package' }).click();
+  await ada.getByText('Add all drafts of an import').click();
+  await ada.getByRole('button', { name: 'Add all' }).click();
+  await ada.getByText('Compare with the original:').first().waitFor();
+  expect(await ada.getByText('Compare with the original:').count()).toBe(7);
+  await ada.getByText('severity 7, occurrence 3, detection 2, RPN 42').waitFor();
+  await shot(ada, 'import-package');
   expect(errors).toEqual([]);
 });

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Fields, Reason } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
+import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
@@ -39,6 +40,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {open && (
         <section>
           <h2>Revision {open.label} <Badge code={open.status} /></h2>
+          <SourceView source={open.source} />
           {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
           {draft && kind ? (
             // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
@@ -51,6 +53,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {released && (
         <section>
           <h2>Revision {released.label} <Badge code="released" /></h2>
+          <SourceView source={released.source} />
           <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
           {!open && !item.heldByPackageId && <div className="after"><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: item.id }} /></div>}
         </section>
@@ -115,7 +118,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       <section>
         <h2>History</h2>
-        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
+        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} /><ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
         <details>
           <summary>Audit trail ({audit.length})</summary>
           <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Reason</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{time(a.at)}</td><td>{a.actorName}</td><td>{label(a.action)}</td><td>{a.reason}</td></tr>)}</tbody></table></div>

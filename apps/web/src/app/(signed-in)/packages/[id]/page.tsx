@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Credentials, Reason } from '../../../../components/content.tsx';
+import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
-import { addDraft, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
+import type { Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
+import { addDraft, addImport, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
 
 export default async function PackagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,6 +17,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
   const drafts = free.filter((r) => r.open?.status === 'draft'), withdrawable = free.filter((r) => r.released && !r.open);
   const given = p.signatures.filter((s) => s.counts && s.meaning === 'approved').map((s) => s.approvalFunction);
   const mine = p.requiredApprovals.filter((f) => me.approvalFunctions.includes(f) && !given.includes(f));
+  const imports = p.status === 'open' ? (await get<Import[]>('imports')).filter((i) => !i.undoneAt) : [];
   const active = !['released', 'cancelled'].includes(p.status);
 
   return (
@@ -42,6 +44,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
             {p.status === 'open' && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
           </div>
           {e.reason && <p>Reason: {e.reason}</p>}
+          <SourceView source={e.source} />
           <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
           {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
           {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
@@ -54,6 +57,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           {drafts.length === 0 ? <p className="soft">There are no drafts outside a package.</p> : (
             <ActionForm action={addDraft} submit="Add draft" hidden={hidden}><div className="field"><label htmlFor="revisionId">Draft to release</label><select id="revisionId" name="revisionId">{drafts.map((r) => <option key={r.open!.id} value={r.open!.id}>{title(r)}</option>)}</select></div></ActionForm>
           )}
+          {drafts.length > 0 && imports.length > 0 && <details><summary>Add all drafts of an import</summary><ActionForm action={addImport} submit="Add all" quiet hidden={hidden}><div className="field"><label htmlFor="importId">Import</label><select id="importId" name="importId">{imports.map((i) => <option key={i.id} value={i.id}>{i.key} {i.fileName}</option>)}</select></div></ActionForm></details>}
           {p.kind === 'change' && withdrawable.length > 0 && (
             <details><summary>Withdraw a released record</summary><ActionForm action={addWithdrawal} submit="Add withdrawal" quiet hidden={hidden}><div className="field"><label htmlFor="itemId">Record</label><select id="itemId" name="itemId">{withdrawable.map((r) => <option key={r.item.id} value={r.item.id}>{title(r)}</option>)}</select></div><Reason id="withdraw-reason" /></ActionForm></details>
           )}

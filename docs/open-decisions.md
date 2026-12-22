@@ -16,7 +16,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |
 | **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties | Project owner and regulatory lead | Step 6 |
-| **OD-15** | Which malware scanner checks uploaded files, and where it runs. The owner decided that one is required | Project owner | Before the first real evidence file, such as an old test report in part 4 |
+| **OD-15** | Which malware scanner checks uploaded files, and where it runs. The owner decided that one is required | Project owner | Before the first real file, including an import file or old test report in part 4 |
 
 ## Settled
 

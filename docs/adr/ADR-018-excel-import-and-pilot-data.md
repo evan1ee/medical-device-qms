@@ -1,6 +1,6 @@
 # ADR-018: How existing records are imported and the pilot baseline is loaded
 
-**Status:** Accepted, except the details listed as proposed. Not built yet · **Date:** 2026-12-22
+**Status:** Accepted, except the details listed as proposed · **Date:** 2026-12-22
 
 ## Context
 
@@ -47,3 +47,7 @@
 - Old severity, occurrence, detection and RPN values are kept with the source, read-only.
 - The source is part of what approvers sign. If a record was edited after the import, the approval page says so.
 - The uploaded Excel file is kept with its hash as the record of the import.
+- An original without a number gets one in the file. It is then shown as the old number.
+- Merged cells, formulas, error values and values that Excel turned into dates are errors, because reading them could silently lose data.
+- A later file can link to records already in the system by their new number.
+- All drafts of an import can be added to a package in one step.

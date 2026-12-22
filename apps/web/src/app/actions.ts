@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
 import { kindBySlug, type Kind } from '../lib/kinds.ts';
-import type { Content } from '../lib/types.ts';
+import type { Content, Problem } from '../lib/types.ts';
 
-export type FormState = { error?: string; done?: number };
+export type FormState = { error?: string; problems?: Problem[]; done?: number };
 type Data = FormData;
 const text = (d: Data, name: string) => String(d.get(name) ?? '');
 
@@ -14,7 +14,7 @@ const text = (d: Data, name: string) => String(d.get(name) ?? '');
 async function attempt(work: () => Promise<string | void>): Promise<FormState> {
   let next: string | void;
   try { next = await work(); } catch (e) {
-    if (e instanceof Refusal) return { error: e.message };
+    if (e instanceof Refusal) return { error: e.message, problems: e.problems };
     throw e;
   }
   revalidatePath('/', 'layout');
@@ -161,6 +161,22 @@ export async function confirmChange(_: FormState, d: Data) { return attempt(() =
 
 export async function correctRecord(_: FormState, d: Data) { return attempt(async () => { await api('POST', `records/${text(d, 'recordId')}/corrections`, { reason: text(d, 'reason') }); }); }
 export async function cancelRecord(_: FormState, d: Data) { return attempt(() => api('POST', `records/${text(d, 'recordId')}/cancellation`, { reason: text(d, 'reason') })); }
+
+export async function importRecords(_: FormState, d: Data) {
+  const file = d.get('file');
+  if (!(file instanceof File) || !file.name) return { error: 'Choose a file.' };
+  if (file.size > 10 * 1024 * 1024) return { error: 'The file is larger than 10 MB.' };
+  return attempt(async () => {
+    const form = new FormData();
+    form.append('name', file.name);
+    form.append('productItemId', text(d, 'productItemId'));
+    for (const author of d.getAll('authorIds')) form.append('authorIds', String(author));
+    form.append('file', file);
+    return `/imports/${(await api<{ id: string }>('POST', 'imports', form)).id}`;
+  });
+}
+export async function undoImport(_: FormState, d: Data) { return attempt(() => api('POST', `imports/${text(d, 'importId')}/undo`, { reason: text(d, 'reason') })); }
+export async function addImport(_: FormState, d: Data) { return attempt(async () => { await api('POST', `packages/${text(d, 'packageId')}/imports`, { importId: text(d, 'importId') }); }); }
 
 export async function uploadFile(_: FormState, d: Data) {
   const file = d.get('file');

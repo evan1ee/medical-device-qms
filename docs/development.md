@@ -25,7 +25,7 @@ npm run check
    DATABASE_URL=postgres://app@localhost/qms npm run db:setup -- setup.json
    ```
 
-5. Prepare storage for evidence files: an S3-compatible bucket, with versioning on. Without it everything works except uploads and downloads.
+5. Prepare storage for evidence and import files: an S3-compatible bucket, with versioning on. Without it everything works except uploads, imports and downloads.
 
    | Setting | Meaning |
    |---|---|
@@ -63,6 +63,18 @@ Example `setup.json`, with invented people:
   ]
 }
 ```
+
+## Test installation for pilot data
+
+Real pilot data is loaded only on a computer or server inside the company (ADR-018). Before the first real record:
+
+1. Install as described above, with a new database, storage bucket and passwords. Allow access only from the company network, over HTTPS.
+2. Back up the database with `pg_dump` and the storage bucket every day, to another machine. The two belong together: the database holds the hash of every file.
+3. Restore both to a second, empty installation once and open a record and a file there. A backup that was never restored doesn't count.
+4. Settle OD-1, OD-2, OD-3 and OD-15 in [open decisions](open-decisions.md).
+5. Enter the product, Risk Plan and FMEAs on screen and release them. Then import the template from the **Import** page.
+
+Never copy this database or its files to a development workspace or the code repository.
 
 ## Daily digest
 

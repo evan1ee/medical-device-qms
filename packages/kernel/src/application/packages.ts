@@ -6,6 +6,7 @@ import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePa
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { EvidenceService } from './evidence.ts';
+import { sourcesOf } from './import-sources.ts';
 import type { ItemService } from './items.ts';
 import type { Approval, ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
 import type { TraceService } from './trace.ts';
@@ -169,6 +170,8 @@ export class PackageService {
     const entries = await this.#entries(db, packageId);
     const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
     const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const sources = await sourcesOf(db, entries.map((e) => e.revision.id));
+    const sourceOf = (revisionId: string) => { const s = sources.get(revisionId); return s && { importKey: s.importKey, oldNumber: s.oldNumber, document: s.document, documentRevision: s.documentRevision, place: s.place, oldRatings: s.oldRatings }; };
     const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
     const manifest: Json = {
       package: { id: pkg.id, number: pkg.number, round: pkg.round, kind: pkg.kind, path: pkg.path, title: pkg.title, changeRequestRef: pkg.changeRequestRef },
@@ -177,6 +180,7 @@ export class PackageService {
         links: links.filter((l) => l.dependentRevisionId === revision.id).map((l) => ({ type: l.type, upstreamItemId: l.upstreamItemId, upstreamKey: l.upstreamKey, assessedRevisionId: l.lastAssessment?.revisionId ?? null, assessedHash: l.lastAssessment?.hash ?? null })),
         // Present only where used, so packages signed before evidence existed keep their hash.
         ...(evidenceOf(revision.id).length ? { evidence: evidenceOf(revision.id) } : {}),
+        ...(sourceOf(revision.id) ? { source: sourceOf(revision.id)! } : {}), // IMP-2
       })),
     };
     return { manifest, hash: contentHash(manifest) };
@@ -188,7 +192,7 @@ export class PackageService {
   async contents(db: Db, packageId: string) {
     const entries = await this.#entries(db, packageId);
     const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
-    const result = [];
+    const sources = await sourcesOf(db, entries.map((e) => e.revision.id)), result = [];
     for (const { entry, item, revision } of entries) {
       const handler = this.#items.handler(item.type);
       const [previous] = entry.action === 'withdraw' ? [] : await db.select().from(itemRevisions)
@@ -196,7 +200,7 @@ export class PackageService {
       result.push({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id), facts: (await handler.facts?.(db, revision.id)) ?? [],
         previous: previous ? { label: revisionLabel(previous.number), content: await handler.loadContent(db, previous.id) } : null,
-        links: links.filter((l) => l.dependentRevisionId === revision.id), evidence: await this.#evidence.links(db, { dependentRevisionIds: [revision.id] }),
+        links: links.filter((l) => l.dependentRevisionId === revision.id), evidence: await this.#evidence.links(db, { dependentRevisionIds: [revision.id] }), source: sources.get(revision.id) ?? null,
       });
     }
     return result;

@@ -64,5 +64,5 @@ export class KernelController {
   unlink(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) linkId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(actor, (tx) => this.s.trace.unlink(tx, linkId, b.reason)); }
 
   @Get('audit/:objectType/:objectId')
-  audit(@Param('objectType', { schema: z.enum(['item', 'package', 'user', 'delegation', 'record', 'evidence', 'file']) }) objectType: string, @Param('objectId', { schema: id }) objectId: string) { return this.s.uow.read((db) => auditHistory(db, objectType, objectId)); }
+  audit(@Param('objectType', { schema: z.enum(['item', 'package', 'user', 'delegation', 'record', 'evidence', 'file', 'import']) }) objectType: string, @Param('objectId', { schema: id }) objectId: string) { return this.s.uow.read((db) => auditHistory(db, objectType, objectId)); }
 }

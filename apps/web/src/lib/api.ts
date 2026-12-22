@@ -1,12 +1,17 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import type { Problem } from './types.ts';
 
 export const SESSION_COOKIE = 'qms_session';
 export const base = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 /** A refusal by the API, with a message meant for the user. */
-export class Refusal extends Error {}
+export class Refusal extends Error {
+  /** Every error in a refused file. */
+  readonly problems: Problem[];
+  constructor(message: string, problems: Problem[] = []) { super(message); this.problems = problems; }
+}
 
 /** Every screen reads and changes data through the API, as the signed-in person. */
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -19,13 +24,15 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   if (response.status === 401) redirect('/sign-in');
   const text = await response.text();
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
-  throw new Refusal(readable(text));
+  const refusal = parsed(text);
+  throw new Refusal(readable(refusal?.message), refusal?.problems);
 }
 export const get = <T>(path: string) => api<T>('GET', path);
 
-function readable(text: string): string {
-  let message: unknown;
-  try { message = (JSON.parse(text) as { message?: unknown }).message; } catch { /* not JSON */ }
+function parsed(text: string): { message?: unknown; problems?: Problem[] } | undefined {
+  try { return JSON.parse(text) as { message?: unknown; problems?: Problem[] }; } catch { return undefined; }
+}
+function readable(message: unknown): string {
   const line = Array.isArray(message) ? message.map((m) => (typeof m === 'string' ? m : (m as { message?: string }).message ?? '')).join('; ') : message;
   const words = typeof line === 'string' && line ? line : 'Something went wrong';
   return `${words[0]!.toUpperCase()}${words.slice(1)}.`.replace(/\.\.$/, '.');

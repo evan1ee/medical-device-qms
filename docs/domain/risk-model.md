@@ -34,7 +34,7 @@ function or step → trigger → cause → hazardous situation → harm
 - Acceptability uses **severity and probability of harm** under a released Risk Plan.
 - Probability of harm has two parts: the probability of the hazardous situation, and the probability that it leads to harm. The Risk Plan defines how they combine.
 - The result is acceptable or not acceptable.
-- Severity, occurrence, detection and RPN values from imported FMEAs are read-only history. They are not reused as ratings and never determine safety acceptability.
+- Severity, occurrence, detection and RPN values from imported FMEAs are read-only history, kept with the record's source. They are not reused as ratings and never determine safety acceptability.
 - Each evaluation pins its Risk Plan revision. New criteria make existing evaluations suspect.
 - An acceptable rating is not enough to stop. Each safety line records why further risk reduction is not appropriate. *This reflects our reading of the MDR and needs regulatory confirmation (OD-9).*
 - A line whose residual risk is not acceptable needs a benefit-risk justification before release.

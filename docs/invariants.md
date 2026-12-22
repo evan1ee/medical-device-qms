@@ -58,6 +58,13 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **RSK-7** | Every safety line has a rationale on further risk reduction. |
 | **RSK-8** | Once a product has a released overall evaluation, a hazard or safety line it has not considered is released only together with an updated evaluation. |
 
+## Import
+
+| ID | Rule |
+|---|---|
+| **IMP-1** | An import creates all its drafts or none. It never releases anything. It is undone only as a whole. |
+| **IMP-2** | Every imported record keeps its original document, revision and place. They never change, and approvers sign them with the record. |
+
 ## Change
 
 | ID | Rule |

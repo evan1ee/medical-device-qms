@@ -19,9 +19,8 @@ Each step ends with something demonstrable. No dates are given, because staffing
 3. Protocols, test records, deviations and evidence upload, then control conclusions, the overall residual risk evaluation and design reviews
 4. Excel import and loading the pilot subsystem
 
-Parts 1 to 3 are built. Part 4 is decided in [ADR-018](adr/ADR-018-excel-import-and-pilot-data.md) but not started. It has two stages:
+Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-excel-import-and-pilot-data.md)). All of it uses invented data. What remains:
 
-- **Build the import**, using invented data. Nothing else is needed for this.
 - **Load the pilot subsystem** on a test installation inside the company. This needs OD-1, OD-2 and OD-3, and OD-15 before the first real file.
 
 ### Choosing the pilot (OD-2)
