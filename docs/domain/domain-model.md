@@ -117,14 +117,15 @@ An import turns one Excel file into drafts, as decided in [ADR-018](../adr/ADR-0
 
 ## Documents
 
-A document is a template-based view of controlled data plus authored text.
+A document is a template-based view of controlled data plus authored text. [ADR-021](../adr/ADR-021-documents-and-controlled-files.md) gives the details; it is not built yet.
 
 - **Templates** are Controlled Items. A document revision records the template revision it used.
-- **Authored blocks:** heading, paragraph, list, simple table, image, attachment, reference, callout.
-- **Linked blocks:** requirements, FMEA lines, traceability and test results. They are read-only in the document; users edit the source item.
+- **Authored blocks:** paragraph, list, picture from a stored file, and reference to a record.
+- **Linked blocks:** requirements, FMEA lines, traceability and test results. A rule in the template chooses the records. They are read-only in the document; users edit the source item.
 - **System block:** revision history.
 - **Drafts** show current data. **Released documents** pin exact revisions and keep a frozen PDF.
-- **Controlled files** cover drawings, supplier documents and imported Word or Excel files. They follow the same revision and approval rules.
+- **Outdated documents:** when shown data changes after release, the document is marked until a person updates it or records why no update is needed.
+- **Controlled files** cover drawings with their CAD files, supplier and external files, and existing own documents. They follow the same revision and approval rules. A drawing belongs to its design output.
 
 ## Compiled files
 

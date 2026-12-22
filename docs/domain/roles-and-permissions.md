@@ -14,6 +14,7 @@
 | Protocol before testing | Required | Required | |
 | Finished tests, as evidence | Required | Required | |
 | Risk Plan or Rating Mapping, every revision | Required | Required | Required |
+| Documents: the approvers of the content they show | Required | Required | If it shows risk items |
 | Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 

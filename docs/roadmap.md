@@ -23,6 +23,15 @@ Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-ex
 
 - **Load the pilot subsystem** on a test installation inside the company. This needs OD-1, OD-2 and OD-3, and the [malware scanner](development.md#malware-scanner) running there.
 
+**Proposed order for Step 3** ([ADR-021](adr/ADR-021-documents-and-controlled-files.md)), each part with its screens and tests:
+
+1. Trial of pictures and long tables in the PDF, then templates and authored text
+2. Linked tables for the risk management report, its frozen PDF and its release
+3. Outdated documents
+4. Controlled files, drawings with CAD files, and expiry dates
+
+Building starts when the project owner says so. The real document of Step 3 needs the pilot data; until then, an invented one is used.
+
 ### Choosing the pilot (OD-2)
 
 The owner chose **pilot part A** with **tolerance change 1**:

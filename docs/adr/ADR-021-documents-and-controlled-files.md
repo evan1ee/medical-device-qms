@@ -1,0 +1,68 @@
+# ADR-021: How documents, templates and controlled files work
+
+**Status:** Accepted, not built yet · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
+
+## Context
+
+ADR-003 decided on controlled templates, live linked tables and a frozen PDF. The owner settled the open points for Step 3 in an interview.
+
+## Decision
+
+**Templates and text**
+
+1. **The first document is the risk management report.** It uses the most linked tables.
+2. **Quality builds templates on screen** from fixed building blocks: sections, fixed wording, places for text and linked tables. The visual layout is the same for all documents.
+3. **Authored text has basic formatting:** paragraphs, lists, bold, italic and references to records.
+4. **Pictures** are PNG or JPG files already stored as evidence or controlled files. They are never pasted in directly.
+5. **Documents are in English.** Record content is shown as written.
+
+**Linked data**
+
+6. **A rule in the template chooses the records of a table,** such as all safety lines of a product. Authors cannot leave records out.
+7. **A document is released only if every record it shows is released,** or is released in the same package.
+8. **A released document whose data changed is marked as outdated.** It stays valid until a person updates it, or records with a reason why no update is needed.
+
+**Approval and PDF**
+
+9. **A document needs the approvers of the content it shows.** The risk management report needs Engineering, Risk Owner and Quality.
+10. **Drafts carry a DRAFT mark.** Released PDFs show number, revision and "printed copies are not controlled" on every page.
+11. **Every document gets a new number.** An existing number is kept and shown beside it.
+
+**Controlled files**
+
+12. **Drawings, supplier and external files, existing own documents and CAD files** are controlled.
+13. **A drawing PDF belongs to its design output.** Its CAD file is kept beside it, in the same revision. Approvers review the PDF, and the author confirms that it was made from this CAD file.
+14. **CAD files may be up to 100 MB.** Other files keep their limits.
+15. **External files may have an expiry date.** Expired files are listed on the Overview but block nothing.
+
+## Consequences
+
+- A new record that fits a table's rule, such as a new safety line, also makes a released document outdated.
+- Whoever writes a template cannot approve it (IND-6). If Quality writes it, a Quality delegate must approve it.
+- The PDF is made before signing, so it cannot show the release date. The signature page shows it.
+- Nobody can check in the system that a CAD file matches its PDF. The author's statement is the only proof.
+- The upload, the scanner's limit and its memory must allow 100 MB, and the validation needs a test file of that size.
+- Pictures in PDFs were not covered by the first trials and must be tested early.
+
+## Alternatives considered and why they were rejected
+
+- **Design requirements, verification report or trace matrix first:** each proves fewer of the building blocks.
+- **Templates in code:** every new section would need a software change and validation. **Word templates:** contradict ADR-003.
+- **Plain text:** hard to read in long sections. **Authors' own tables:** harder to compare, and invite uncontrolled copies of data.
+- **Pasted pictures:** create uncontrolled copies. **No pictures yet:** reports would only name drawings and photos.
+- **Authors pick the records:** a missing risk would not be noticed. **Exclusions with a reason:** not needed if the rule is right.
+- **Only already released data:** always needs two approval rounds. **Marked drafts:** approve content that nobody approved.
+- **Releasing data only together with its documents:** every small change would need new documents. **Only showing the difference:** nobody would have to act.
+- **Only Engineering and Quality for the report:** its risk conclusions would lack the Risk Owner. **Approvers set in each template:** could weaken the matrix.
+- **Drawings as separate records:** two records and approvals for one drawing. **Only a reference:** nothing shows which file was approved.
+- **CAD with its own approval:** approvers could check only its name and hash. **CAD above 100 MB:** needs another way of uploading and scanning.
+- **An extra page on old revisions:** the page mark is enough. **Only number and revision:** drafts and printed copies could be mistaken for valid ones.
+- **Existing numbers in the lead:** duplicates and typing mistakes. **Only new numbers:** old references are hard to follow.
+- **Expiry that blocks approvals:** an expired certificate does not make earlier work wrong. **No expiry:** it would be tracked outside the system.
+
+## Details still proposed
+
+- **PDFs awaiting signature** can be opened only from their package until release, because they already have their final form.
+- **"No update needed"** is recorded like the assessment of a changed link: any author can do it, and it covers only that change.
+- **Controlled files** follow the base rule for approval, Engineering and Quality, plus the Risk Owner for risk files.
+- **Leaving out** equations, DOCX and XLSX export, as proposed in ADR-003.
