@@ -10,7 +10,7 @@ stateDiagram-v2
   Submitted --> Triage
   Triage --> Rejected
   Triage --> Merged
-  Triage --> InExecution: administrative
+  Triage --> InExecution: administrative or settings
   Triage --> ImpactAssessment: minor or major
   ImpactAssessment --> Disposition
   Disposition --> ImpactAssessment: more information needed
@@ -27,6 +27,7 @@ Triage covers initial review, classification and preliminary impact and risk scr
 | Path | When | Control |
 |---|---|---|
 | **Administrative** | Typos or formatting; no change in meaning | One package, one Quality approval |
+| **Settings** | Templates and controlled settings | One package, one Quality approval |
 | **Minor** | No effect on safety, performance, intended use or regulatory status | Two gates |
 | **Major** | Everything else, and any uncertainty | Three gates |
 

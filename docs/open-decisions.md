@@ -1,6 +1,6 @@
 # Open decisions
 
-Every item here is **OPEN**. Don't assume answers. Record the result here and in an ADR if it affects the architecture.
+Every item in this table is **OPEN**. Don't assume answers. Record the result here and in an ADR if it affects the architecture.
 
 | ID | Decision | Owner | Needed by |
 |---|---|---|---|
@@ -15,9 +15,14 @@ Every item here is **OPEN**. Don't assume answers. Record the result here and in
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-11** | Whether the device is sterile, patient-contacting or implantable | Engineering and regulatory | Step 2 |
-| **OD-12** | Approvers for baseline packages, protocols released during a change, and the Risk Plan | Quality lead | Step 1 |
 | **OD-13** | Production sign-in: local accounts or OIDC, MFA, password and lockout rules, and protection against signing after an administrator reset | Project owner and quality lead | Before real signatures |
 | **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties | Project owner and regulatory lead | Step 6 |
+
+## Settled
+
+| ID | Decision | Result |
+|---|---|---|
+| **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
 
 ## Regulatory points to confirm
 

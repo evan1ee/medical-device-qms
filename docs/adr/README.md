@@ -16,5 +16,6 @@
 | [010](ADR-010-approval-and-independence.md) | Approval matrix by change path; author not sole approver | Accepted; quality lead to confirm |
 | [011](ADR-011-local-accounts-and-regional-deployment.md) | Local accounts first; region-independent deployment | Accepted |
 | [012](ADR-012-postgresql-17.md) | PostgreSQL 17 everywhere | Accepted |
+| [013](ADR-013-approvers-for-other-packages.md) | Approvers for baselines, protocols, Risk Plan and settings | Accepted; quality lead to confirm |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

@@ -52,10 +52,11 @@ stateDiagram-v2
   Approved --> Cancelled
 ```
 
-A package is one of three kinds:
+A package is one of four kinds:
 
 - **Baseline:** first release of items, including imported ones. No Change Request is needed.
 - **Administrative:** corrections with no change in meaning, under an administrative Change Request.
+- **Settings:** templates and controlled settings. After first release, changes need a Change Request.
 - **Change:** part of an approved design change. One change may use several packages.
 
 ### Effectivity

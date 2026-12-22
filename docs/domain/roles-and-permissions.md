@@ -1,6 +1,6 @@
 # Roles and permissions
 
-**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md).
+**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md) and [ADR-013](../adr/ADR-013-approvers-for-other-packages.md).
 
 ## Approval matrix
 
@@ -9,22 +9,29 @@
 | Administrative change | | Required | |
 | Minor: Gate 1 and combined gate | Required | Required | |
 | Major: Gates 1, 2 and 3 | Required | Required | Required |
+| Baseline without risk items | Required | Required | |
+| Baseline with risk items | Required | Required | Required |
+| Protocol before testing | Required | Required | |
+| Risk Plan, every revision | Required | Required | Required |
+| Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 
 The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature.
 
-Who approves baseline packages, protocols released during a change, and the Risk Plan is OPEN (OD-12).
+**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
+
+**First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.*
 
 ## Independence rules
 
 | ID | Rule |
 |---|---|
 | **IND-1** | An **author** is anyone who wrote or edited content in the package, or accepted an AI suggestion into it. Comments alone don't count. The system determines this from history. |
-| **IND-2** | For minor and major changes, an author may approve only if at least one other required approver is not an author. |
+| **IND-2** | Where a package needs more than one approval, an author may approve only if at least one other required approver is not an author. |
 | **IND-3** | A person who performed a test may approve its evidence only if at least one other required approver did not perform it. |
 | **IND-4** | Engineering and Quality approvals on the same decision come from two different people. |
 | **IND-5** | The Risk Owner may also sign for Engineering or Quality. Each function needs its own signature. |
-| **IND-6** | An author cannot approve an administrative change. |
+| **IND-6** | An author cannot approve an administrative change, template or controlled setting. |
 | **IND-7** | Anyone who developed the QMS cannot approve its validation. |
 
 ## Delegation
@@ -37,9 +44,9 @@ Who approves baseline packages, protocols released during a change, and the Risk
 
 ## What this means with 2–3 approvers
 
-- **Two approvers:** changes can be approved when both are present. If either is absent, minor and major changes stop, because IND-4 needs two people.
+- **Two approvers:** changes can be approved when both are present. If either is absent, anything needing both Engineering and Quality stops, because IND-4 needs two people.
 - **Three approvers:** one absence can be covered if the third person is qualified as delegate for both Engineering and Quality.
-- If every available approver is an author, the change is blocked until an independent approver joins. Plan this at Gate 1.
+- If every available approver is an author, the package is blocked until an independent approver joins. For changes, plan this at Gate 1.
 
 At least three qualified people are therefore needed for reliable operation.
 
