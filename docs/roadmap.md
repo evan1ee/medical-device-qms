@@ -41,6 +41,15 @@ All four parts are built. A risk management report can be written, approved and 
 
 All four parts are built, with invented data and invented questions. An automated test replays an invented major change. The step is finished when the team has replayed the real one inside the company with the [replay guide](replay.md), which needs OD-1, OD-2, OD-3 and OD-8.
 
+**Proposed order for Step 5** ([ADR-024](adr/ADR-024-how-agent-work-works.md)), each part with its screens and tests:
+
+1. Task instructions as a setting, tasks with frozen context, file handoff and review, with drafting design inputs. AI help declared on drafts
+2. Direct connection over MCP with a key per task, tried with a real Claude client
+3. Change impacts after a person's first assessment
+4. Traceability gaps
+
+No part is started. Building needs only invented data. Using real data needs OD-7.
+
 ### Choosing the pilot (OD-2)
 
 The owner chose **pilot part A** with **tolerance change 1**:

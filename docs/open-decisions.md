@@ -9,8 +9,8 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests. A [proposal](domain/risk-scales-proposal.md) is ready for the Risk Owner to confirm or change | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Pilot data runs on a test installation inside the company until then. Storage must support versioning and write protection | Project owner | Step 6 |
-| **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
-| **OD-7** | Approved AI tools, contracts and data rules | Project owner and quality lead | Step 5 |
+| **OD-6** | Retention periods, including AI material. Nothing is deleted until this is settled | Quality and regulatory leads | Step 5 |
+| **OD-7** | Approved AI tools, contracts and data rules. The team expects to use Claude and at least one other assistant. No real data goes to an agent before this is settled | Project owner and quality lead | Step 5 |
 | **OD-8** | Questions that classify changes as administrative, minor or major. [ADR-023](adr/ADR-023-how-changes-work.md) settles what makes a change major; a [proposal](domain/classification-questions-proposal.md) for the wording is ready to confirm or change | Quality and regulatory leads | Step 4 |
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |

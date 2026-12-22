@@ -1,13 +1,13 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Nothing of this is built yet.
 
 ## Objects
 
 | Object | Contains |
 |---|---|
 | **Agent Task** | Type, human intent, requester, status |
-| **Context Snapshot** | Exact item content, rules, files, instruction version and hashes |
+| **Context Snapshot** | Exact item content, links, names of files, rules, instruction version and hashes |
 | **Proposal** | Individual suggestions with sources, assumptions and questions |
 | **Review Decision** | Accepted, edited or rejected; by whom, when and why |
 
@@ -33,11 +33,13 @@ stateDiagram-v2
 | **Check traceability** | Possible gaps, each pointing to the items concerned |
 | **Propose change impacts** | Potentially affected items, reasons and suggested wording |
 
-For hazard and impact work, the package is not issued until the engineer records a first assessment.
+For hazard and impact work, the task is not issued until the engineer records a first assessment. For impacts, that is their own Change Plan with the goal, the effect on risk and at least one decided record. The task keeps that version.
+
+A traceability gap that a person confirms stays on a list until someone marks it as solved.
 
 ## Handoff
 
-MCP is the main channel. File download and upload is the fallback. Both use the same formats and checks.
+Claude connects over MCP. Other assistants use file download and upload. Both use the same formats and checks. The key of a task opens only that task and ends after 24 hours, after the first valid proposal, or on cancellation.
 
 The first release needs three MCP operations: **get task**, **get context** and **submit proposal**. General search and object retrieval come later, because extra retrieval would make the frozen context incomplete. When added, everything retrieved must be logged to the task.
 
@@ -56,7 +58,7 @@ The first release needs three MCP operations: **get task**, **get context** and 
 | Claims | Each has a source in the snapshot, a declared extra source, or the label "no source" |
 | Assumptions | Listed separately from facts |
 
-The QMS rejects a submission with an unknown task, wrong snapshot, forbidden target or invalid format. Repeating the same submission key does not create a second proposal. If the target has changed, the suggestion is accepted for viewing but marked outdated.
+The QMS rejects a submission with an unknown task, wrong snapshot, forbidden target or invalid format. Repeating the same submission key does not create a second proposal. A task has one proposal; another round is a new task made from the old one. If the target has changed, the suggestion is accepted for viewing but marked outdated.
 
 A valid source reference shows that the source exists, not that it supports the claim. The reviewer must check that.
 
@@ -67,7 +69,8 @@ A valid source reference shows that the source exists, not that it supports the 
 - Unsourced suggestions cannot be accepted in bulk.
 - Edited suggestions are recorded as AI content modified by a person.
 - Acceptance changes a draft only. It is not a review signature or approval.
-- Users must declare AI-assisted text that they paste in by hand.
+- Anyone who may edit the draft may decide. Rejecting needs a reason.
+- Users must declare AI-assisted text that they paste in by hand, with the name of the tool. The draft shows it to approvers.
 
 ## What can be proved
 
@@ -88,7 +91,7 @@ Agent output is preserved, not reproducible. Validation relies on human review a
 
 ## Retention
 
-**OPEN (OD-6).** Suggested starting point, not a decision:
+**OPEN (OD-6).** Nothing is deleted until this is decided. Suggested starting point, not a decision:
 
 | Material | Suggestion |
 |---|---|

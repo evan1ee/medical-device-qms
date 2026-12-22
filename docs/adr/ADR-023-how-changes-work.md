@@ -112,7 +112,7 @@ The wording of the questions is a [proposal](../domain/classification-questions-
 
 ## Details added while building part 4
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before the interview for Step 5.
 
 - **Follow-up actions are part of the plan,** so Gate 1 approves them. Changing one means revising the plan and a new first view.
 - **More actions can be added until the change is closed,** also for administrative and settings changes, which have no plan. The screen marks them as added outside the plan.
