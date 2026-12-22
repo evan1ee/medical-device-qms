@@ -50,7 +50,8 @@ function contentFrom(kind: Kind, d: Data): Content {
       case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
       case 'count': return [f.name, value === '' ? null : Number(value)];
       case 'files': return [f.name, files(d)];
-      case 'record': return [f.name, value || null];
+      case 'record': case 'plan revision': return [f.name, value || null];
+      case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
       case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
       case 'probabilities': return [f.name, d.getAll(f.name).map(Number)]; // One entry per table cell, in order.

@@ -1,6 +1,6 @@
 # ADR-018: How existing records are imported and the pilot baseline is loaded
 
-**Status:** Accepted · **Date:** 2026-12-22
+**Status:** Accepted; the rule that old ratings must be numbers is superseded by [ADR-019](ADR-019-old-fmea-ratings.md) · **Date:** 2026-12-22
 
 ## Context
 

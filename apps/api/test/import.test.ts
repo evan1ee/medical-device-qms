@@ -4,9 +4,11 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import type { Actor, Tx } from '@qms/kernel';
+import type { MappingEntry } from '@qms/risk';
 import { testDatabase } from '@qms/testing';
 import { ExcelImport, ImportRefused } from '../src/import/excel-import.ts';
 import { createApp, Services } from '../src/index.ts';
+import { examplePlan } from '../../../packages/contexts/risk/test/example-plan.ts';
 import { holder, importFile, type Rows } from './import-file.ts';
 
 type Person = Extract<Actor, { kind: 'user' }>;
@@ -133,6 +135,106 @@ test('RSK-3: ratings from an old FMEA are kept for reading and never become rati
   const revision = (await s.uow.read((d) => s.items.history(d, line.itemId))).revisions[0]!;
   expect(revision.content).toMatchObject({ initialSeverity: null, initialSituation: null, initialHarm: null, residualSeverity: null, residualSituation: null, residualHarm: null });
   expect(Object.values(revision.content as object).map(String)).not.toEqual(expect.arrayContaining(['42']));
+});
+
+describe('RSK-9: old text ratings, their mapping and the reassessment', () => {
+  const pack = (revisionIds: string[]) => run(async (tx) => { const id = await s.packages.create(tx, { kind: 'baseline', title: 'P' }); for (const r of revisionIds) await s.packages.addDraft(tx, id, r); return id; });
+  /** Signs with a stubbed confirmation; re-authentication is tested elsewhere. */
+  const sign = async (id: string, f: string) => {
+    const { hash } = await s.uow.read((d) => s.packages.manifest(d, id)), actor = f === 'quality' ? who.quinn : who.eva, original = s.accounts.consume;
+    s.accounts.consume = async () => {};
+    try { await run((tx) => s.packages.sign(tx, { packageId: id, manifestHash: hash, meaning: 'approved', approvalFunction: f, confirmation: 'x' }), actor); } finally { s.accounts.consume = original; }
+  };
+  const release = async (revisionIds: string[]) => {
+    const id = await pack(revisionIds);
+    await run((tx) => s.packages.submit(tx, id));
+    for (const f of (await s.uow.read((d) => s.packages.view(d, id))).requiredApprovals) await sign(id, f);
+    await run((tx) => s.packages.release(tx, id), who.quinn);
+  };
+  const open = async (itemId: string) => (await s.uow.read((d) => s.items.open(d, itemId)))!;
+  const fact = async (itemId: string, label: string) => (await s.uow.read((d) => s.items.history(d, itemId))).revisions.at(-1)!.facts.find((f) => f.label === label)?.value;
+  const high = { rating: 'severity', old: 'High ', scale: 'severity', level: 4 } as const;
+  /** A released product and Risk Plan, and an imported FMEA line with text ratings. */
+  async function setup() {
+    const plan = await run((tx) => s.risk.createPlan(tx, examplePlan(product))), fmeaItem = await s.uow.read((d) => s.items.byKey(d, fmea));
+    await release([(await open(product)).id, plan.revisionId]);
+    const rows = holder(fmea);
+    Object.assign(rows['FMEA lines'][0]!, { oldSeverity: 'High ', oldOccurrence: 'often', oldDetection: 'good', oldRPN: '' });
+    const { records } = await view((await load(rows)).id), of = (type: string) => records.find((r) => r.type === type)!.itemId;
+    return { plan, fmeaItemId: fmeaItem.id, line: of('risk.fmea_line'), hazard: of('risk.hazard'), control: of('risk.control') };
+  }
+  const map = async (fmeaItemId: string, entries: MappingEntry[] = [high]) => run((tx) => s.risk.createMapping(tx, { fmeaItemId, riskPlanRevisionId: null, rationale: 'Old procedure 7', entries }));
+
+  test('the exact text and its source are kept, and it stays unresolved', async () => {
+    const { line, fmeaItemId } = await setup(), source = (await s.uow.read((d) => s.items.history(d, line))).revisions[0]!.source!;
+    expect(source).toMatchObject({ oldRatings: { severity: 'High ', occurrence: 'often', detection: 'good', rpn: '' }, document: 'DHF-1', documentRevision: 'C', place: 'Table 1' });
+    await expect(db.owner.query(`update kernel.import_sources set old_ratings = '{"severity":"4"}'`)).rejects.toThrow();
+    expect(await fact(line, 'Old ratings, history only')).toBe('No approved mapping. Not used in the assessment below.\nOld severity "High ": unresolved\nOld occurrence "often": unresolved');
+    expect(await s.uow.read((d) => s.risk.oldRatings(d, fmeaItemId))).toEqual([{ rating: 'severity', old: 'High ', lines: 1 }, { rating: 'occurrence', old: 'often', lines: 1 }]);
+  });
+  test('a mapping works only after the Risk Owner approved it, and never fills in a rating', async () => {
+    const { line, fmeaItemId } = await setup(), m = await map(fmeaItemId), label = 'Old ratings, history only';
+    expect(await fact(line, label)).toContain('"High ": unresolved'); // Still a draft.
+    const id = await pack([(await open(fmeaItemId)).id, m.revisionId]);
+    await run((tx) => s.packages.submit(tx, id));
+    expect((await s.uow.read((d) => s.packages.view(d, id))).requiredApprovals).toEqual(['engineering', 'quality', 'risk']);
+    await sign(id, 'engineering'); await sign(id, 'quality');
+    await expect(run((tx) => s.packages.release(tx, id), who.quinn)).rejects.toThrow();
+    expect(await fact(line, label)).toContain('"High ": unresolved');
+    await sign(id, 'risk');
+    await run((tx) => s.packages.release(tx, id), who.quinn);
+    expect(await fact(line, label)).toMatch(/^Explained by RM-\d+, revision A\. Not used .*\nOld severity "High ": corresponds to severity 4, Severity 4\nOld occurrence "often": unresolved$/);
+    const revision = await open(line);
+    expect((await s.uow.read((d) => s.risk.lines.load(d, revision.id)))).toMatchObject({ initialSeverity: null, residualSeverity: null });
+    expect((await s.uow.read((d) => s.risk.lines.releaseProblems(d, revision.id))).join()).toMatch(/not been evaluated under a Risk Plan \(RSK-1\)/);
+    await expect(map(fmeaItemId)).rejects.toThrow(/already has a rating mapping/);
+  });
+  test('a new Risk Plan revision ends the use of a mapping until it is approved again', async () => {
+    const { plan, line, fmeaItemId } = await setup(), m = await map(fmeaItemId);
+    await release([(await open(fmeaItemId)).id, m.revisionId]);
+    const next = await run((tx) => s.items.revise(tx, plan.itemId)), content = await s.uow.read((d) => s.risk.plans.load(d, next));
+    await run(async (tx) => s.risk.plans.edit(tx, next, { ...content, scope: 'New scope' }, (await s.items.revision(tx.db, next)).contentHash));
+    const id = await run(async (tx) => { const p = await s.packages.create(tx, { kind: 'change', path: 'minor', title: 'P', changeRequestRef: 'CR-1' }); await s.packages.addDraft(tx, p, next); return p; });
+    await run((tx) => s.packages.submit(tx, id));
+    for (const f of ['engineering', 'quality', 'risk']) await sign(id, f);
+    await run((tx) => s.packages.release(tx, id), who.quinn);
+    expect(await fact(line, 'Old ratings, history only')).toMatch(/^No approved mapping/);
+    expect(await fact(m.itemId, 'Made for')).toMatch(/no longer in force/);
+    const draft = await run((tx) => s.items.revise(tx, m.itemId)), problems = await s.uow.read((d) => s.risk.mappings.releaseProblems(d, draft));
+    expect(problems.join()).toMatch(/map the ratings again \(RSK-9\)/);
+    const old = await s.uow.read((d) => s.risk.mappings.load(d, draft)), hash = (await open(m.itemId)).contentHash;
+    await expect(run((tx) => s.risk.editMapping(tx, draft, old, hash))).rejects.toMatchObject({ rule: 'RSK-9' }); // Made on the old scales.
+  });
+  test('a mapping needs a released Risk Plan', async () => {
+    await expect(map((await s.uow.read((d) => s.items.byKey(d, fmea))).id)).rejects.toThrow(/no released Risk Plan/);
+  });
+  test('Engineering and Quality release the line on new ratings, although old ones are unresolved', async () => {
+    const { plan, line, fmeaItemId, hazard, control } = await setup(), revision = await open(line);
+    expect(await fact(line, 'Reassessment after import')).toBe('Not rated again yet');
+    await run((tx) => s.trace.link(tx, { type: 'evaluated_under', dependentRevisionId: revision.id, upstreamRevisionId: plan.revisionId, rationale: 'In force' }));
+    const drafts = async () => [(await open(fmeaItemId)).id, (await open(hazard)).id, (await open(control)).id, revision.id];
+    expect((await s.uow.read((d) => s.risk.lines.releaseProblems(d, revision.id))).join()).toMatch(/initial risk is not rated/);
+    await run(async (tx) => s.risk.lines.edit(tx, revision.id, { ...(await s.risk.lines.load(tx.db, revision.id)), initialSeverity: 2, initialSituation: 2, initialHarm: 2, residualSeverity: 2, residualSituation: 1, residualHarm: 2, furtherReduction: 'Thicker clip hurts the skin' }, revision.contentHash));
+    expect(await fact(line, 'Reassessment after import')).toMatch(/^Rated again under RP-\d+, revision A\. By approving, Engineering and Quality confirm/);
+    const id = await pack(await drafts());
+    await run((tx) => s.packages.submit(tx, id));
+    expect((await s.uow.read((d) => s.packages.view(d, id))).requiredApprovals).toEqual(expect.arrayContaining(['engineering', 'quality']));
+    await sign(id, 'engineering'); await sign(id, 'risk');
+    await expect(run((tx) => s.packages.release(tx, id), who.quinn)).rejects.toThrow();
+    await sign(id, 'quality');
+    await run((tx) => s.packages.release(tx, id), who.quinn);
+    expect((await s.uow.read((d) => s.items.released(d, line)))?.id).toBe(revision.id);
+  });
+  test('an imported line cannot be released together with changed criteria', async () => {
+    const { plan, line } = await setup(), revision = await open(line), next = await run((tx) => s.items.revise(tx, plan.itemId));
+    await run((tx) => s.trace.link(tx, { type: 'evaluated_under', dependentRevisionId: revision.id, upstreamRevisionId: next, rationale: 'New criteria' }));
+    expect((await s.uow.read((d) => s.risk.lines.releaseProblems(d, revision.id))).join()).toMatch(/approved before; release RP-\d+ first \(RSK-9\)/);
+  });
+  test('the API needs a signed-in person', async () => {
+    const { fmeaItemId } = await setup();
+    expect((await fetch(`${base}fmeas/${fmeaItemId}/old-ratings`)).status).toBe(401);
+    expect((await fetch(`${base}rating-mappings`, { method: 'POST' })).status).toBe(401);
+  });
 });
 
 describe('IMP-1: an import creates all its drafts or nothing', () => {

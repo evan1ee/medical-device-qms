@@ -41,10 +41,18 @@ describe('every error is listed with its sheet and row', () => {
     const day = new Date('2026-03-01');
     expect(await changed((r) => { Object.assign(r['Parts'][0]!, { oldNumber: day, name: day, documentRevision: day }); Object.assign(r['FMEA lines'][0]!, { oldSeverity: day, oldRPN: day }); r['Design inputs'][0]!.lowerLimit = day; })).toEqual([
       ...['Part number', 'Name', 'Source revision'].map((c) => `Parts 2: ${c}: this cell is formatted as a date, but the field takes text; correct its format and enter it again`),
-      ...['Design inputs 2: Lower limit', 'FMEA lines 2: Old severity', 'FMEA lines 2: Old RPN'].map((c) => `${c}: this cell is formatted as a date, but the field takes a number; correct its format and enter it again`),
+      'Design inputs 2: Lower limit: this cell is formatted as a date, but the field takes a number; correct its format and enter it again',
+      ...['FMEA lines 2: Old severity', 'FMEA lines 2: Old RPN'].map((c) => `${c}: this cell is formatted as a date, but the field takes a number or text; correct its format and enter it again`),
     ]);
   });
-  test('old ratings that are not numbers', async () => expect(await changed((r) => { r['FMEA lines'][0]!.oldSeverity = 'high'; })).toEqual(['FMEA lines 2: Old severity: "high" is not a number such as 25.5']));
+  test('RSK-9: old ratings are kept exactly, as text or number', async () => {
+    const rows = holder();
+    Object.assign(rows['FMEA lines'][0]!, { oldSeverity: ' High (S3) ', oldOccurrence: 3, oldDetection: 'low\nor none', oldRPN: 'n/a' });
+    const read = readRows((await readWorkbook(await importFile(rows))).sheets);
+    expect(read.problems).toEqual([]);
+    expect(read.rows.at(-1)!.values).toMatchObject({ oldSeverity: ' High (S3) ', oldOccurrence: '3', oldDetection: 'low\nor none', oldRPN: 'n/a' });
+    expect(await changed((r) => { r['FMEA lines'][0]!.oldSeverity = '#REF!'; })).toEqual(['FMEA lines 2: Old severity: #REF! is an Excel error; correct it']);
+  });
   test('line numbers may start again in another FMEA, but not in the same one', async () => {
     expect(await changed((r) => r['FMEA lines'].push({ ...r['FMEA lines'][0]!, fmea: 'Process' }))).toEqual([]);
     expect(await changed((r) => r['FMEA lines'].push(r['FMEA lines'][0]!))).toEqual(['FMEA lines 3: 1 is already used in row 2']);

@@ -56,3 +56,4 @@ fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; } legend { fon
 .found { margin-bottom: .9rem; }
 .find { display: flex; gap: .5rem; align-items: center; max-width: 32rem; margin-bottom: 1rem; }
 .preview { border-top: 1px solid var(--line); margin: 1rem 0; padding-top: 1rem; } .preview h3 { margin-top: 1.25rem; }
+.exact { white-space: pre-wrap; }

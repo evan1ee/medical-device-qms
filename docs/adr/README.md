@@ -21,6 +21,7 @@
 | [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
 | [016](ADR-016-risk-records.md) | How risk records are structured and released | Accepted |
 | [017](ADR-017-tests-evidence-and-reviews.md) | How tests, evidence, control conclusions and design reviews work | Accepted |
-| [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted |
+| [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted; rule on numeric old ratings superseded by 019 |
+| [019](ADR-019-old-fmea-ratings.md) | Old FMEA ratings are history, explained by an approved mapping | Accepted |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

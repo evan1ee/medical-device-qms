@@ -55,12 +55,13 @@ function mergeProblem(m: Merge, headingRow: number, columns: number): { row: num
 export function convert(c: Column, cell: Cell): { value: string; conversion: Conversion | null } | { problem: string } {
   if (typeof cell === 'boolean') return { problem: 'this cell holds TRUE or FALSE; format it as text and enter it again' };
   if (cell instanceof Date) {
-    if (c.kind !== 'date') return { problem: `this cell is formatted as a date, but the field takes ${c.kind === 'decimal' ? 'a number' : 'text'}; correct its format and enter it again` };
+    if (c.kind !== 'date') return { problem: `this cell is formatted as a date, but the field takes ${c.kind === 'decimal' ? 'a number' : c.kind === 'original' ? 'a number or text' : 'text'}; correct its format and enter it again` };
     return Number.isNaN(cell.getTime()) || cell.getTime() % 86_400_000 !== 0 ? { problem: 'this is not a date without a time' } : { value: cell.toISOString().slice(0, 10), conversion: 'date' };
   }
   const written = String(cell).trim(), short = written.slice(0, 40);
   // Excel stores a copied error value as plain text.
   if (/^#(REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NULL!|NUM!|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA)$/i.test(written)) return { problem: `${written} is an Excel error; correct it` };
+  if (c.kind === 'original') return String(cell).length > 5000 ? { problem: 'this is too long' } : { value: String(cell), conversion: null }; // Not even spaces are removed.
   if (c.kind === 'date') {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(written) ? new Date(`${written}T00:00:00Z`) : null;
     if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== written) return { problem: `"${short}" is not a date such as 2026-03-31` };

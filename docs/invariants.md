@@ -57,6 +57,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **RSK-6** | Overall residual risk is a human conclusion, never a calculated one. |
 | **RSK-7** | Every safety line has a rationale on further risk reduction. |
 | **RSK-8** | Once a product has a released overall evaluation, a hazard or safety line it has not considered is released only together with an updated evaluation. |
+| **RSK-9** | Old FMEA ratings are kept exactly and never used as current ratings. Only a mapping approved by the Risk Owner, for the Risk Plan revision in force, can explain them; all others are unresolved. An imported line is reassessed under a Risk Plan approved before it. |
 
 ## Import
 

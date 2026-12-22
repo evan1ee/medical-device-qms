@@ -186,8 +186,9 @@ async function submit(page: Page, title: string, keys: string[]): Promise<string
   return page.url();
 }
 
-test('a Risk Plan is released first, then a risk is rated on its scales, reduced and released', async () => {
-  const holder = `${product} Example holder`, levels = ['Low', 'Medium', 'High'].join('\n');
+/** A draft Risk Plan with three levels on every scale. */
+async function riskPlan(holder: string): Promise<string> {
+  const levels = ['Low', 'Medium', 'High'].join('\n');
   const plan = await create(ada, 'Risk Plans', 'Risk Plan', { 'Scope': 'Example holder', 'Severity of harm': levels, 'Probability of the hazardous situation': levels, 'Probability that the situation leads to harm': levels, 'Resulting probability of harm': levels }, { 'Product': holder });
   const cells = (name: string) => ada.getByRole('group', { name }).getByRole('combobox');
   for (let i = 0; i < 9; i++) {
@@ -199,6 +200,11 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
   await ada.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
   await ada.reload();
   expect(await cells('What is acceptable').nth(8).inputValue()).toBe('not_acceptable');
+  return plan;
+}
+
+test('a Risk Plan is released first, then a risk is rated on its scales, reduced and released', async () => {
+  const holder = `${product} Example holder`, plan = await riskPlan(holder);
   await shot(ada, 'plan');
   const first = await submit(ada, 'Risk Plan', [plan]);
   await sign(eva, first, 'eva', 'Approved for Engineering'); await sign(eva, first, 'eva', 'Approved for Risk'); await sign(quinn, first, 'quinn', 'Approved for Quality');
@@ -444,7 +450,9 @@ test('existing records are imported from Excel, and approvers see where each one
   expect(await ada.getByRole('button', { name: /^Import \d/ }).count()).toBe(0);
   await ada.getByRole('cell', { name: /H1 is not in the sheet "Hazards"/ }).waitFor();
   await shot(ada, 'import-errors');
-  await send(await importFile(holder(fmea)));
+  const rows = holder(fmea);
+  Object.assign(rows['FMEA lines'][0]!, { oldSeverity: 'High', oldOccurrence: 'often' });
+  await send(await importFile(rows));
   const preview = ada.getByRole('region', { name: 'Preview' });
   await preview.getByText('No errors. Nothing is stored yet.').waitFor();
   await preview.getByRole('row', { name: new RegExp(`${fmea} Old FMEA`) }).waitFor();
@@ -476,7 +484,30 @@ test('existing records are imported from Excel, and approvers see where each one
   await ada.getByRole('button', { name: 'Add all' }).click();
   await ada.getByText('Compare with the original:').first().waitFor();
   expect(await ada.getByText('Compare with the original:').count()).toBe(7);
-  await ada.getByText('severity 7, occurrence 3, detection 2, RPN 42').waitFor();
+  await ada.getByText('severity "High", occurrence "often", detection "2", RPN "42"').waitFor();
+  await ada.getByText('Old severity "High": unresolved').waitFor();
   await shot(ada, 'import-package');
+
+  // The meaning of old text ratings is mapped, and counts once the Risk Owner has approved it.
+  await quinn.goto(`${base}/sign-in`); // Signed out in the test before.
+  await quinn.getByLabel('Username').fill('quinn');
+  await quinn.getByLabel('Password').fill(password('quinn'));
+  await quinn.getByRole('button', { name: 'Sign in' }).click();
+  await quinn.getByRole('heading', { name: 'Overview' }).waitFor();
+  const plan = await riskPlan(`${old} Old holder`);
+  await release('Old holder Risk Plan', [old, plan], ['Engineering', 'Risk', 'Quality']);
+  const mapping = await create(ada, 'Rating mappings', 'rating mapping', { 'Basis for the mapping': 'Old risk procedure, revision 3' }, { 'FMEA': `${fmea} Old FMEA` });
+  await ada.getByLabel('Old severity "High"').selectOption({ label: '3. High' });
+  await save(ada);
+  await ada.locator('.fact', { hasText: 'Unresolved' }).getByText('Old occurrence "often", 1 line').waitFor();
+  await ada.reload();
+  expect(await ada.getByLabel('Old severity "High"').locator('option:checked').innerText()).toBe('3. High');
+  await shot(ada, 'mapping');
+  await release('Rating mapping', [fmea, mapping], ['Engineering', 'Risk', 'Quality']);
+  await nav(ada, 'FMEA lines');
+  await ada.getByRole('row', { name: /Hold the device/ }).last().getByRole('link').click();
+  await ada.getByText('Old severity "High": corresponds to severity 3, High').waitFor();
+  expect(await ada.getByLabel('Initial risk: severity of the harm').inputValue()).toBe('');
+  await shot(ada, 'old-ratings');
   expect(errors).toEqual([]);
 });

@@ -1,9 +1,15 @@
 import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
-import type { Content, Fact, Value } from '../lib/types.ts';
+import type { Content, Fact, MappingEntry, OldRating, Value } from '../lib/types.ts';
 
 export const Badge = ({ code }: { code: string }) => <span className={`badge ${code}`}>{label(code)}</span>;
+
+const entriesOf = (value: Value | undefined) => (Array.isArray(value) ? (value as MappingEntry[]) : []);
+const scaleNames: Record<string, string> = { severity: 'Severity', situation: 'Probability of the hazardous situation', harm: 'Probability that it leads to harm', probability: 'Probability of harm' };
+const scalesFor: Record<string, string[]> = { severity: ['severity'], occurrence: ['situation', 'harm', 'probability'] };
+/** What the mapping form needs besides the draft: the old ratings and the Risk Plan revision in force. */
+export type MappingChoices = { ratings: OldRating[]; plan: { id: string; name: string; content: Content } | undefined };
 
 const list = (value: Value | undefined) => (Array.isArray(value) ? value.map(String) : []);
 const results: Record<string, string> = { '': 'Not decided', acceptable: 'Acceptable', not_acceptable: 'Not acceptable' };
@@ -27,6 +33,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];
+    if (f.input === 'mapping') return entriesOf(value).map((e) => `Old ${e.rating} "${e.old}" → ${scaleNames[e.scale]!.toLowerCase()} ${e.level}`).join('\n') || <em>empty</em>;
     if (f.input === 'files') return <Files ids={list(value)} names={names} />;
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
@@ -41,7 +48,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   };
   return (
     <dl>
-      {kind.fields.map((f) => {
+      {kind.fields.filter((f) => f.input !== 'plan revision').map((f) => { // The facts name the revision.
         const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability';
         return (
           <div key={f.name} className={`${changed ? 'changed' : ''} ${isTable ? 'wide' : ''}`}>
@@ -56,7 +63,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
 }
 
 /** Form fields. `scales` is the content of the Risk Plan that ratings are chosen from. */
-export function Fields({ kind, content, names, scales }: { kind: Kind; content?: Content; names: Lookups; scales?: Content | undefined }) {
+export function Fields({ kind, content, names, scales, mapping }: { kind: Kind; content?: Content; names: Lookups; scales?: Content | undefined; mapping?: MappingChoices | undefined }) {
   return kind.fields.filter((f) => content || !f.later).map((f) => {
     const stored = content?.[f.name], help = f.help ? `${f.name}-help` : undefined;
     const common = { id: f.name, name: f.name, required: f.required, 'aria-describedby': help };
@@ -71,6 +78,8 @@ export function Fields({ kind, content, names, scales }: { kind: Kind; content?:
         </fieldset>
       );
     }
+    if (f.input === 'plan revision') return mapping?.plan ? <div key={f.name} className="field"><span>{f.label}: {mapping.plan.name}</span><input type="hidden" name={f.name} value={mapping.plan.id} />{stored !== mapping.plan.id && <p role="alert" className="error">The Risk Plan changed since this mapping was saved. Choose every level again.</p>}</div> : null;
+    if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
     if (f.input === 'files') return <FileChoice key={f.name} ids={list(stored)} names={names} />;
     if (f.input === 'long') control = <textarea {...common} defaultValue={String(stored ?? '')} rows={3} />;
     else if (f.input === 'levels') control = <textarea {...common} defaultValue={list(stored).join('\n')} rows={5} />;
@@ -88,6 +97,29 @@ export function Fields({ kind, content, names, scales }: { kind: Kind; content?:
     } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : f.input === 'count' ? 'numeric' : undefined} />;
     return <div key={f.name} className="field"><label htmlFor={f.name}>{f.label}{f.required && ' *'}</label>{control}{f.help && <small id={help}>{f.help}</small>}</div>;
   });
+}
+/** One choice for each different old rating. The value carries the exact old text, which a text field could change. */
+function Mapping({ field, choices: { ratings, plan }, entries }: { field: Field; choices: MappingChoices; entries: MappingEntry[] }) {
+  if (!plan) return <p role="alert" className="error">This product has no released Risk Plan. Release it first.</p>;
+  if (ratings.length === 0) return <p className="soft">No old severity or occurrence ratings were imported into this FMEA.</p>;
+  const code = ({ rating, old, scale, level }: MappingEntry) => JSON.stringify({ rating, old, scale, level });
+  return (
+    <fieldset>
+      <legend>{field.label}</legend>
+      <div className="scroll"><table><thead><tr><th>Old rating</th><th>Lines</th><th>Corresponds to</th></tr></thead><tbody>
+        {ratings.map((r) => {
+          const now = entries.find((e) => e.rating === r.rating && e.old === r.old), name = `Old ${r.rating} "${r.old}"`;
+          return (
+            <tr key={name}><td className="exact">{name}</td><td>{r.lines}</td><td><select name={field.name} aria-label={name} defaultValue={now ? code(now) : ''}>
+              <option value="">Unresolved</option>
+              {scalesFor[r.rating]!.map((scale) => <optgroup key={scale} label={scaleNames[scale]!}>{list(plan.content[`${scale}Levels`]).map((l, i) => <option key={i} value={code({ rating: r.rating, old: r.old, scale, level: i + 1 })}>{i + 1}. {l}</option>)}</optgroup>)}
+            </select></td></tr>
+          );
+        })}
+      </tbody></table></div>
+      {field.help && <small>{field.help}</small>}
+    </fieldset>
+  );
 }
 /** Evidence files are always downloaded, never opened in the page. */
 export const Files = ({ ids, names }: { ids: string[]; names: Lookups }) => (ids.length ? <>{ids.map((id) => <div key={id}><a href={`/files/${id}`} download>{names.files.find((f) => f.value === id)?.text ?? id}</a></div>)}</> : <em>none</em>);

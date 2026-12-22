@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { aspects, classifications, controlTypes, fmeaTypes, triggerTypes } from '@qms/risk';
+import { aspects, classifications, controlTypes, fmeaTypes, mappedRatings, planScales, triggerTypes } from '@qms/risk';
 import { CurrentSession, type Session } from './http.ts';
 import { edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
@@ -21,6 +21,9 @@ const line = z.strictObject({
 });
 const conclusion = z.strictObject({ aspect: z.enum(aspects), result: z.enum(['', 'yes', 'no']), rationale: optional, fileIds: z.array(id).max(50) });
 const evaluation = z.strictObject({ productItemId: id, result: z.enum(['', 'acceptable', 'not_acceptable']), rationale: optional });
+// The old text is compared exactly, so it is not trimmed.
+const mapping = z.strictObject({ fmeaItemId: id, riskPlanRevisionId: id.nullable(), rationale: main, entries: z.array(z.strictObject({ rating: z.enum(mappedRatings), old: z.string().min(1).max(5000), scale: z.enum(planScales), level: z.number().int().min(1).max(10) })).max(500) });
+const mappingEdit = edit(mapping);
 const consideration = z.strictObject({ rationale: main });
 const conclusionEdit = edit(conclusion), evaluationEdit = edit(evaluation);
 const planEdit = edit(plan), hazardEdit = edit(hazard), fmeaEdit = edit(fmea), controlEdit = edit(control), lineEdit = edit(line);
@@ -42,6 +45,13 @@ export class RiskController extends RecordRoutes {
   @Get('fmeas') fmeas() { return this.listOf(this.s.risk.fmeas); }
   @Post('fmeas') createFmea(@CurrentSession() u: Session, @Body({ schema: fmea }) b: z.infer<typeof fmea>) { return this.createOne(u, this.s.risk.fmeas, b); }
   @Put('fmeas/drafts/:id') @HttpCode(204) editFmea(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: fmeaEdit }) b: z.infer<typeof fmeaEdit>) { return this.editDraft(u, this.s.risk.fmeas, r, b); }
+
+  /** The different old ratings imported into an FMEA. History only. */
+  @Get('fmeas/:id/old-ratings') oldRatings(@Param('id', { schema: id }) fmea: string) { return this.s.uow.read((db) => this.s.risk.oldRatings(db, fmea)); }
+
+  @Get('rating-mappings') mappings() { return this.listOf(this.s.risk.mappings); }
+  @Post('rating-mappings') createMapping(@CurrentSession() u: Session, @Body({ schema: mapping }) b: z.infer<typeof mapping>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.createMapping(tx, b)); }
+  @Put('rating-mappings/drafts/:id') @HttpCode(204) editMapping(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: mappingEdit }) b: z.infer<typeof mappingEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.editMapping(tx, r, b.content, b.basedOn, b.reason)); }
 
   @Get('fmea-lines') lines() { return this.listOf(this.s.risk.lines); }
   @Post('fmea-lines') createLine(@CurrentSession() u: Session, @Body({ schema: line }) b: z.infer<typeof line>) { return this.createOne(u, this.s.risk.lines, b); }

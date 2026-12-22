@@ -1,11 +1,17 @@
-import { checkFiles, ControlledContent, ensure, type Content, type ContentRevision, type Db, type EvidenceService, type Fact, type Item, type ItemService, type LinkView, type Reference, type TraceService, type Tx } from '@qms/kernel';
+import { eq } from 'drizzle-orm';
+import { checkFiles, ControlledContent, ensure, oldRatingsIn, revisionLabel, sourcesOf, type Content, type ContentRevision, type Db, type EvidenceService, type Fact, type Item, type ItemService, type LinkView, type Reference, type TraceService, type Tx } from '@qms/kernel';
 import { fitTables, planProblems, type Evaluation, type Rating } from '../domain/plan.ts';
 import { controlProblems, EVALUATED_UNDER, evaluations, fmeaProblems, hazardProblems, initialRating, lineProblems, REDUCED_BY, residualRating } from '../domain/records.ts';
 import { CONCLUDES_ON, conclusionProblems, CONSIDERS, evaluationProblems, notConsidered, openControls, SHOWN_BY, uncovered, type RiskOverview } from '../domain/conclusions.ts';
+import { described, mappedRatings, mappingProblems, named, resolve, type OldRating, type RatingMapping } from '../domain/rating-mapping.ts';
 import type { ControlConclusion, Fmea, FmeaLine, Hazard, RiskControl, RiskEvaluation, RiskPlan } from '../domain/types.ts';
-import { controlConclusions, fmeaLines, fmeas, hazards, riskControls, riskEvaluations, riskPlans } from '../infrastructure/schema.ts';
+import { controlConclusions, fmeaLines, fmeas, hazards, ratingMappings, riskControls, riskEvaluations, riskPlans } from '../infrastructure/schema.ts';
 
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 const product: Reference = { field: 'productItemId', type: 'product.product', label: 'product' };
+
+/** Without a Risk Plan revision, the one in force is used. */
+export type MappingInput = Omit<RatingMapping, 'riskPlanRevisionId'> & { riskPlanRevisionId: string | null };
 
 export class RiskManagement {
   readonly plans: ControlledContent<RiskPlan>;
@@ -15,6 +21,7 @@ export class RiskManagement {
   readonly controls: ControlledContent<RiskControl>;
   readonly conclusions: ControlledContent<ControlConclusion>;
   readonly evaluations: ControlledContent<RiskEvaluation>;
+  readonly mappings: ControlledContent<RatingMapping>;
   readonly #items: ItemService;
   readonly #trace: TraceService;
   readonly #evidence: EvidenceService;
@@ -48,6 +55,11 @@ export class RiskManagement {
       problems: async (e, db, revisionId) => evaluationProblems(e, await this.#overview(db, e.productItemId, revisionId)),
       facts: async (e, db, revisionId) => this.#evaluationFacts(await this.#overview(db, e.productItemId, revisionId)),
     });
+    // The class of the Risk Plan, so the Risk Owner approves every revision, whatever the package (RSK-9).
+    this.mappings = new ControlledContent(items, {
+      type: 'risk.rating_mapping', prefix: 'RM', approvalClass: 'risk_plan', table: ratingMappings, references: [{ field: 'fmeaItemId', type: 'risk.fmea', label: 'FMEA' }],
+      problems: (m, db, revisionId) => this.#mappingProblems(db, m, revisionId), facts: (m, db) => this.#mappingFacts(db, m),
+    });
   }
 
   /** A product has one Risk Plan, so every line is judged by the same criteria. */
@@ -62,6 +74,27 @@ export class RiskManagement {
     const existing = (await this.evaluations.list(tx.db)).find((e) => ((e.open ?? e.released)!.content as RiskEvaluation).productItemId === evaluation.productItemId);
     ensure(!existing, `this product already has an overall evaluation, ${existing?.item.key}`);
     return this.evaluations.create(tx, evaluation);
+  }
+  /** An FMEA has one mapping. It is always made for the Risk Plan revision in force, and that must be the one the person saw. */
+  async createMapping(tx: Tx, m: MappingInput) {
+    const existing = (await this.mappings.list(tx.db)).find((x) => ((x.open ?? x.released)!.content as RatingMapping).fmeaItemId === m.fmeaItemId);
+    ensure(!existing, `this FMEA already has a rating mapping, ${existing?.item.key}`);
+    return this.mappings.create(tx, await this.#forPlanInForce(tx.db, m));
+  }
+  async editMapping(tx: Tx, revisionId: string, m: MappingInput, basedOn: string, reason?: string) {
+    const { itemId } = await this.#items.revision(tx.db, revisionId), item = await this.#items.item(tx.db, itemId);
+    ensure(item.type === this.mappings.type, `${item.key} is not a rating mapping`);
+    ensure((await this.mappings.load(tx.db, revisionId)).fmeaItemId === m.fmeaItemId, 'a rating mapping stays with its FMEA');
+    await this.mappings.edit(tx, revisionId, await this.#forPlanInForce(tx.db, m), basedOn, reason);
+  }
+  /** The different old severity and occurrence ratings of an FMEA, exactly as written, and how many lines have each. */
+  async oldRatings(db: Db, fmeaItemId: string): Promise<(OldRating & { lines: number })[]> {
+    const found = new Map<string, OldRating & { lines: number }>();
+    for (const r of await oldRatingsIn(db, fmeaItemId)) for (const rating of mappedRatings) {
+      const old = r[rating], key = JSON.stringify([rating, old]);
+      if (old) found.set(key, { rating, old, lines: (found.get(key)?.lines ?? 0) + 1 });
+    }
+    return [...found.values()].sort((a, b) => mappedRatings.indexOf(a.rating) - mappedRatings.indexOf(b.rating));
   }
   async createConclusion(tx: Tx, c: ControlConclusion) { await checkFiles(tx.db, c.fileIds); return this.conclusions.create(tx, c); }
   async editConclusion(tx: Tx, revisionId: string, c: ControlConclusion, basedOn: string, reason?: string) { await checkFiles(tx.db, c.fileIds); await this.conclusions.edit(tx, revisionId, c, basedOn, reason); }
@@ -188,6 +221,7 @@ export class RiskManagement {
   async #planInForce(db: Db, link: LinkView, revisionId: string): Promise<string[]> {
     const assessed = link.lastAssessment && (await this.#items.revision(db, link.lastAssessment.revisionId));
     if (assessed?.status === 'released') return [];
+    if ((await sourcesOf(db, [revisionId])).size > 0) return [`an imported line is reassessed under a Risk Plan that was approved before; release ${link.upstreamKey} first (RSK-9)`];
     const line = await this.#items.item(db, (await this.#items.revision(db, revisionId)).itemId), plan = await this.#items.item(db, link.upstreamItemId);
     const changedTogether = link.upstreamReleased !== null && assessed?.id === link.upstreamOpen?.revisionId && plan.heldByPackageId !== null && plan.heldByPackageId === line.heldByPackageId;
     return changedTogether ? [] : [`it was not evaluated under a released revision of ${plan.key} (RSK-1)`];
@@ -209,7 +243,24 @@ export class RiskManagement {
     return problems;
   }
 
-  async #lineFacts(db: Db, line: FmeaLine, revisionId: string): Promise<Fact[]> {
+  async #lineFacts(db: Db, line: FmeaLine, revisionId: string): Promise<Fact[]> { return [...(await this.#historyFacts(db, line, revisionId)), ...(await this.#ratingFacts(db, line, revisionId))]; }
+
+  /** What approvers read about an imported line. Kept apart from the current assessment, which never uses it (RSK-9). */
+  async #historyFacts(db: Db, line: FmeaLine, revisionId: string): Promise<Fact[]> {
+    const source = (await sourcesOf(db, [revisionId])).get(revisionId);
+    if (!source) return [];
+    const facts: Fact[] = [], old = source.oldRatings, [plan] = (await this.#trace.links(db, { dependentRevisionIds: [revisionId] })).filter((l) => l.type === EVALUATED_UNDER);
+    if (old) {
+      const mapping = await this.#approvedMapping(db, source.scopeItemId), text = [mapping ? `Explained by ${mapping.name}. Not used in the assessment below.` : 'No approved mapping. Not used in the assessment below.'];
+      for (const rating of mappedRatings) if (old[rating]) { const entry = mapping && resolve(mapping.content.entries, { rating, old: old[rating] }); text.push(capital(`${named({ rating, old: old[rating] })}: ${entry ? `corresponds to ${described(entry, mapping.plan)}` : 'unresolved'}`)); }
+      facts.push({ label: 'Old ratings, history only', value: text.join('\n') });
+    }
+    const rated = line.classification === 'quality_only' || (plan?.lastAssessment && Object.values(evaluations(line, await this.plans.load(db, plan.lastAssessment.revisionId))).every(Boolean));
+    const under = plan?.lastAssessment && line.classification === 'safety' ? ` under ${plan.upstreamKey}, revision ${revisionLabel((await this.#items.revision(db, plan.lastAssessment.revisionId)).number)}` : '';
+    facts.push({ label: 'Reassessment after import', value: rated ? `${line.classification === 'safety' ? `Rated again${under}` : 'Classified as quality only'}. By approving, Engineering and Quality confirm that they reassessed this line.` : 'Not rated again yet' });
+    return facts;
+  }
+  async #ratingFacts(db: Db, line: FmeaLine, revisionId: string): Promise<Fact[]> {
     if (line.classification !== 'safety') return [];
     const links = (await this.#trace.links(db, { dependentRevisionIds: [revisionId] })).filter((l) => l.type === EVALUATED_UNDER);
     const plan = await this.#planOf(db, links);
@@ -224,6 +275,44 @@ export class RiskManagement {
       `Probability of harm ${e.probability}: ${plan.probabilityLevels[e.probability - 1]}`,
     ].join('\n') : 'Not rated completely');
     return [{ label: 'Initial risk', value: show(initial, initialRating(line)) }, { label: 'Residual risk', value: show(residual, residualRating(line)) }];
+  }
+
+  /** The Risk Plan revision in force for the product of an FMEA. */
+  async #planInForceFor(db: Db, fmeaItemId: string): Promise<{ key: string; revision: ContentRevision } | null> {
+    const productItemId = (await this.#newest(db, this.fmeas, fmeaItemId))?.productItemId;
+    const plan = (await this.plans.list(db)).find((p) => p.released && (p.released.content as RiskPlan).productItemId === productItemId);
+    return plan ? { key: plan.item.key, revision: plan.released! } : null;
+  }
+  async #forPlanInForce(db: Db, m: MappingInput): Promise<RatingMapping> {
+    const plan = await this.#planInForceFor(db, m.fmeaItemId);
+    ensure(plan, 'this product has no released Risk Plan; release it first', 'RSK-9');
+    ensure(m.riskPlanRevisionId === null || m.riskPlanRevisionId === plan.revision.id, `${plan.key} changed after you opened this mapping; read its scales again`, 'RSK-9');
+    return { ...m, riskPlanRevisionId: plan.revision.id };
+  }
+  /** A mapping counts only once released, and only while the exact Risk Plan revision it was approved for is in force. */
+  async #approvedMapping(db: Db, fmeaItemId: string): Promise<{ name: string; content: RatingMapping; plan: RiskPlan } | null> {
+    for (const { revisionId } of await db.select({ revisionId: ratingMappings.revisionId }).from(ratingMappings).where(eq(ratingMappings.fmeaItemId, fmeaItemId))) {
+      const revision = await this.#items.revision(db, revisionId);
+      if (revision.status !== 'released') continue;
+      const content = await this.mappings.load(db, revisionId), planRevision = await this.#items.revision(db, content.riskPlanRevisionId);
+      if (planRevision.status === 'released') return { name: `${(await this.#items.item(db, revision.itemId)).key}, revision ${revisionLabel(revision.number)}`, content, plan: await this.plans.load(db, planRevision.id) };
+    }
+    return null;
+  }
+  async #mappingProblems(db: Db, m: RatingMapping, revisionId: string): Promise<string[]> {
+    const { itemId } = await this.#items.revision(db, revisionId), plan = await this.#planInForceFor(db, m.fmeaItemId);
+    const problems = mappingProblems(m, await this.plans.load(db, m.riskPlanRevisionId), await this.oldRatings(db, m.fmeaItemId));
+    if (plan?.revision.id !== m.riskPlanRevisionId) problems.push('it was made for a Risk Plan revision that is not in force; map the ratings again (RSK-9)');
+    for (const other of await this.mappings.list(db)) if (other.item.id !== itemId && ((other.open ?? other.released)!.content as RatingMapping).fmeaItemId === m.fmeaItemId) problems.push(`${other.item.key} already maps the ratings of this FMEA`);
+    return problems;
+  }
+  async #mappingFacts(db: Db, m: RatingMapping): Promise<Fact[]> {
+    const plan = await this.plans.load(db, m.riskPlanRevisionId), revision = await this.#items.revision(db, m.riskPlanRevisionId), open = (await this.oldRatings(db, m.fmeaItemId)).filter((r) => !resolve(m.entries, r));
+    return [
+      { label: 'Made for', value: `${(await this.#items.item(db, revision.itemId)).key}, revision ${revisionLabel(revision.number)}${revision.status === 'released' ? '' : ', which is no longer in force. This mapping cannot be used.'}` },
+      { label: 'Mapped', value: m.entries.map((e) => capital(`${named(e)}: ${described(e, plan)}`)).join('\n') || 'None' },
+      { label: 'Unresolved', value: open.map((r) => capital(`${named(r)}, ${r.lines} ${r.lines === 1 ? 'line' : 'lines'}`)).join('\n') || 'None' },
+    ];
   }
 
   async #planOf(db: Db, links: LinkView[]): Promise<RiskPlan | null> {

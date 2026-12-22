@@ -1,6 +1,6 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
@@ -47,6 +47,9 @@ export const kinds: Kind[] = [
   { slug: 'fmeas', type: 'risk.fmea', group: 'Risk', one: 'FMEA', many: 'FMEAs', title: 'name', fields: [
     product, { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'type', label: 'Type', input: 'choice', options: [['design', 'Design'], ['process', 'Process'], ['use', 'Use']] },
     { name: 'scope', label: 'Scope', input: 'long' }] },
+  { slug: 'rating-mappings', type: 'risk.rating_mapping', group: 'Risk', one: 'Rating mapping', many: 'Rating mappings', title: 'rationale', fields: [
+    { name: 'fmeaItemId', label: 'FMEA', input: 'record', from: 'fmeas', required: true }, { name: 'rationale', label: 'Basis for the mapping', input: 'long', required: true, help: 'How you know what the old ratings meant, such as the old procedure and its revision.' },
+    { name: 'riskPlanRevisionId', label: 'Risk Plan', input: 'plan revision', later: true }, { name: 'entries', label: 'Old ratings on the current scales', input: 'mapping', later: true, help: 'Leave a rating unresolved if its meaning is not certain. The mapping only explains old ratings. It never fills in a current one.' }] },
   { slug: 'fmea-lines', type: 'risk.fmea_line', group: 'Risk', one: 'FMEA line', many: 'FMEA lines', title: 'functionOrStep',
     links: [{ to: 'risk-plans', type: 'evaluated_under', label: 'Risk Plan' }, { to: 'risk-controls', type: 'reduced_by', label: 'Risk control' }], fields: [
       { name: 'fmeaItemId', label: 'FMEA', input: 'record', from: 'fmeas', required: true }, { name: 'functionOrStep', label: 'Function or step', input: 'text', required: true },

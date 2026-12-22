@@ -1,5 +1,8 @@
 /** What the API returns, as far as the screens use it. */
-export type Value = string | number | boolean | null | string[] | number[];
+export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[];
+/** What one old FMEA rating corresponds to on the current scales. */
+export type MappingEntry = { rating: string; old: string; scale: string; level: number };
+export type OldRating = { rating: string; old: string; lines: number };
 export type Fact = { label: string; value: string };
 export type Content = Record<string, Value>;
 export type Revision = { id: string; number: number; label: string; status: string; contentHash: string; releasedAt: string | null; content: Content; facts: Fact[] };

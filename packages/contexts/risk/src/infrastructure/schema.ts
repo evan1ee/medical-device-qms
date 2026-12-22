@@ -1,5 +1,6 @@
-import { index, integer, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
 import type { Acceptability, Aspect, Classification, ControlType, FmeaType, NewHazards, TriggerType } from '../domain/types.ts';
+import type { MappingEntry } from '../domain/rating-mapping.ts';
 
 export const risk = pgSchema('risk');
 
@@ -82,3 +83,12 @@ export const riskEvaluations = risk.table('risk_evaluations', {
   result: text().$type<Acceptability>().notNull(),
   rationale: text().notNull(),
 }, (t) => [index('risk_evaluations_product').on(t.productItemId)]);
+
+/** Explains old FMEA ratings on the scales of one exact Risk Plan revision (RSK-9). It never sets a current rating. */
+export const ratingMappings = risk.table('rating_mappings', {
+  revisionId: uuid('revision_id').primaryKey(),
+  fmeaItemId: uuid('fmea_item_id').notNull(),
+  riskPlanRevisionId: uuid('risk_plan_revision_id').notNull(),
+  rationale: text().notNull(),
+  entries: jsonb().$type<MappingEntry[]>().notNull(),
+}, (t) => [index('rating_mappings_fmea').on(t.fmeaItemId)]);

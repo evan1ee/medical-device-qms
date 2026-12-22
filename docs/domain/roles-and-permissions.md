@@ -13,7 +13,7 @@
 | Baseline with risk items | Required | Required | Required |
 | Protocol before testing | Required | Required | |
 | Finished tests, as evidence | Required | Required | |
-| Risk Plan, every revision | Required | Required | Required |
+| Risk Plan or Rating Mapping, every revision | Required | Required | Required |
 | Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 

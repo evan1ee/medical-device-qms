@@ -5,6 +5,8 @@ export type SheetName = 'Parts' | 'User needs' | 'Design inputs' | 'Design outpu
 export type Column = { key: string; title: string; help: string; required?: true } & (
   /** Decides which cell types are allowed. Only a date field takes a date. */
   | { kind: 'text' | 'decimal' | 'date' }
+  /** An old rating, kept exactly as written. */
+  | { kind: 'original' }
   | { kind: 'choice'; options: [title: string, value: string][] }
   /** Rows of the same file by old number, or records in the system by their system number. */
   | { kind: 'refs'; to: SheetName; many: boolean }
@@ -34,7 +36,7 @@ export const sheets: Sheet[] = [
     { key: 'triggerType', title: 'What starts it', kind: 'choice', required: true, options: [['Failure', 'failure'], ['Use error', 'use_error'], ['Normal use', 'normal_use']], help: '' },
     text('trigger', 'Failure or use error', ''), text('cause', 'Cause', ''), text('hazardousSituation', 'Hazardous situation', ''), text('harm', 'Harm', ''), refs('hazard', 'Hazard', 'Hazards', false),
     { key: 'classification', title: 'Concerns', kind: 'choice', required: true, options: [['Safety', 'safety'], ['Quality only', 'quality_only']], help: '' }, text('classificationRationale', 'Reason if quality only', ''), refs('riskControls', 'Risk controls', 'Risk controls'), reason,
-    ...(['Severity', 'Occurrence', 'Detection', 'RPN'] as const).map((name): Column => ({ key: `old${name}`, title: `Old ${name === 'RPN' ? name : name.toLowerCase()}`, kind: 'decimal', help: 'A number. Kept for reading only. People rate the risk again.' })), ...source] },
+    ...(['Severity', 'Occurrence', 'Detection', 'RPN'] as const).map((name): Column => ({ key: `old${name}`, title: `Old ${name === 'RPN' ? name : name.toLowerCase()}`, kind: 'original', help: 'A number or text, exactly as in the original. Kept as history only. People rate the risk again.' })), ...source] },
 ];
 export const INSTRUCTIONS = 'Instructions';
 export const heading = (c: Column) => (c.required ? `${c.title} *` : c.title);

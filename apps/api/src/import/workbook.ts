@@ -18,6 +18,8 @@ export async function readWorkbook(bytes: Uint8Array): Promise<{ sheets: Map<str
   try {
     files = unzipSync(bytes, { filter: (f) => { if ((unpacked += f.originalSize) > maxUnpackedBytes) throw new UnreadableFile('this file is too large when unpacked'); return true; } });
   } catch (e) { throw e instanceof UnreadableFile ? e : new UnreadableFile(unreadable); }
+  // The reader needs minutes for large markup with unclosed tags, so it never sees any.
+  for (const [path, content] of Object.entries(files)) if (/\.(xml|rels)$/i.test(path) && /<[^<>]*(?:<|$)/.test(strFromU8(content))) throw new UnreadableFile(unreadable);
   const problems: Problem[] = [], merges = new Map<string, Merge[]>();
   for (const [name, path] of sheetFiles(files)) { const found = inspect(name, strFromU8(files[path]!)); problems.push(...found.problems); merges.set(name, found.merges); }
   if (problems.some((p) => p.row === null)) return { sheets: new Map(), problems };
