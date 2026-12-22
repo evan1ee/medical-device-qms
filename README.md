@@ -2,7 +2,7 @@
 
 An AI-assisted quality management system for one medical device company. People supply intent and judgment, external AI agents prepare drafts, and the QMS controls review, approval, release and evidence.
 
-**Status:** The kernel and the records for products, design, risk and testing are built and work through screens. A risk management report can be written, approved and released as a PDF, and drawings, CAD files and files from outside can be controlled. Changes work from request to closing: a change begins with a Change Request that Quality decides on, passes its gates, is released with its effectivity, and is closed after its follow-up actions. An AI assistant can suggest design inputs from chosen records, and a person decides on each suggestion. Nothing is validated. The company's existing files remain the official quality records until this system is validated and approved for use.
+**Status:** The kernel and the records for products, design, risk and testing are built and work through screens. A risk management report can be written, approved and released as a PDF, and drawings, CAD files and files from outside can be controlled. Changes work from request to closing: a change begins with a Change Request that Quality decides on, passes its gates, is released with its effectivity, and is closed after its follow-up actions. An AI assistant can suggest design inputs from chosen records and name further records that a change may affect, and a person decides on each suggestion. Nothing is validated. The company's existing files remain the official quality records until this system is validated and approved for use.
 
 ## Where to start
 

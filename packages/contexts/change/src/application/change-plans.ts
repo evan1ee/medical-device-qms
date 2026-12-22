@@ -67,6 +67,16 @@ export class ChangePlans {
     const { goal, risk, tests } = input, actions = input.actions.map((a) => ({ id: a.id ?? randomUUID(), text: a.text.trim(), ownerId: a.ownerId, dueOn: a.dueOn }));
     await this.content.edit(tx, revisionId, { ...before, goal, risk, tests, actions, impacts: impacts.sort((a, b) => a.key.localeCompare(b.key)), basis: await this.#basis(tx.db, before.changeRequestId) }, basedOn);
   }
+  /** Decides on one record, for someone who took over a suggestion. Everything else stays, including which triage decision the plan answers (CHG-9). */
+  async decideOn(tx: Tx, changeRequestId: string, { itemId, changes, note }: Pick<Impact, 'itemId' | 'changes' | 'note'>, reason: string): Promise<{ itemId: string; revisionId: string }> {
+    const found = await this.find(tx.db, changeRequestId), item = await this.#items.item(tx.db, itemId), revision = (await this.#items.released(tx.db, itemId)) ?? (await this.#items.open(tx.db, itemId));
+    ensure(found?.draft?.status === 'draft', 'the Change Plan is not a draft'); ensure(revision, `${item.key} was withdrawn`); ensure(this.#isPlannable(item), `${item.key} cannot be part of a plan`);
+    const plan = await this.content.load(tx.db, found.draft.id);
+    ensure(sameBasis(plan.basis, await this.#basis(tx.db, changeRequestId)), 'triage decided again, or another request was merged; read the request and save the plan first', 'CHG-9');
+    const impacts = [...plan.impacts.filter((i) => i.itemId !== itemId), { itemId, revisionId: revision.id, key: item.key, label: revisionLabel(revision.number), changes, note: note.trim() }].sort((a, b) => a.key.localeCompare(b.key));
+    await this.content.edit(tx, found.draft.id, { ...plan, impacts }, found.draft.contentHash, reason);
+    return { itemId: found.item.id, revisionId: found.draft.id };
+  }
   /** CHG-10: only the Regulatory Lead or their delegate, and only for the plan they read. */
   async giveFirstView(tx: Tx, revisionId: string, input: Pick<FirstView, 'view' | 'reason'>, basedOn: string): Promise<void> {
     const lead = await this.#policy.eligibility(tx.db, userId(tx), 'regulatory');

@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
-import { kindBySlug, suggestedInput, type Kind } from '../lib/kinds.ts';
+import { kindBySlug, suggestedKind, type Kind } from '../lib/kinds.ts';
 import { lookups } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
 import type { AgentTask, Content, Preview, Problem } from '../lib/types.ts';
@@ -251,7 +251,7 @@ export async function createTask(_: FormState, d: Data) {
   return attempt(async () => {
     const questions = d.getAll('question').map(String), answers = d.getAll('answer').map(String);
     const { id } = await api<{ id: string }>('POST', 'agent-tasks', {
-      type: 'draft_design_inputs', productItemId: text(d, 'productItemId'), goal: text(d, 'goal'), notes: text(d, 'notes'), readRevisionIds: d.getAll('read').map(String), reviseRevisionIds: d.getAll('revise').map(String),
+      type: text(d, 'type'), productItemId: text(d, 'productItemId') || null, changeRequestId: text(d, 'changeRequestId') || null, goal: text(d, 'goal'), notes: text(d, 'notes'), readRevisionIds: d.getAll('read').map(String), reviseRevisionIds: d.getAll('revise').map(String),
       continuesTaskId: text(d, 'continuesTaskId') || null, answers: questions.map((question, i) => ({ question, answer: answers[i] ?? '' })),
     });
     return `/ai-tasks/${id}`;
@@ -277,7 +277,7 @@ export async function submitAnswer(_: FormState, d: Data) {
 const nextSuggestion = async (d: Data) => { const next = (await api<AgentTask>('GET', task(d))).suggestions.find((s) => !s.decision); return `/ai-tasks/${text(d, 'taskId')}${next ? `/${next.number}` : ''}`; };
 export async function acceptSuggestion(_: FormState, d: Data) {
   return attempt(async () => {
-    await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/acceptance`, { content: await contentFrom(suggestedInput, d), basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') });
+    await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/acceptance`, { content: await contentFrom(suggestedKind(text(d, 'type')), d), basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') });
     return nextSuggestion(d);
   });
 }

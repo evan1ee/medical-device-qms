@@ -48,7 +48,7 @@ All four parts are built, with invented data and invented questions. An automate
 3. Change impacts after a person's first assessment
 4. Traceability gaps
 
-Parts 1 and 2 are built, and a real Claude Code completed an invented task. Building needs only invented data. Using real data needs OD-7.
+Parts 1 to 3 are built, and a real Claude Code completed an invented task of each kind. Building needs only invented data. Using real data needs OD-7.
 
 ### Choosing the pilot (OD-2)
 

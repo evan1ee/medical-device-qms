@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, revisionLabel, userId, type Db, type ItemService, type Revision, type Tx } from '@qms/kernel';
-import { isUnsourced, proposalProblems, recordsUsed, resulting, sameFields, type Answer, type Fields, type Proposal, type ProposalProblem, type Snapshot, type SnapshotRecord, type Suggestion } from '../domain/proposal.ts';
+import { assessmentProblem, isUnsourced, proposalProblems, recordsUsed, resulting, sameFields, type Answer, type Fields, type Proposal, type ProposalProblem, type Snapshot, type SnapshotRecord, type Suggestion } from '../domain/proposal.ts';
 import { decisions, instructions, proposals, taskKeys, taskRecords, tasks, type DecisionKind, type TaskStatus } from '../infrastructure/schema.ts';
 import type { PersonalData } from './personal-data.ts';
 
@@ -9,26 +9,38 @@ export type { TaskStatus };
 export type Instructions = { taskType: string; text: string };
 export const INSTRUCTIONS = 'ai_work.instructions';
 
+/** What a task is about, and which exact revisions it contains. */
+export type Subject = {
+  productItemId: string | null; changeRequestId: string | null;
+  /** Everything in the task, starting with what it is about. */
+  revisionIds: string[];
+  /** The part of it that the agent may make suggestions about. */
+  reviseRevisionIds: string[];
+  more: Pick<Snapshot, 'product' | 'firstAssessment' | 'links'>;
+};
+/** Where a suggestion would be written, as it is now. */
+export type Look = { /** The record with the draft. */ itemId: string | null; before: Fields | undefined; now: Fields | undefined; /** Changed decisions, besides changed records. */ outdated: string[]; blocked: string | null };
 /** What one kind of task may read and suggest. The contexts that own the records do the reading and writing. */
 export type TaskType = {
-  type: string; productType: string;
-  /** Per type of record: its name, its product, and only the fields that the agent needs. */
-  reads: { [itemType: string]: { name: string; read(db: Db, revisionId: string): Promise<{ productItemId: string | null; content: Fields }> } };
-  /** The type of record that a suggestion becomes. */
-  writes: string;
-  create(tx: Tx, productItemId: string, content: Fields): Promise<{ itemId: string; revisionId: string; key: string }>;
-  /** `basedOn` is the hash of the draft that the person saw. */
-  edit(tx: Tx, revisionId: string, content: Fields, basedOn: string, reason: string): Promise<void>;
+  type: string;
+  /** An agent helps only after a person has assessed the matter alone (AIW-5). */
+  afterFirstAssessment: boolean;
+  /** Per type of record: its name, its product, and only the fields that the agent needs. `ownText` marks a record in which only these fields count as a change. */
+  reads: { [itemType: string]: { name: string; ownText?: boolean; read(db: Db, revisionId: string): Promise<{ productItemId: string | null; content: Fields }> } };
+  begin(db: Db, input: TaskInput): Promise<Subject>;
+  look(db: Db, task: { changeRequestId: string | null; snapshot: Snapshot }, target: { key: string; itemId: string } | undefined): Promise<Look>;
+  /** Writes into a draft through the same use case as typed content. */
+  write(tx: Tx, task: { productItemId: string | null; changeRequestId: string | null }, target: { itemId: string } | null, content: Fields, reason: string): Promise<{ itemId: string; revisionId: string }>;
 };
 
-export type TaskInput = { type: string; productItemId: string; goal: string; notes: string; /** Exact revisions the agent may read. */ readRevisionIds: string[]; /** Drafts it may suggest changes to. */ reviseRevisionIds: string[]; continuesTaskId: string | null; answers: Answer[] };
+export type TaskInput = { type: string; /** For design inputs. */ productItemId: string | null; /** For the impacts of a change. */ changeRequestId: string | null; goal: string; notes: string; /** Exact revisions the agent may read. */ readRevisionIds: string[]; /** Drafts it may suggest changes to. */ reviseRevisionIds: string[]; continuesTaskId: string | null; answers: Answer[] };
 export type Acceptance = { content: Fields; /** Proves what the person saw. */ basis: string; checkedUnsourced: boolean; reassessment: string };
 type Task = typeof tasks.$inferSelect;
 type TaskRecord = typeof taskRecords.$inferSelect;
-export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
+export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'changeRequestId' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
 export type DecisionView = { decision: DecisionKind; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: Date };
 export type SuggestionView = Suggestion & {
-  number: number; unsourced: boolean; target: string | null; targetItemId: string | null;
+  number: number; unsourced: boolean; target: string | null; targetItemId: string | null; /** The record whose draft it would change. Null for a new record. */ writesTo: string | null;
   /** The draft as the agent read it, and as it is now. Null for a new record. */
   before: Fields | null; now: Fields | null;
   /** What acceptance would write if nothing is edited. */
@@ -87,31 +99,23 @@ export class AgentTasks {
   async create(tx: Tx, input: TaskInput): Promise<string> {
     const type = this.#type(input.type), createdBy = userId(tx), used = await this.#inForce(tx.db, input.type);
     ensure(input.goal.trim(), 'say what the agent should do');
-    ensure(input.notes.trim() || input.readRevisionIds.length || input.reviseRevisionIds.length, 'give the agent notes or at least one record to work from');
-    const product = await this.#items.item(tx.db, input.productItemId);
-    ensure(product.type === type.productType, 'that is not a product');
-    const productRevision = found((await this.#items.released(tx.db, product.id)) ?? (await this.#items.open(tx.db, product.id)), 'product');
-    const records: SnapshotRecord[] = [], rows: Omit<TaskRecord, 'taskId'>[] = [];
-    for (const revisionId of new Set([productRevision.id, ...input.readRevisionIds, ...input.reviseRevisionIds])) {
+    const { productItemId, changeRequestId, revisionIds, reviseRevisionIds, more } = await type.begin(tx.db, input), records: SnapshotRecord[] = [], rows: Omit<TaskRecord, 'taskId'>[] = [];
+    for (const revisionId of new Set(revisionIds)) {
       const revision = await this.#items.revision(tx.db, revisionId), item = await this.#items.item(tx.db, revision.itemId), reads = type.reads[item.type];
       ensure(reads, `${item.key} is not used in this kind of task`);
       ensure(current(revision), `${item.key} has changed; choose its current revision`);
       ensure(!rows.some((r) => r.itemId === item.id), `choose only one revision of ${item.key}`);
-      const { productItemId, content } = await reads.read(tx.db, revisionId);
-      ensure(productItemId === null || productItemId === product.id, `${item.key} belongs to another product`);
-      records.push({ id: item.key, kind: reads.name, revision: revisionLabel(revision.number), status: revision.status, hash: revision.contentHash, content });
+      const read = await reads.read(tx.db, revisionId);
+      ensure(productItemId === null || read.productItemId === null || read.productItemId === productItemId, `${item.key} belongs to another product`);
+      records.push({ id: item.key, kind: reads.name, revision: revisionLabel(revision.number), status: revision.status, hash: revision.contentHash, content: read.content });
       rows.push({ key: item.key, itemId: item.id, revisionId, contentHash: revision.contentHash });
     }
+    if (type.afterFirstAssessment) { const problem = assessmentProblem(records.find((r) => r.id === more.firstAssessment?.plan)?.content, more.firstAssessment); ensure(!problem, problem ?? '', 'AIW-5'); }
     await this.#personal.ensureNone(tx.db, rows);
-    const mayRevise: string[] = [];
-    for (const revisionId of new Set(input.reviseRevisionIds)) {
-      const row = rows.find((r) => r.revisionId === revisionId)!, item = await this.#items.item(tx.db, row.itemId), revision = await this.#items.revision(tx.db, revisionId);
-      ensure(item.type === type.writes && revision.status === 'draft', `${item.key} is not a draft that this kind of task can change`);
-      mayRevise.push(item.key);
-    }
+    const mayRevise = [...new Set(reviseRevisionIds)].map((r) => rows.find((x) => x.revisionId === r)!.key);
     const id = randomUUID(), key = await nextKey(tx, tasks, 'AT'), answers = await this.#answers(tx.db, input);
-    const snapshot: Snapshot = { format: 1, task: key, type: type.type, goal: input.goal, notes: input.notes, answers, instructions: { id: used.key, revision: used.label, text: used.text }, product: product.key, records, mayRevise }, snapshotHash = contentHash(snapshot);
-    await tx.db.insert(tasks).values({ id, key, type: type.type, status: 'ready', productItemId: product.id, instructionsRevisionId: used.revisionId, snapshot, snapshotHash, continuesTaskId: input.continuesTaskId, createdBy, createdByName: tx.actor.name });
+    const snapshot: Snapshot = { format: 1, task: key, type: type.type, goal: input.goal, notes: input.notes, answers, instructions: { id: used.key, revision: used.label, text: used.text }, ...more, records, mayRevise }, snapshotHash = contentHash(snapshot);
+    await tx.db.insert(tasks).values({ id, key, type: type.type, status: 'ready', productItemId, changeRequestId, instructionsRevisionId: used.revisionId, snapshot, snapshotHash, continuesTaskId: input.continuesTaskId, createdBy, createdByName: tx.actor.name });
     await tx.db.insert(taskRecords).values(rows.map((r) => ({ ...r, taskId: id })));
     await tx.audit({ action: 'agent task made', objectType: 'agent_task', objectId: id, after: { key, snapshotHash, records: rows, continuesTaskId: input.continuesTaskId } });
     return id;
@@ -175,12 +179,8 @@ export class AgentTasks {
     ensure(s.outdated.length === 0 || a.reassessment.trim(), `${s.outdated.join(', ')} changed since the agent read it; say why the suggestion still fits`, 'AIW-4');
     ensure(!s.unsourced || a.checkedUnsourced, 'confirm that you checked what the agent stated without a source', 'AIW-6');
     const decision: DecisionKind = sameFields(a.content, s.result) ? 'accepted' : 'edited', origin = `suggestion ${number} of ${task.key}`;
-    let itemId: string, revisionId: string;
-    if (s.targetItemId) {
-      const draft = found(await this.#items.open(tx.db, s.targetItemId), 'draft');
-      itemId = s.targetItemId; revisionId = draft.id;
-      await type.edit(tx, revisionId, a.content, draft.contentHash, `From ${origin}`);
-    } else ({ itemId, revisionId } = await type.create(tx, task.productItemId, a.content));
+    ensure(Object.keys(a.content).sort().join() === Object.keys(s.result).sort().join(), 'that content does not fit this kind of suggestion');
+    const { itemId, revisionId } = await type.write(tx, task, s.targetItemId ? { itemId: s.targetItemId } : null, a.content, `From ${origin}`);
     await this.#decide(tx, task, number, { decision, reason: '', reassessment: s.outdated.length ? a.reassessment : '', checkedUnsourced: s.unsourced, content: a.content, itemId, revisionId });
     await tx.audit({ action: decision === 'edited' ? 'AI suggestion accepted with changes' : 'AI suggestion accepted', objectType: 'item', objectId: itemId, after: { taskId: id, suggestion: number, revisionId }, reason: `Took over ${origin}` });
     return { itemId };
@@ -212,7 +212,7 @@ export class AgentTasks {
   }
   async view(db: Db, id: string): Promise<TaskView> {
     const task = await this.#task(db, id), records = [], [p] = await db.select().from(proposals).where(eq(proposals.taskId, id));
-    for (const r of await this.#records(db, id)) records.push({ key: r.key, itemId: r.itemId, changed: (await this.#now(db, r)).changed });
+    for (const r of await this.#records(db, id)) records.push({ key: r.key, itemId: r.itemId, changed: (await this.#now(db, r, task)).changed });
     const continues = task.continuesTaskId ? await this.#task(db, task.continuesTaskId) : null, { suggestions: _, ...rest } = p?.content ?? { suggestions: [] };
     return {
       ...summary(task), snapshot: task.snapshot, snapshotHash: task.snapshotHash, records, continues: continues && { id: continues.id, key: continues.key },
@@ -228,27 +228,27 @@ export class AgentTasks {
     const type = this.#type(task.type), records = await this.#records(db, task.id), made = await db.select().from(decisions).where(eq(decisions.taskId, task.id)), views: SuggestionView[] = [];
     for (const [i, s] of p.content.suggestions.entries()) {
       const used = recordsUsed(s, task.snapshot).map((key) => records.find((r) => r.key === key)!), states = [];
-      for (const r of used) states.push({ key: r.key, ...(await this.#now(db, r)) });
-      const target = records.find((r) => r.key === s.target), open = target && (await this.#items.open(db, target.itemId)), d = made.find((x) => x.suggestion === i + 1);
-      const before = task.snapshot.records.find((r) => r.id === s.target)?.content, now = open && (await type.reads[type.writes]!.read(db, open.id)).content;
+      for (const r of used) states.push({ key: r.key, ...(await this.#now(db, r, task)) });
+      const target = records.find((r) => r.key === s.target), d = made.find((x) => x.suggestion === i + 1), { itemId, before, now, outdated, blocked } = await type.look(db, task, target);
       views.push({
-        ...s, number: i + 1, unsourced: isUnsourced(s), targetItemId: target?.itemId ?? null, before: before ?? null, now: now ?? null, result: resulting(s, before, now),
-        outdated: states.filter((x) => x.changed).map((x) => x.key), basis: contentHash(states.map((x) => [x.key, x.hash, x.status])),
-        blocked: target && open?.status !== 'draft' ? `${target.key} is no longer a draft, so this suggestion can only be rejected` : null,
+        ...s, number: i + 1, unsourced: isUnsourced(s), targetItemId: target?.itemId ?? null, writesTo: itemId, before: before ?? null, now: now ?? null, result: resulting(s, before, now),
+        outdated: [...states.filter((x) => x.changed).map((x) => x.key), ...outdated], basis: contentHash([states.map((x) => [x.key, x.hash, x.status]), now ?? null]), blocked,
         decision: d ? { decision: d.decision, reason: d.reason, reassessment: d.reassessment, checkedUnsourced: d.checkedUnsourced, content: d.content, itemId: d.itemId, byName: d.decidedByName, at: d.decidedAt } : null,
       });
     }
     return views;
   }
-  /** How a record of the snapshot is now, compared with what the agent read. */
-  async #now(db: Db, r: TaskRecord) {
-    const revision = await this.#items.revision(db, r.revisionId);
+  /** How a record of the snapshot is now, compared with what the agent read. With `task`, a record marked `ownText` counts as changed only if that text did. */
+  async #now(db: Db, r: TaskRecord, task?: Task) {
+    const revision = await this.#items.revision(db, r.revisionId), reads = task && this.#type(task.type).reads[(await this.#items.item(db, r.itemId)).type];
+    if (reads?.ownText) { const text = (await reads.read(db, r.revisionId)).content; return { hash: contentHash(text), status: '', changed: !sameFields(text, task!.snapshot.records.find((x) => x.id === r.key)!.content) }; }
     return { hash: revision.contentHash, status: revision.status, changed: revision.contentHash !== r.contentHash || !current(revision) };
   }
   /** Answers to the questions of the task that this one continues. */
-  async #answers(db: Db, { continuesTaskId, answers }: TaskInput): Promise<Answer[]> {
+  async #answers(db: Db, { type, changeRequestId, continuesTaskId, answers }: TaskInput): Promise<Answer[]> {
     if (!continuesTaskId) { ensure(answers.length === 0, 'only a task made from an earlier one answers questions'); return []; }
     const earlier = await this.#task(db, continuesTaskId), [p] = await db.select().from(proposals).where(eq(proposals.taskId, continuesTaskId));
+    ensure(earlier.type === type && earlier.changeRequestId === changeRequestId, `${earlier.key} is about something else`);
     ensure(earlier.status === 'reviewed' || earlier.status === 'cancelled', `finish or cancel ${earlier.key} first`);
     ensure(answers.every((a) => p?.content.openQuestions.includes(a.question)), `that is not a question from ${earlier.key}`);
     return answers.filter((a) => a.answer.trim());
@@ -257,4 +257,4 @@ export class AgentTasks {
   async #task(db: Db, id: string): Promise<Task> { return found((await db.select().from(tasks).where(eq(tasks.id, id)))[0], 'task'); }
   #records(db: Db, id: string): Promise<TaskRecord[]> { return db.select().from(taskRecords).where(eq(taskRecords.taskId, id)).orderBy(taskRecords.key); }
 }
-const summary = (t: Task) => ({ id: t.id, key: t.key, type: t.type, status: t.status, productItemId: t.productItemId, createdByName: t.createdByName, createdAt: t.createdAt, goal: t.snapshot.goal });
+const summary = (t: Task) => ({ id: t.id, key: t.key, type: t.type, status: t.status, productItemId: t.productItemId, changeRequestId: t.changeRequestId, createdByName: t.createdByName, createdAt: t.createdAt, goal: t.snapshot.goal });

@@ -8,7 +8,7 @@ import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemSe
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
-import { draftDesignInputs } from './ai/task-types.ts';
+import { draftDesignInputs, proposeChangeImpacts } from './ai/task-types.ts';
 
 /** Connects the contexts to the kernel. REST and MCP use these same services. */
 export class Services {
@@ -57,7 +57,7 @@ export class Services {
       items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
       tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
-    this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs({ product: this.product, design: this.design, risk: this.risk })]);
+    this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this)]);
     this.agentKeys = new AgentKeys(this.agentTasks); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
   }

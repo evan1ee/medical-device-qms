@@ -221,6 +221,8 @@ export class ChangeRequests {
     const [decision] = await db.select({ id: triageDecisions.id }).from(triageDecisions).where(and(eq(triageDecisions.changeRequestId, id), eq(triageDecisions.decision, 'accepted'))).orderBy(desc(triageDecisions.id)).limit(1);
     return { decisionId: found(decision, 'decision').id, requests: (await this.#together(db, r)).map((x) => x.key).sort() };
   }
+  /** What the request asks for, including everything merged into it. */
+  async asks(db: Db, id: string) { return (await this.#together(db, await this.#request(db, id))).map(({ key, title, description, reason }) => ({ key, title, description, reason })); }
   /** A request and everything merged into it, also indirectly. */
   async #together(db: Db, r: Request): Promise<Request[]> {
     const all = [r];

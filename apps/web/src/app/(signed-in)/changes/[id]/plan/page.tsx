@@ -1,18 +1,18 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
-import { AiHelp } from '../../../../../components/ai-work.tsx';
+import { AiHelp, TaskBadge } from '../../../../../components/ai-work.tsx';
 import { firstViewNames, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
 import { OwnerChoice, pathNames } from '../../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
 import { kindByType, kinds, settings, titleOf } from '../../../../../lib/kinds.ts';
-import type { Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
+import type { AgentTaskSummary, Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
 import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [r, { plan: p }, me, people] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<{ plan: PlanView | null }>(`change-requests/${id}/plan`), get<Me>('me'), get<Person[]>('users')]);
+  const [r, { plan: p }, me, people, tasks] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<{ plan: PlanView | null }>(`change-requests/${id}/plan`), get<Me>('me'), get<Person[]>('users'), get<AgentTaskSummary[]>('agent-tasks')]), aiTasks = tasks.filter((t) => t.changeRequestId === id);
   if (!p) redirect(`/changes/${id}`); // Its draft was discarded.
   const draft = p.revision.status === 'draft', held = p.item.heldByPackageId;
   // Settings and plans are never part of a design change.
@@ -65,6 +65,14 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </ActionForm>
         </section>
       ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && !r.released && <div className="after"><p className="soft">If another record must change too, revise the plan. It goes through Gate 1 again.</p><ActionForm action={startPlan} submit="Start a new revision" quiet hidden={{ requestId: r.id }} /></div>}</section>}
+
+      {(draft || aiTasks.length > 0) && (
+        <section>
+          <h2>Further impacts found by an AI assistant</h2>
+          {aiTasks.length > 0 && <ul>{aiTasks.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> <TaskBadge code={t.status} />{t.suggestions > 0 && ` ${t.decided} of ${t.suggestions} decided`}</li>)}</ul>}
+          {draft && <><p className="soft">First save your own assessment: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing. You decide on each suggestion.</p><Link className="button quiet" href={`/ai-tasks/new?change=${r.id}`}>Ask an AI assistant</Link></>}
+        </section>
+      )}
 
       <AiHelp itemId={p.item.id} revision={p.revision} />
 

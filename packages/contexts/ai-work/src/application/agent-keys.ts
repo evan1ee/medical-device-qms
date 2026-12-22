@@ -44,9 +44,9 @@ export class AgentKeys {
 
   // --- For the agent ---
   /** Who is calling. Null for a key that is unknown, ended or expired. */
-  async agent(db: Db, key: string): Promise<AgentActor | null> {
-    const [row] = await db.select({ madeByName: taskKeys.madeByName }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
-    return row ? { kind: 'agent', name: `AI assistant with the key of ${row.madeByName}` } : null;
+  async agent(db: Db, key: string): Promise<{ actor: AgentActor; type: string } | null> {
+    const [row] = await db.select({ madeByName: taskKeys.madeByName, type: tasks.type }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
+    return row ? { actor: { kind: 'agent', name: `AI assistant with the key of ${row.madeByName}` }, type: row.type } : null;
   }
   async read(tx: Tx, key: string, part: 'task' | 'context'): Promise<{ snapshot: Snapshot; snapshotHash: string }> {
     const { snapshot, snapshotHash } = await this.#tasks.handOver(tx, await this.#taskOf(tx, key), part === 'task' ? 'direct: task' : 'direct: content');

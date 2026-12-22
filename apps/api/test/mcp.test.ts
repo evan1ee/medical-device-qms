@@ -48,6 +48,19 @@ test.each(['auto', 'legacy'] as const)('an agent reads its task and answers it, 
   expect(await status('/mcp', { authorization: `Bearer ${task.key}` })).toBe(401);
 });
 
+test('AIW-5: an agent gets the first assessment of the person with an impact task, and can only name possible impacts', async () => {
+  const { id, key, request, range, opening } = await trial.issuedImpact(), plan = async () => (await services.uow.read((d) => services.changes.plans.view(d, request)))!.revision.contentHash, before = await plan();
+  await connected(key, async (c) => {
+    const { body: t } = await call(c, 'get_task'), { body: content } = await call(c, 'get_context');
+    expect(t.rules.join(' ')).toMatch(/Read firstAssessment first/); expect(t.mayRevise).not.toContain(range);
+    expect(content.firstAssessment.decided).toEqual([{ record: range, decision: 'changes', note: 'Upper limit from 8 to 10 mm' }]);
+    const impact = { kind: 'possible_impact', target: opening, baseHash: content.records.find((r: { id: string }) => r.id === opening).hash, content: { decision: 'changes', note: 'Wider opening' }, claims: [{ about: ['note'], text: 'Tubes up to 10 mm', source: content.firstAssessment.plan }] };
+    for (const wrong of [answer(t), answer(t, {}, { ...impact, content: { decision: 'stays', note: 'Fine' } })]) expect((await call(c, 'submit_proposal', wrong).catch(() => ({ isError: true }))).isError).toBe(true);
+    expect((await call(c, 'submit_proposal', answer(t, {}, impact))).body).toMatchObject({ status: 'received' });
+  });
+  expect((await services.uow.read((d) => services.agentTasks.view(d, id))).suggestions).toMatchObject([{ kind: 'possible_impact', target: opening, decision: null }]); expect(await plan()).toBe(before);
+});
+
 test('a wrong answer is explained, and the agent can correct it', async () => {
   await connected(task.key, async (c) => {
     const { body: t } = await call(c, 'get_task');

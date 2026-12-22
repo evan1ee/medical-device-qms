@@ -110,14 +110,15 @@ export type Outline = {
 };
 
 export type Fields = Record<string, string | null>;
-export type AgentTaskSummary = { id: string; key: string; type: string; status: string; productItemId: string; goal: string; createdByName: string; createdAt: string; suggestions: number; decided: number };
+export type AgentTaskSummary = { id: string; key: string; type: string; status: string; /** One of the two. */ productItemId: string | null; changeRequestId: string | null; goal: string; createdByName: string; createdAt: string; suggestions: number; decided: number };
 export type SuggestedDecision = { decision: string; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: string };
 export type Suggestion = {
-  number: number; kind: string; target: string | null; targetItemId: string | null; content: Fields; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[];
+  number: number; kind: string; target: string | null; targetItemId: string | null; writesTo: string | null; content: Fields; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[];
   unsourced: boolean; before: Fields | null; now: Fields | null; result: Fields; outdated: string[]; basis: string; blocked: string | null; decision: SuggestedDecision | null;
 };
 export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
-  snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[] };
+  snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[];
+    firstAssessment?: { plan: string; requests: { id: string; title: string; description: string; reason: string }[]; decided: { record: string; decision: string; note: string }[] }; links?: { from: string; relation: string; to: string }[] };
   snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[]; issuedByName: string | null; issuedAt: string | null;
   proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedVia: string; receivedByName: string; receivedAt: string } | null; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; suggestions: Suggestion[];
 };

@@ -2,19 +2,19 @@ import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, Pars
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ProposalRefused } from '@qms/ai-work';
-import { designInputFields, readProposal, taskFile } from './ai/proposal-format.ts';
+import { agentTaskTypes, designInputFields, impactFields, readProposal, taskFile, type AgentTaskType } from './ai/proposal-format.ts';
 import { CurrentSession, type Session } from './http.ts';
 import { attachment, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
 
-const taskType = z.enum(['draft_design_inputs']), hash = z.string().max(100), sentence = z.string().trim().max(2000);
+const taskType = z.enum(agentTaskTypes), hash = z.string().max(100), sentence = z.string().trim().max(2000);
 const instructions = z.strictObject({ taskType, text: z.string().trim().max(20_000) }), instructionsEdit = edit(instructions);
 const task = z.strictObject({
-  type: taskType, productItemId: id, goal: main, notes: z.string().trim().max(50_000), readRevisionIds: z.array(id).max(200), reviseRevisionIds: z.array(id).max(50),
+  type: taskType, productItemId: id.nullable().default(null), changeRequestId: id.nullable().default(null), goal: main, notes: z.string().trim().max(50_000), readRevisionIds: z.array(id).max(200), reviseRevisionIds: z.array(id).max(50),
   continuesTaskId: id.nullable(), answers: z.array(z.strictObject({ question: sentence, answer: optional })).max(50),
 });
 const issue = z.strictObject({ snapshotHash: hash, noPersonalData: z.boolean() }), answer = z.strictObject({ text: z.string().min(1).max(500_000) }), reason = z.strictObject({ reason: main });
-const acceptance = z.strictObject({ content: designInputFields, basis: hash, checkedUnsourced: z.boolean(), reassessment: sentence });
+const acceptance = z.strictObject({ content: z.union([designInputFields, impactFields]), basis: hash, checkedUnsourced: z.boolean(), reassessment: sentence });
 const help = z.strictObject({ tool: z.string().trim().min(1).max(300), use: main });
 
 /**
@@ -51,7 +51,7 @@ export class AiWorkController extends RecordRoutes {
   }
   @Post('agent-tasks/:id/proposal')
   async propose(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Body({ schema: answer }) b: z.infer<typeof answer>) {
-    try { const proposal = readProposal(b.text); return { status: await this.s.uow.run(u.actor, (tx) => this.s.agentTasks.submit(tx, t, proposal, 'file')) }; } catch (e) {
+    try { const { type } = await this.s.uow.read((db) => this.s.agentTasks.view(db, t)), proposal = readProposal(b.text, type as AgentTaskType); return { status: await this.s.uow.run(u.actor, (tx) => this.s.agentTasks.submit(tx, t, proposal, 'file')) }; } catch (e) {
       if (e instanceof ProposalRefused) throw new UnprocessableEntityException({ message: e.message, problems: e.problems });
       throw e;
     }

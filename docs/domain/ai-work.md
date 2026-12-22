@@ -1,6 +1,6 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, the direct connection, drafting design inputs, review, and declared AI help. The rest is described as planned.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, the direct connection, drafting design inputs, change impacts, review, and declared AI help. The rest is described as planned.
 
 ## Objects
 
@@ -32,7 +32,7 @@ Refused submissions leave the task issued, so the agent can correct them.
 | **Check traceability** | Possible gaps, each pointing to the items concerned |
 | **Propose change impacts** | Potentially affected items, reasons and suggested wording |
 
-For hazard and impact work, the task is not issued until the engineer records a first assessment. For impacts, that is their own Change Plan with the goal, the effect on risk and at least one decided record. The task keeps that version.
+For hazard and impact work, the task is not issued until the engineer records a first assessment. For impacts, that is their own Change Plan with the goal, the effect on risk and at least one decided record. The task keeps that version. The agent can only say that a record may also change, never that one is not affected. Accepting writes the person's decision into the Change Plan.
 
 A traceability gap that a person confirms stays on a list until someone marks it as solved.
 

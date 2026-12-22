@@ -37,7 +37,7 @@ beforeAll(async () => {
 afterAll(() => w?.db.close());
 
 const input = (over: Partial<DesignInput> = {}) => run((tx) => s.design.inputs.create(tx, { productItemId, statement: 'The holder stays attached.', otherSource: '', acceptanceCriterion: 'Holding force', lowerLimit: null, upperLimit: null, unit: '', ...over }));
-const make = (over: Partial<TaskInput> = {}, actor?: Actor) => run((tx) => tasks.create(tx, { type: 'draft_design_inputs', productItemId, goal: 'Draft inputs for the holding force', notes: 'We measured nothing yet. Ada wants about 25 N.', readRevisionIds: [need.revisionId], reviseRevisionIds: [], continuesTaskId: null, answers: [], ...over }), actor);
+const make = (over: Partial<TaskInput> = {}, actor?: Actor) => run((tx) => tasks.create(tx, { type: 'draft_design_inputs', productItemId, changeRequestId: null, goal: 'Draft inputs for the holding force', notes: 'We measured nothing yet. Ada wants about 25 N.', readRevisionIds: [need.revisionId], reviseRevisionIds: [], continuesTaskId: null, answers: [], ...over }), actor);
 const view = (id: string) => w.uow.read((db) => tasks.view(db, id));
 const issue = async (id: string, over: { snapshotHash?: string; noPersonalData?: boolean } = {}) => { const { snapshotHash } = await view(id); await run((tx) => tasks.issue(tx, id, { snapshotHash, noPersonalData: true, ...over })); };
 const issued = async (over: Partial<TaskInput> = {}) => { const id = await make(over); await issue(id); return id; };
@@ -204,7 +204,7 @@ describe('deciding on suggestions', () => {
 describe('the key of a task', () => {
   const makeKey = async (id: string) => (await run((tx) => keys.make(tx, id))).key;
   const agent = (key: string) => w.uow.read((db) => keys.agent(db, key));
-  const asAgent = async <T>(key: string, work: (tx: Tx) => Promise<T>) => run(work, (await agent(key)) ?? { kind: 'agent', name: 'late agent' });
+  const asAgent = async <T>(key: string, work: (tx: Tx) => Promise<T>) => run(work, (await agent(key))?.actor ?? { kind: 'agent', name: 'late agent' });
   const inUse = (id: string) => w.uow.read((db) => keys.of(db, id));
   test('AIW-3: opens only its own issued task, and only its hash is stored', async () => {
     const ready = await make(); await expect(makeKey(ready)).rejects.toThrow(/does not wait/);
@@ -254,6 +254,90 @@ describe('the key of a task', () => {
     ];
     for (const attempt of attempts) await expect(asAgent(key, attempt)).rejects.toThrow(/agent|named person|first setup/);
     expect(await itemCount()).toBe(before + 1); // Only the draft that the person made.
+  });
+});
+
+describe('the impacts of a change', () => {
+  let request: string, first: { itemId: string; revisionId: string; key: string }, next: typeof first, far: typeof first, control: typeof first;
+  const plan = async () => (await w.uow.read((db) => s.changes.plans.view(db, request)))!;
+  const savePlan = async (impacts: { itemId: string; revisionId: string; changes: boolean; note: string }[], over: { goal?: string; risk?: string } = {}) => { const p = await plan(); await run((tx) => s.changes.plans.edit(tx, p.revision.id, { goal: 'Hold thicker tubes', risk: 'The tube could slip', tests: '', actions: [], impacts, ...over }, p.revision.contentHash)); };
+  const own = () => ({ itemId: first.itemId, revisionId: first.revisionId, changes: true, note: 'New limit' });
+  const makeImpact = (over: Partial<TaskInput> = {}) => make({ type: 'propose_change_impacts', productItemId: null, changeRequestId: request, goal: 'Find further impacts', notes: '', readRevisionIds: [next.revisionId, far.revisionId, control.revisionId], ...over });
+  const issuedImpact = async (over: Partial<TaskInput> = {}) => { const id = await makeImpact(over); await issue(id); return id; };
+  const impact = async (id: string, key: string, over: Partial<Suggestion> = {}): Promise<Suggestion> => ({ kind: 'possible_impact', target: key, baseHash: (await view(id)).snapshot.records.find((r) => r.id === key)!.hash, content: { decision: 'changes', note: 'Its limit no longer fits' }, claims: [{ about: ['note'], text: 'Thicker tubes', source: first.key }], assumptions: [], ...over });
+  const problemsOf = async (id: string, suggestions: Suggestion[]) => submit(id, suggestions).then(() => [], (e: ProposalRefused) => e.problems.map((p) => p.message));
+
+  beforeAll(async () => {
+    const t = await run((tx) => tasks.createInstructions(tx, { taskType: 'propose_change_impacts', text: 'Look at interfaces too.' })); await release('settings', t.revisionId);
+    first = await input({ statement: 'Holds tubes up to 8 mm' }); next = await input({ statement: 'Next one' }); far = await input({ statement: 'Without a link' });
+    control = await run((tx) => s.risk.controls.create(tx, { productItemId, description: 'A stop', type: 'design', newHazards: 'found', newHazardsAssessment: 'Edge could cut' }));
+    const { contentHash: upstreamHash } = await w.uow.read((db) => s.items.revision(db, control.revisionId)); await run((tx) => s.trace.link(tx, { type: 'derived_from', dependentRevisionId: first.revisionId, upstreamRevisionId: control.revisionId, upstreamHash, rationale: 'x' }));
+    const q = await run((tx) => s.changes.createQuestions(tx, { settings: 'Only settings?', administrative: 'Only wording?', major: ['Safety?'] })); await release('settings', q.revisionId);
+    request = await run((tx) => s.changes.submit(tx, { title: 'Thicker tubes', description: 'Hold tubes up to 10 mm', reason: 'Customers use them', origin: '', questionsRevisionId: q.revisionId, answers: { settings: 'no', administrative: 'no', major: ['no'] } }));
+    const { hash } = await w.uow.read((db) => s.changes.view(db, request)); await run((tx) => s.changes.decide(tx, request, { decision: 'accepted', path: 'minor', basedOn: hash, reason: '' }), w.who.qual);
+  });
+
+  test('AIW-5: nothing is prepared before a person has written their own first assessment', async () => {
+    await expect(makeImpact()).rejects.toMatchObject({ rule: 'AIW-5' });
+    await run((tx) => s.changes.plans.start(tx, request));
+    for (const [impacts, over, message] of [[[own()], { goal: ' ' }, /what will change/], [[own()], { risk: '' }, /effect on risk/], [[], {}, /at least one record/], [[{ ...own(), note: '' }], {}, /at least one record/]] as const) {
+      await savePlan([...impacts], over); await expect(makeImpact()).rejects.toThrow(message);
+    }
+    await savePlan([own()]);
+    const { snapshot, status, changeRequestId, productItemId: none } = await view(await makeImpact({ readRevisionIds: [control.revisionId] }));
+    expect({ status, changeRequestId, none }).toEqual({ status: 'ready', changeRequestId: request, none: null });
+    expect(snapshot.firstAssessment).toEqual({ plan: 'CP-001', requests: [{ id: 'CR-001', title: 'Thicker tubes', description: 'Hold tubes up to 10 mm', reason: 'Customers use them' }], decided: [{ record: first.key, decision: 'changes', note: 'New limit' }] });
+    expect(snapshot.records.map((r) => r.kind)).toEqual(['Change Plan', 'Risk control', 'Design input', 'Product']);
+    expect(snapshot.links).toEqual(expect.arrayContaining([{ from: control.key, relation: 'is used by', to: first.key }]));
+    expect(snapshot.mayRevise).not.toContain(first.key); expect(snapshot.mayRevise).not.toContain('CP-001');
+    await expect(w.db.owner.query(`insert into ai_work.tasks (id, key, type, status, change_request_id, instructions_revision_id, snapshot, snapshot_hash, created_by, created_by_name) select gen_random_uuid(), 'AT-X', type, 'ready', change_request_id, instructions_revision_id, snapshot - 'firstAssessment', 'h', created_by, 'x' from ai_work.tasks where type = 'propose_change_impacts' limit 1`)).rejects.toThrow(/first_assessment/);
+  });
+  test('the first assessment in the task is the one the person has now', async () => {
+    const id = await makeImpact(); await savePlan([{ ...own(), note: 'Another limit' }]);
+    await expect(issue(id)).rejects.toThrow(/CP-001 changed after/);
+  });
+  test('an agent can only name records of the task that may also change', async () => {
+    const id = await issuedImpact(), good = await impact(id, next.key);
+    expect(await problemsOf(id, [{ ...good, target: first.key }])).toEqual([expect.stringMatching(/does not ask about/)]);
+    expect(await problemsOf(id, [{ ...good, target: 'DI-999' }])).toEqual([expect.stringMatching(/openQuestions/)]);
+    expect(await problemsOf(id, [{ ...good, baseHash: 'x' }])).toEqual([expect.stringMatching(/base hash/)]);
+    expect(await problemsOf(id, [{ ...good, claims: [] }])).toEqual([expect.stringMatching(/may be affected/)]);
+    expect(await problemsOf(id, [good, good])).toEqual([expect.stringMatching(/already has a suggestion/)]);
+    expect(await problemsOf(id, [added()])).toEqual([expect.stringMatching(/no suggestion of the kind new_item/)]);
+    const drafting = await issued(); expect(await problemsOf(drafting, [{ ...good, target: need.key }])).toEqual([expect.stringMatching(/no suggestion of the kind possible_impact/)]);
+  });
+  test('AIW-1: accepting writes one decision of a person into the plan, and nothing else', async () => {
+    await savePlan([own()]);
+    const id = await issuedImpact(), count = await itemCount(), before = await plan();
+    await submit(id, [await impact(id, next.key), await impact(id, far.key), await impact(id, control.key)]);
+    expect((await plan()).revision.contentHash).toBe(before.revision.contentHash);
+    await accept(id, 1); expect((await view(id)).suggestions[1]).toMatchObject({ outdated: [], blocked: null }); // The first one did not make the others outdated.
+    await accept(id, 2, { content: { decision: 'stays', note: 'It is about the color only' } }, w.who.writer);
+    await expect(accept(id, 3, { content: { decision: 'changes', note: ' ' } })).rejects.toThrow(/say what will change/);
+    await expect(accept(id, 3, { content: { statement: 'x' } })).rejects.toThrow(/does not fit/);
+    await run((tx) => tasks.reject(tx, id, 3, 'The stop is on the other side'));
+    const { content, revision } = await plan();
+    expect(content.impacts.map((i) => [i.key, i.changes, i.note])).toEqual([[first.key, true, 'New limit'], [next.key, true, 'Its limit no longer fits'], [far.key, false, 'It is about the color only']]);
+    expect(content).toMatchObject({ goal: before.content.goal, risk: before.content.risk, basis: before.content.basis }); expect(await itemCount()).toBe(count);
+    expect((await view(id)).suggestions.map((x) => x.decision!.decision)).toEqual(['accepted', 'edited', 'rejected']);
+    expect((await w.uow.read((db) => help.with(db, [revision.id]))).filter((h) => h.task?.id === id)).toHaveLength(2);
+  });
+  test('AIW-4: it is outdated when the plan text or the decision about that record changed, and needs a reassessment', async () => {
+    await savePlan([own()]);
+    const id = await issuedImpact(); await submit(id, [await impact(id, next.key), await impact(id, far.key)]);
+    await savePlan([own(), { itemId: next.itemId, revisionId: next.revisionId, changes: false, note: 'Not affected' }]);
+    expect((await view(id)).suggestions.map((x) => x.outdated)).toEqual([[`the decision about ${next.key} in CP-001`], []]);
+    await expect(accept(id, 1)).rejects.toThrow(/say why/); await accept(id, 1, { reassessment: 'The agent is right' });
+    await savePlan((await plan()).content.impacts, { goal: 'Something else' });
+    expect((await view(id)).suggestions[1]!.outdated).toEqual(['CP-001']);
+  });
+  test('CHG-9: a new triage decision is not confirmed by accepting a suggestion', async () => {
+    await savePlan([own()]);
+    const id = await issuedImpact(); await submit(id, [await impact(id, next.key)]);
+    await run((tx) => s.changes.returnToTriage(tx, request, 'Look again'), w.who.qual);
+    const { hash } = await w.uow.read((db) => s.changes.view(db, request)); await run((tx) => s.changes.decide(tx, request, { decision: 'accepted', path: 'minor', basedOn: hash, reason: 'Same' }), w.who.qual);
+    await expect(accept(id, 1)).rejects.toMatchObject({ rule: 'CHG-9' });
+    await savePlan([own()]); await accept(id, 1);
   });
 });
 

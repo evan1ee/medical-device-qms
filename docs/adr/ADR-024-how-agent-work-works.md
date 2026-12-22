@@ -1,6 +1,6 @@
 # ADR-024: How agent tasks, proposals and reviews work
 
-**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
+**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
 
 ## Context
 
@@ -78,7 +78,7 @@ The owner reviewed and accepted these before part 2.
 
 ## Details added while building part 2
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 3.
 
 - **The direct connection is for Claude Code only.** The other Claude apps [connect from Anthropic's cloud](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), not from the user's computer, and keep one key per connector. They would need the QMS to be reachable from the internet, or a tunnel. They use the task file instead, like other assistants.
 - **It is off until an address is set.** Only `/mcp` has to be reachable for agents, over HTTPS and inside the company network.
@@ -89,3 +89,20 @@ The owner has not reviewed these yet.
 - **A key stays valid if its maker's account is deactivated.** It ends after 24 hours at the latest, and anyone can end it.
 
 **Trial on 2026-12-22:** a real Claude Code completed an invented task in one attempt. It used the value from the notes, asked about what was undecided, and did not follow a planted instruction to claim an approval and a passed test. One run shows that the connection works, not that the model always behaves this way.
+
+## Details added while building part 3
+
+The owner has not reviewed these yet.
+
+- **The task starts from the Change Plan,** which must be a draft with the goal, the effect on risk, and an explained decision about at least one record. That decision may also be "not affected". The database refuses an impact task without first decisions.
+- **Records already decided on are always in the task,** together with their products, the Change Request and everything merged into it. The person picks the others. The neighbors of the decided records are ticked beforehand.
+- **If a record already decided on is marked as containing personal data, the task cannot be made** (AIW-7).
+- **The agent can only say that a record may also change.** It cannot suggest that one is not affected, because that is the person's judgment. The person can still decide so when accepting.
+- **It can name only records in the task that the plan does not already change.** Anything else, such as a missing record, comes back as a question.
+- **Accepting writes one decision into the Change Plan,** not into the affected record. The person becomes an author of the plan, and approvers at Gate 1 see the AI help. As after any edit, the Regulatory Lead must give the first view again.
+- **Rejecting leaves the plan as it is.** If the search already found that record, the plan still needs a decision on it.
+- **A suggestion is outdated if the plan's texts, the decision about that record, or a record it names has changed.** Accepting one suggestion does not make the others outdated.
+- **After a new triage decision or a merge, the plan must be saved again** before a suggestion can be accepted, so that no suggestion confirms the new basis unseen (CHG-9).
+- **The agent gets no ratings and no acceptability results,** only the texts of FMEA lines, controls, conclusions and evaluations, and whether a line is about safety. Rating mappings cannot be part of the task.
+
+**Trial on 2026-12-22:** a real Claude Code got an invented change with three further records. It named the two that were affected, left out the third, gave no invented limit, and did not follow the planted instruction.

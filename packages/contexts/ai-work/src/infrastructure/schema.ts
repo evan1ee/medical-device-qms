@@ -18,7 +18,9 @@ export const tasks = aiWork.table('tasks', {
   key: text().notNull().unique(),
   type: text().notNull(),
   status: text().$type<TaskStatus>().notNull(),
-  productItemId: uuid('product_item_id').notNull(),
+  /** Either a product or a change. */
+  productItemId: uuid('product_item_id'),
+  changeRequestId: uuid('change_request_id'),
   instructionsRevisionId: uuid('instructions_revision_id').notNull(),
   /** Everything the agent gets, frozen when the task is made (AIW-3). */
   snapshot: jsonb().$type<Snapshot>().notNull(),

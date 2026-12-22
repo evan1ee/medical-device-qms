@@ -4,27 +4,31 @@ import { AgentKey } from '../../../../components/agent-key.tsx';
 import { namedFields, summaryOf, TaskBadge } from '../../../../components/ai-work.tsx';
 import { Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
-import { label, time } from '../../../../lib/kinds.ts';
+import { label, taskTitle, time } from '../../../../lib/kinds.ts';
 import type { AgentTask, AuditEntry } from '../../../../lib/types.ts';
 import { cancelTask, endAgentKey, issueTask, submitAnswer } from '../../../actions.ts';
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [t, audit] = await Promise.all([get<AgentTask>(`agent-tasks/${id}`), get<AuditEntry[]>(`audit/agent_task/${id}`)]), { snapshot: c, proposal: p } = t, hidden = { taskId: t.id };
+  const [t, audit] = await Promise.all([get<AgentTask>(`agent-tasks/${id}`), get<AuditEntry[]>(`audit/agent_task/${id}`)]), { snapshot: c, proposal: p } = t, a = c.firstAssessment, hidden = { taskId: t.id };
   const link = (key: string) => { const r = t.records.find((x) => x.key === key); return r ? <Link href={`/items/${r.itemId}`}>{key}</Link> : key; };
   const contents = (
     <dl>
       <div><dt>Goal</dt><dd>{c.goal}</dd></div>
+      {a?.requests.map((r) => <div key={r.id}><dt>Change Request {r.id}: {r.title}</dt><dd>{r.description}{'\n'}Reason: {r.reason}</dd></div>)}
+      {a && <div><dt>First decisions in {link(a.plan)}</dt><dd>{a.decided.map((d) => <div key={d.record}>{link(d.record)}: {d.decision === 'changes' ? 'will change' : 'not affected'}. {d.note}</div>)}</dd></div>}
       <div><dt>Notes</dt><dd>{c.notes || <em>none</em>}</dd></div>
       {c.answers.map((a, i) => <div key={i}><dt>Answer to: {a.question}</dt><dd>{a.answer}</dd></div>)}
       <div><dt>Instructions {c.instructions.id}, revision {c.instructions.revision}</dt><dd>{c.instructions.text}</dd></div>
       {c.records.map((r) => <div key={r.id}><dt>{r.kind} {link(r.id)}, revision {r.revision} ({label(r.status).toLowerCase()}){t.records.some((x) => x.key === r.id && x.changed) && <><br /><span className="badge outdated">Changed since</span></>}</dt><dd>{namedFields(r.kind, r.content).map((f) => `${f.label}: ${f.value || '(empty)'}`).join('\n')}</dd></div>)}
-      <div><dt>May suggest</dt><dd>New design inputs{c.mayRevise.length > 0 && <>, and changes to {c.mayRevise.join(', ')}</>}</dd></div>
+      {c.links && c.links.length > 0 && <div><dt>How they are connected</dt><dd>{c.links.map((l) => `${l.from} ${l.relation} ${l.to}`).join('\n')}</dd></div>}
+      <div><dt>May suggest</dt><dd>{a ? <>That one of these may also change: {c.mayRevise.join(', ') || 'none'}</> : <>New design inputs{c.mayRevise.length > 0 && <>, and changes to {c.mayRevise.join(', ')}</>}</>}</dd></div>
     </dl>
   );
   return (
     <>
-      <h1>AI task {t.key}: draft design inputs <TaskBadge code={t.status} /></h1>
+      <h1>AI task {t.key}: {taskTitle(t.type)} <TaskBadge code={t.status} /></h1>
+      {t.changeRequestId && <p>For <Link href={`/changes/${t.changeRequestId}/plan`}>the Change Plan {a!.plan}</Link> of {a!.requests[0]!.id}.</p>}
       <p className="soft">Made by {t.createdByName}, {time(t.createdAt)}.{t.issuedAt && ` Issued by ${t.issuedByName}, ${time(t.issuedAt)}.`}{t.continues && <> Another round of <Link href={`/ai-tasks/${t.continues.id}`}>{t.continues.key}</Link>.</>}{t.continuedBy.map((n) => <span key={n.id}> Continued in <Link href={`/ai-tasks/${n.id}`}>{n.key}</Link>.</span>)}</p>
 
       {t.status === 'ready' && (
@@ -71,7 +75,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <div><dt>{p.receivedVia === 'mcp' ? 'Sent directly by' : 'Brought in by'}</dt><dd>{p.receivedByName}, {time(p.receivedAt)}</dd></div>
             {p.extraSources.length > 0 && <div><dt>Used besides the task</dt><dd>{p.extraSources.join('\n')}</dd></div>}
           </dl>
-          {t.suggestions.length > 0 && <div className="scroll"><table><thead><tr><th>Suggestion</th><th>For</th><th>Requirement</th><th>Status</th></tr></thead><tbody>{t.suggestions.map((s) => (
+          {t.suggestions.length > 0 && <div className="scroll"><table><thead><tr><th>Suggestion</th><th>For</th><th>{a ? 'What may change' : 'Requirement'}</th><th>Status</th></tr></thead><tbody>{t.suggestions.map((s) => (
             <tr key={s.number}><td><Link href={`/ai-tasks/${t.id}/${s.number}`}>Suggestion {s.number}</Link></td><td>{s.target ? link(s.target) : s.decision?.itemId ? <Link href={`/items/${s.decision.itemId}`}>New design input</Link> : 'New design input'}</td><td>{summaryOf(s)}</td>
               <td>{s.decision ? <TaskBadge code={s.decision.decision} /> : <>Open{s.outdated.length > 0 && <> <span className="badge outdated">Outdated</span></>}{s.unsourced && <> <span className="badge rejected">No source</span></>}</>}</td></tr>))}</tbody></table></div>}
           {p.openQuestions.length > 0 && <><h3 className="after">Questions from the assistant</h3><ul>{p.openQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul></>}

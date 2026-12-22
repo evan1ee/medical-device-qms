@@ -832,6 +832,35 @@ test('an AI assistant drafts design inputs in a file handoff, and a person decid
   expect(errors).toEqual([]);
 });
 
+test('a person assesses a change first, then an AI assistant names further records and the person decides on each', async () => {
+  await releaseSetting('Impact instructions', await create(ada, 'Task instructions', 'task instructions', { 'Instructions': 'Look at interfaces too.' }, { 'Kind of task': 'Further impacts of a change' }));
+  const input = (text: string) => create(ada, 'Design inputs', 'design input', { 'Requirement': text }, { 'Product': `${product} Example holder` });
+  const range = await input('Accepts tubes up to 8 mm.'), jaw = await input('The jaw opens 9 mm.'), label = await input('The label is white.');
+  const change = await acceptedChange('Thicker tubes', 'minor'); await ada.goto(change); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/); const plan = ada.url();
+  await ada.getByRole('link', { name: 'Ask an AI assistant' }).click(); await ada.getByText('First write your own assessment').waitFor(); expect(await ada.getByRole('button', { name: 'Prepare task' }).count()).toBe(0); // AIW-5
+
+  await ada.goto(plan); await ada.getByLabel('What will change, and how').fill('Accept tubes up to 10 mm'); await ada.getByLabel('Effect on risk').fill('A thicker tube could slip');
+  await choose(ada, 'Record', range); await ada.getByRole('textbox', { name: 'What will change, or why it is not affected', exact: true }).fill('Upper limit 10 mm'); await ada.getByRole('button', { name: 'Save plan' }).click(); await ada.getByLabel(`Decision for ${range}`).waitFor();
+  await ada.getByRole('link', { name: 'Ask an AI assistant' }).click();
+  const readable = ada.getByRole('group', { name: 'Records it may read and name' }); await readable.getByLabel(jaw).check(); await readable.getByLabel(label).check(); expect(await readable.getByLabel(range).count()).toBe(0);
+  await shot(ada, 'new-impact-task'); await ada.getByRole('button', { name: 'Prepare task' }).click();
+  await ada.getByText('Upper limit 10 mm').waitFor(); await shot(ada, 'impact-task-ready');
+  await ada.getByLabel('I read all of this').check(); await ada.getByRole('button', { name: 'Issue task' }).click(); await ada.getByRole('button', { name: 'Download task file' }).waitFor(); const url = ada.url();
+  const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('button', { name: 'Download task file' }).click()]);
+  const file = JSON.parse(readFileSync(await download.path(), 'utf8')) as { snapshotHash: string; context: { task: string; firstAssessment: { plan: string }; records: { id: string; hash: string }[] } };
+  const impact = (target: string, note: string) => ({ kind: 'possible_impact', target, baseHash: file.context.records.find((r) => r.id === target)!.hash, content: { decision: 'changes', note }, claims: [{ about: ['note'], text: 'Tubes get thicker', source: file.context.firstAssessment.plan }], assumptions: [] });
+  await ada.getByLabel('Answer of the assistant').fill(JSON.stringify({ task: file.context.task, snapshotHash: file.snapshotHash, submissionKey: 'impact-test', agent: 'Example assistant', model: 'example-1', extraSources: [], openQuestions: ['Is there a drawing of the jaw?'], suggestions: [impact(jaw, 'It must open further'), impact(label, 'It may need the new size')] }));
+  await ada.getByRole('button', { name: 'Check and save answer' }).click(); await ada.getByText('Is there a drawing of the jaw?').waitFor(); await shot(ada, 'impact-task-answered');
+
+  await ada.getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'Take over into the Change Plan' }).waitFor(); await shot(ada, 'impact-suggestion');
+  await ada.getByLabel('What will change, or why it is not affected').fill('It must open 11 mm'); await ada.getByRole('button', { name: 'Accept' }).click();
+  await ada.getByRole('heading', { name: 'Suggestion 2 of 2' }).waitFor(); await ada.getByLabel('Decision', { exact: true }).selectOption('stays'); await ada.getByLabel('What will change, or why it is not affected').fill('It names no size'); await ada.getByRole('button', { name: 'Accept' }).click();
+  await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.goto(url); await ada.getByRole('link', { name: 'Suggestion 2' }).click(); await ada.getByRole('link', { name: 'Change Plan CP-' }).waitFor(); await shot(ada, 'impact-decided');
+  await ada.goto(plan); expect(await ada.getByLabel(`Explanation for ${jaw}`).inputValue()).toBe('It must open 11 mm'); expect(await ada.getByLabel(`Decision for ${label}`).inputValue()).toBe('stays');
+  expect(await ada.getByLabel(`Explanation for ${range}`).inputValue()).toBe('Upper limit 10 mm'); await ada.getByText('suggestion 1').waitFor(); await ada.getByText('2 of 2 decided').waitFor(); await shot(ada, 'plan-with-ai-help');
+  expect(errors).toEqual([]);
+});
+
 test('nothing is readable after signing out', async () => {
   await nav(quinn, 'Packages');
   const url = quinn.url();
