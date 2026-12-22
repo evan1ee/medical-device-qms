@@ -64,10 +64,12 @@ export type ReviewedRecord = { itemId: string; revisionId: string; key: string; 
 export type Run = { text: string; bold: boolean; italic: boolean } | { record: string };
 export type TextBlock = { type: 'paragraph'; runs: Run[] } | { type: 'list'; numbered: boolean; items: Run[][] } | { type: 'picture'; fileId: string; caption: string };
 export type Place = { id: string; type: 'text'; label: string; help: string; required: boolean };
-export type TemplateBlock = { id: string; type: 'heading'; text: string; level: 1 | 2 } | { id: string; type: 'fixed'; content: TextBlock[] } | Place;
+export type TemplateBlock = { id: string; type: 'heading'; text: string; level: 1 | 2 } | { id: string; type: 'fixed'; content: TextBlock[] } | { id: string; type: 'table'; table: string } | Place;
 export type DocumentText = { blockId: string; label: string; content: TextBlock[] };
 export type Outline = {
+  /** The PDF fixed at submission. Null for a draft. */
+  frozen: { packageId: string; sha256: string } | null;
   template: { revisionId: string; name: string }; newer: { revisionId: string; label: string } | null;
-  parts: ({ type: 'heading'; level: 1 | 2; number: string; text: string } | { type: 'text'; content: TextBlock[] } | { type: 'missing'; label: string })[];
+  parts: ({ type: 'heading'; level: 1 | 2; number: string; text: string } | { type: 'text'; content: TextBlock[] } | { type: 'missing'; label: string } | { type: 'table'; name: string; columns: { title: string; width: number }[]; rows: string[][] })[];
   places: (Place & { content: TextBlock[] })[]; leftover: DocumentText[];
 };

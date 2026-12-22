@@ -42,7 +42,7 @@ export class KernelController {
   @Delete('packages/:id/entries/:itemId') @HttpCode(204)
   removeEntry(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) packageId: string, @Param('itemId', { schema: id }) itemId: string) { return this.s.uow.run(actor, (tx) => this.s.packages.remove(tx, packageId, itemId)); }
   @Post('packages/:id/submission') @HttpCode(204)
-  submit(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) packageId: string) { return this.s.uow.run(actor, (tx) => this.s.packages.submit(tx, packageId)); }
+  submit(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) packageId: string) { return this.s.packages.prepareAndSubmit(this.s.uow, actor, packageId); }
   @Post('packages/:id/return') @HttpCode(204)
   returnPackage(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) packageId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(actor, (tx) => this.s.packages.returnForWork(tx, packageId, b.reason)); }
   @Post('packages/:id/cancellation') @HttpCode(204)

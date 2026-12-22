@@ -45,6 +45,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           </div>
           {e.reason && <p>Reason: {e.reason}</p>}
           <SourceView source={e.source} />
+          {e.type === 'documents.document' && e.action === 'release' && !['open', 'cancelled'].includes(p.status) && <p><a href={`/pdfs/packages/${p.id}/documents/${e.revisionId}`} target="_blank">{p.status === 'released' ? 'Open the released PDF' : 'Open the PDF to be signed'}</a></p>}
           <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
           {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
           {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
@@ -66,6 +67,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
 
       <section>
         <h2>Signatures</h2>
+        {p.status === 'released' && <p><a href={`/pdfs/packages/${p.id}/signatures`} target="_blank">Open the signature page</a></p>}
         {p.signatures.length === 0 ? <p className="soft">None yet.</p> : (
           <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Meaning</th><th>Status</th></tr></thead>
             <tbody>{p.signatures.map((s) => <tr key={s.id}><td>{time(s.signedAt)}</td><td>{s.signerName}{s.actingForName && ` for ${s.actingForName}`}</td><td>{label(s.meaning)}{s.approvalFunction && `, ${s.approvalFunction}`}</td><td>{s.counts ? 'Counts' : 'No longer counts, the package changed'}</td></tr>)}</tbody></table></div>
@@ -75,7 +77,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
       {p.status === 'in_review' && (
         <section>
           <h2>Sign</h2>
-          <p>Your signature covers exactly the content shown above. Enter your username and password again to sign.</p>
+          <p>Your signature covers exactly the content shown above, including PDFs. Enter your username and password again to sign.</p>
           <ActionForm key={p.signatures.length} action={signPackage} submit="Sign" hidden={{ ...hidden, manifestHash: p.manifestHash }}>
             <div className="field"><label htmlFor="meaning">Meaning</label><select id="meaning" name="meaning">
               {mine.map((f) => <option key={f} value={`approved:${f}`}>Approved for {label(f)}</option>)}
@@ -91,6 +93,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
         <section>
           <h2>Next step</h2>
           {p.status === 'open' && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
+          {p.status === 'open' && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
           {p.status === 'in_review' && <p>Waiting for approvals.</p>}
           {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" hidden={hidden} /></>}
           {p.status !== 'open' && <details><summary>Return for more work</summary><ActionForm action={returnPackage} submit="Return package" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}

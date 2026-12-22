@@ -17,7 +17,8 @@ flowchart LR
 
 - **Next.js** contains UI only and never connects to the database. It calls the API as the signed-in person; the session stays in a cookie that page scripts cannot read.
 - **NestJS** exposes REST and MCP. Both call the same use cases.
-- **Worker** shares the backend code and handles PDFs, notifications, digests, the nightly malware check and the outbox.
+- **Worker** shares the backend code and handles notifications, digests, the nightly malware check and the outbox.
+- **The API makes PDFs** with Chrome while a package is submitted ([ADR-022](adr/ADR-022-frozen-pdfs.md)).
 - **Polling** is enough at first; no real-time channel is needed.
 
 ## Repository layout

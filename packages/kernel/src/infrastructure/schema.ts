@@ -51,6 +51,8 @@ export const packages = kernel.table('packages', {
   createdBy: uuid('created_by').notNull(),
   createdAt: at('created_at').notNull().defaultNow(),
   releasedAt: at('released_at'),
+  /** What the approvals covered, kept at release. */
+  signedManifest: jsonb('signed_manifest').$type<Json>(),
 });
 
 export const packageEntries = kernel.table('package_entries', {

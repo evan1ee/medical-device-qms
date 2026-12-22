@@ -1,5 +1,6 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
+import { frozenFiles } from '@qms/documents';
 import { AuditDigest, ClamAv, FileChecks, S3DigestStore, S3FileStore, UnitOfWork, utcDay } from '@qms/kernel';
 
 // Usage: main.js seal          once a day, after midnight UTC or later
@@ -23,7 +24,7 @@ const commands: Record<string, () => Promise<void>> = {
   }),
   'check-files': () => withDatabase('DATABASE_URL', async (pool) => {
     const checks = new FileChecks(new UnitOfWork(pool), new S3FileStore(s3('FILE'), need('FILE_S3_BUCKET')), new ClamAv({ host: need('CLAMAV_HOST'), port: Number(process.env.CLAMAV_PORT ?? 3310) }));
-    const { files, clean, problems, newlyBlocked } = await checks.run({ kind: 'system', name: 'Nightly file check' });
+    const { files, clean, problems, newlyBlocked } = await checks.run({ kind: 'system', name: 'Nightly file check' }, frozenFiles);
     console.log(`Checked ${files} files, ${clean} are clean.`);
     if (newlyBlocked.length) console.error(`MALWARE FOUND, NOW BLOCKED: ${newlyBlocked.join(', ')}`);
     if (problems.length) console.error(`NOT CHECKED\n${problems.join('\n')}`);

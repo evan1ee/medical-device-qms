@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { checkFiles, ControlledContent, ensure, findByNumber, revisionLabel, type Actor, type Db, type EvidenceFiles, type ItemService, type Tx, type UnitOfWork } from '@qms/kernel';
+import { and, desc, eq } from 'drizzle-orm';
+import { checkFiles, contentHash, ControlledContent, DomainError, ensure, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, type UnitOfWork } from '@qms/kernel';
 import { allPictures, allRecords, documentProblems, outline, type Document, type DocumentText } from '../domain/document.ts';
-import { maxPixels, readPicture, type PictureInfo } from '../domain/picture.ts';
-import { placesOf, templateProblems, type Template, type TemplateBlock } from '../domain/template.ts';
+import { documentPage, signaturePage, type Page } from '../domain/layout.ts';
+import { maxPixels, readPicture, withoutPrivateDetails, type PictureInfo } from '../domain/picture.ts';
+import type { ShownData } from '../domain/shown.ts';
+import { placesOf, tablesOf, templateProblems, type Template, type TemplateBlock } from '../domain/template.ts';
 import { isEmpty } from '../domain/text.ts';
-import { documents, templates } from '../infrastructure/schema.ts';
+import { documents, frozenDocuments, pinnedRevisions, templates } from '../infrastructure/schema.ts';
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> & { id: string | null } : never;
 /** New parts of a template have no identifier yet. */
@@ -13,34 +16,62 @@ export type DocumentInput = Omit<Document, 'texts'> & { texts: Omit<DocumentText
 
 const withIds = (t: TemplateInput): Template => ({ ...t, blocks: t.blocks.map((b) => ({ ...b, id: b.id ?? randomUUID() })) });
 
-/** Templates and the documents written with them (ADR-021). */
+export interface PdfPrinter { print(page: Page): Promise<Uint8Array> }
+type Frozen = typeof frozenDocuments.$inferSelect;
+type Live = { shown: ShownData; pins: ShownRevision[]; problems: string[]; hash: string };
+type Prepared = Pick<Frozen, 'id' | 'sha256' | 'size' | 'shownHash'> & { contentHash: string };
+type Pdf = { name: string; bytes: Uint8Array };
+type Dependencies = {
+  items: ItemService; records: RecordService; packages: PackageService; uow: UnitOfWork; files: Pick<EvidenceFiles, 'download'>; tables: DocumentTable[];
+  productName: (db: Db, revisionId: string) => Promise<string>; store: FileStore | undefined; printer: PdfPrinter | undefined;
+};
+/** Together, the pictures of a document stay small enough to print, send and open. */
+export const maxPictureBytes = 50_000_000;
+const minute = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
+
+/** PDFs that must stay unchanged in storage. */
+export const frozenFiles = async (db: Db) => (await db.select({ id: frozenDocuments.id, sha256: frozenDocuments.sha256 }).from(frozenDocuments)).map((f) => ({ ...f, key: `PDF ${f.id}` }));
+
+/** Templates and the documents written with them (ADR-021, ADR-022). */
 export class Documents {
   readonly templates: ControlledContent<Template>;
   readonly documents: ControlledContent<Document>;
   readonly #items: ItemService;
   readonly #uow: UnitOfWork;
-  readonly #files: Pick<EvidenceFiles, 'download'>;
+  readonly #d: Dependencies;
 
-  constructor({ items, uow, files }: { items: ItemService; uow: UnitOfWork; files: Pick<EvidenceFiles, 'download'> }) {
-    this.#items = items; this.#uow = uow; this.#files = files;
+  constructor(d: Dependencies) {
+    const { items, uow } = d;
+    this.#d = d; this.#items = items; this.#uow = uow;
     this.templates = new ControlledContent<Template>(items, { type: 'documents.template', prefix: 'TPL', approvalClass: 'settings', table: templates, problems: templateProblems });
     this.documents = new ControlledContent<Document>(items, {
       type: 'documents.document', prefix: 'DOC', approvalClass: 'standard', table: documents, references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], files: allPictures,
-      problems: async (d, db) => {
+      problems: async (d, db, revisionId) => {
         const { newest, name } = await this.#templateOf(db, d.templateRevisionId);
         return [
           ...documentProblems(d, await this.templates.load(db, d.templateRevisionId)),
           ...(newest?.id === d.templateRevisionId ? [] : [newest ? `its template ${name} was replaced by revision ${revisionLabel(newest.number)}; take that over first` : `its template ${name} is not in force`]),
-          // REL-4 needs the pinned records and the frozen PDF, which come with the next part of Step 3.
-          'documents cannot be released yet, because the system cannot make their PDF',
+          ...(await this.#shownProblems(db, revisionId)),
         ];
       },
-      facts: async (d, db) => [{ label: 'Template', value: (await this.#templateOf(db, d.templateRevisionId)).name }],
+      facts: async (d, db, revisionId) => {
+        const pdf = await this.#frozen(db, revisionId);
+        return [{ label: 'Template', value: (await this.#templateOf(db, d.templateRevisionId)).name }, ...(pdf ? [{ label: 'SHA-256 of the PDF', value: pdf.sha256 }] : [])];
+      },
+      showing: {
+        shownClasses: async (db, revisionId): Promise<ApprovalClass[]> => tablesOf(await this.#templateFor(db, revisionId)).map((b) => this.#table(b.table).approvalClass),
+        prepare: (packageId, revisionId) => this.#prepare(packageId, revisionId),
+        freeze: (tx, packageId, revisionId, prepared) => this.#freeze(tx, packageId, revisionId, prepared as Prepared | undefined),
+        frozen: async (db, revisionId) => {
+          const f = await this.#frozen(db, revisionId);
+          return f && { pdfSha256: f.sha256, shownHash: f.shownHash, pins: (await db.select({ id: pinnedRevisions.revisionId }).from(pinnedRevisions).where(eq(pinnedRevisions.frozenId, f.id))).map((p) => p.id).sort() };
+        },
+      },
     });
   }
 
-  createTemplate(tx: Tx, t: TemplateInput) { this.#checkIds(t); return this.templates.create(tx, withIds(t)); }
-  editTemplate(tx: Tx, revisionId: string, t: TemplateInput, basedOn: string, reason?: string) { this.#checkIds(t); return this.templates.edit(tx, revisionId, withIds(t), basedOn, reason); }
+  createTemplate(tx: Tx, t: TemplateInput) { this.#checkParts(t); return this.templates.create(tx, withIds(t)); }
+  editTemplate(tx: Tx, revisionId: string, t: TemplateInput, basedOn: string, reason?: string) { this.#checkParts(t); return this.templates.edit(tx, revisionId, withIds(t), basedOn, reason); }
 
   /** Takes the actor instead of a transaction, because pictures are read from file storage before one starts. */
   async create(actor: Actor, input: DocumentInput) {
@@ -62,22 +93,134 @@ export class Documents {
 
   /** One revision as it reads, with its places for text and a newer revision of its template, if there is one. */
   async outline(db: Db, revisionId: string) {
-    const doc = await this.documents.load(db, revisionId), { newest, name } = await this.#templateOf(db, doc.templateRevisionId);
+    const doc = await this.documents.load(db, revisionId), { newest, name } = await this.#templateOf(db, doc.templateRevisionId), frozen = await this.#frozen(db, revisionId);
+    const shown = frozen?.shown ?? (await this.#live(db, revisionId, await this.#packageOf(db, revisionId))).shown;
     return {
+      frozen: frozen && { packageId: frozen.packageId, sha256: frozen.sha256 },
       template: { revisionId: doc.templateRevisionId, name }, newer: newest && newest.id !== doc.templateRevisionId ? { revisionId: newest.id, label: revisionLabel(newest.number) } : null,
-      ...outline(doc, await this.templates.load(db, doc.templateRevisionId)),
+      ...outline(doc, await this.templates.load(db, doc.templateRevisionId), shown.tables),
     };
   }
   /** A stored file for display inside a document. Everything that is not a complete picture is refused. */
   async picture(fileId: string): Promise<{ info: PictureInfo; bytes: Uint8Array }> {
-    const { file, bytes } = await this.#files.download(fileId), info = readPicture(bytes);
+    const { file, bytes } = await this.#d.files.download(fileId), info = readPicture(bytes);
     ensure(info, `${file.key} is not a complete PNG or JPG picture`);
     ensure(info.width * info.height <= maxPixels, `${file.key} has more than ${maxPixels / 1e6} megapixels; upload a smaller version`);
     return { info, bytes };
   }
 
   async #checkPictures(fileIds: string[]): Promise<void> { for (const id of fileIds) await this.picture(id); }
-  #checkIds({ blocks }: TemplateInput): void { const ids = blocks.flatMap((b) => b.id ?? []); ensure(new Set(ids).size === ids.length, 'two parts of the template have the same identifier'); }
+  #checkParts({ blocks }: TemplateInput): void {
+    const ids = blocks.flatMap((b) => b.id ?? []);
+    ensure(new Set(ids).size === ids.length, 'two parts of the template have the same identifier');
+    for (const b of blocks) if (b.type === 'table') this.#table(b.table);
+  }
+  #table(id: string): DocumentTable { const table = this.#d.tables.find((t) => t.id === id); ensure(table, `there is no table ${id}`); return table; }
+  async #templateFor(db: Db, revisionId: string): Promise<Template> { return this.templates.load(db, (await this.documents.load(db, revisionId)).templateRevisionId); }
+  async #packageOf(db: Db, revisionId: string): Promise<string | null> { return (await this.#items.item(db, (await this.#items.revision(db, revisionId)).itemId)).heldByPackageId; }
+
+  // --- What a document shows ---
+  /** The tables Quality can put into a template. */
+  tables(): { id: string; name: string }[] { return this.#d.tables.map(({ id, name }) => ({ id, name })); }
+  /** What the document shows once its package is released, and every exact revision this comes from. */
+  async #live(db: Db, revisionId: string, packageId: string | null): Promise<Live> {
+    const doc = await this.documents.load(db, revisionId), revision = await this.#items.revision(db, revisionId), pins = new Map<string, ShownRevision>(), problems = new Set<string>();
+    const pin = (s: ShownRevision) => { pins.set(s.revisionId, s); if (!s.inForce) problems.add(`${s.key} is neither released nor in this package`); };
+    const product = await this.#items.shownWith(db, doc.productItemId, packageId), shown: ShownData = { product: '', tables: {}, names: {}, history: [] };
+    if (product) { pin(product); shown.product = `${product.key} ${await this.#d.productName(db, product.revisionId)}, revision ${product.label}`; }
+    for (const b of tablesOf(await this.templates.load(db, doc.templateRevisionId))) {
+      const { name, wide, columns, whenEmpty, rows } = this.#table(b.table), all = await rows(db, { productItemId: doc.productItemId, packageId });
+      if (all.length === 0 && whenEmpty) problems.add(whenEmpty);
+      for (const r of all) { r.shows.forEach(pin); r.problems?.forEach((p) => problems.add(p)); }
+      shown.tables[b.id] = { name, wide, columns, rows: all.map((r) => r.cells) };
+    }
+    for (const key of allRecords(doc)) {
+      const named = await findByNumber(db, key);
+      if (named?.kind === 'item') {
+        const s = await this.#items.shownWith(db, named.id, packageId);
+        if (s) { pin(s); shown.names[key] = `revision ${s.label}`; } else problems.add(`the text names ${key}, which is no longer in force`);
+      } else if (named) {
+        const version = (await this.#d.records.record(db, named.id)).cancelledAt ? undefined : await this.#d.records.lastComplete(db, named.id);
+        if (version) shown.names[key] = `version ${version.number}`; else problems.add(`the text names ${key}, which is not signed`);
+      }
+    }
+    for (const r of await releasesOf(db, revision.itemId)) if (r.number < revision.number) shown.history.push({ revision: revisionLabel(r.number), package: r.packageNumber, title: r.title, changeRequest: r.changeRequestRef ?? '', released: minute(r.releasedAt!).slice(0, 10) });
+    if (packageId) { const p = await this.#d.packages.package(db, packageId); shown.history.push({ revision: revisionLabel(revision.number), package: p.number, title: p.title, changeRequest: p.changeRequestRef ?? '', released: '' }); }
+    return { shown, pins: [...pins.values()], problems: [...problems], hash: contentHash({ shown, pins: [...pins.keys()].sort() }) };
+  }
+  async #shownProblems(db: Db, revisionId: string): Promise<string[]> {
+    const { problems, hash } = await this.#live(db, revisionId, await this.#packageOf(db, revisionId));
+    if ((await this.#items.revision(db, revisionId)).status !== 'in_review') return problems;
+    return (await this.#frozen(db, revisionId))?.shownHash === hash ? problems : [...problems, 'records it shows changed after its PDF was made; return the package and submit it again (REL-4)'];
+  }
+
+  // --- PDFs (ADR-022) ---
+  async #prepare(packageId: string, revisionId: string): Promise<Prepared> {
+    const { store } = this.#d;
+    if (!store) throw new DomainError('file storage is not set up on this system, so no PDF can be kept');
+    const { hash, contentHash: content, bytes } = await this.#print(revisionId, packageId), id = randomUUID();
+    await store.put(id, bytes); // Stored first: if submitting fails, an unused file remains, but never a document without its PDF.
+    return { id, sha256: sha256Of(bytes), size: bytes.length, shownHash: hash, contentHash: content };
+  }
+  /** REL-4: pins exactly what is on the PDF. If anything changed while the PDF was made, nothing is submitted. */
+  async #freeze(tx: Tx, packageId: string, revisionId: string, prepared: Prepared | undefined): Promise<void> {
+    ensure(prepared, 'the PDF of a document must be made before its package is submitted', 'REL-4');
+    const revision = await this.#items.revision(tx.db, revisionId), live = await this.#live(tx.db, revisionId, packageId), { contentHash: content, ...file } = prepared;
+    ensure(revision.contentHash === content && live.hash === prepared.shownHash, 'something changed while the PDF was being made; submit the package again', 'REL-4');
+    await tx.db.insert(frozenDocuments).values({ ...file, revisionId, packageId, shown: live.shown });
+    if (live.pins.length) await tx.db.insert(pinnedRevisions).values(live.pins.map((p) => ({ frozenId: file.id, revisionId: p.revisionId })));
+    await tx.audit({ action: 'PDF made for approval', objectType: 'item', objectId: revision.itemId, after: { revisionId, packageId, fileId: file.id, sha256: file.sha256, shownHash: file.shownHash, pins: live.pins.map((p) => p.revisionId).sort() } });
+  }
+  /** `packageId` is null for a draft copy, which carries the DRAFT mark. */
+  async #print(revisionId: string, packageId: string | null): Promise<{ hash: string; contentHash: string; name: string; bytes: Uint8Array }> {
+    const { page, pictures, ...rest } = await this.#uow.read(async (db) => {
+      const doc = await this.documents.load(db, revisionId), revision = await this.#items.revision(db, revisionId), { key } = await this.#items.item(db, revision.itemId), { shown, hash } = await this.#live(db, revisionId, packageId ?? await this.#packageOf(db, revisionId));
+      const number = packageId ? (await this.#d.packages.package(db, packageId)).number : null, label = revisionLabel(revision.number), { name: template } = await this.#templateOf(db, doc.templateRevisionId), read = outline(doc, await this.templates.load(db, doc.templateRevisionId), shown.tables);
+      return { hash, contentHash: revision.contentHash, name: `${key} revision ${label}${packageId ? '' : ' DRAFT'}.pdf`, pictures: allPictures(doc), page: (sources: Map<string, string>) => documentPage({ key, revision: label, title: doc.title, existingNumber: doc.existingNumber, template, package: number, outline: read, shown }, sources) };
+    });
+    const sources = new Map<string, string>();
+    for (const id of pictures) { const { info, bytes } = await this.picture(id); sources.set(id, `data:${info.type};base64,${Buffer.from(withoutPrivateDetails(bytes)).toString('base64')}`); }
+    return { ...rest, bytes: await this.#toPdf(page(sources)) };
+  }
+  async #toPdf(page: Page): Promise<Uint8Array> { ensure(this.#d.printer, 'making PDFs is not set up on this system'); return this.#d.printer.print(page); }
+  /** What was fixed for this revision. Null for a draft, even if it was in review before. */
+  async #frozen(db: Db, revisionId: string, packageId?: string): Promise<Frozen | null> {
+    if (!packageId && ['draft', 'discarded'].includes((await this.#items.revision(db, revisionId)).status)) return null;
+    const [row] = await db.select().from(frozenDocuments).where(and(eq(frozenDocuments.revisionId, revisionId), ...(packageId ? [eq(frozenDocuments.packageId, packageId)] : []))).orderBy(desc(frozenDocuments.madeAt)).limit(1);
+    return row ?? null;
+  }
+  async #stored(work: (db: Db) => Promise<Frozen>): Promise<Pdf> {
+    const { file, name } = await this.#uow.read(async (db) => { const file = await work(db), r = await this.#items.revision(db, file.revisionId); return { file, name: `${(await this.#items.item(db, r.itemId)).key} revision ${revisionLabel(r.number)}` }; });
+    ensure(this.#d.store, 'file storage is not set up on this system');
+    const bytes = await this.#d.store.get(file.id);
+    if (sha256Of(bytes) !== file.sha256) throw new DomainError(`the PDF of ${name} no longer matches its recorded hash; tell the quality lead`);
+    return { name: `${name}.pdf`, bytes };
+  }
+
+  /** A copy of a draft to read or discuss. It is never kept. */
+  async draftPdf(revisionId: string): Promise<Pdf> {
+    const { status } = await this.#uow.read((db) => this.#items.revision(db, revisionId));
+    ensure(status === 'draft', 'only a draft has a draft copy');
+    return this.#print(revisionId, null);
+  }
+  /** Released PDFs, including superseded and withdrawn ones (REL-6). One that waits for signatures has its final form, so it is opened only from its package. */
+  async pdf(revisionId: string): Promise<Pdf> { return this.#stored((db) => this.#releasedFile(db, revisionId)); }
+  async packagePdf(packageId: string, revisionId: string): Promise<Pdf> { return this.#stored(async (db) => found(await this.#frozen(db, revisionId, packageId), 'PDF')); }
+  async #releasedFile(db: Db, revisionId: string): Promise<Frozen> {
+    ensure((await this.#items.revision(db, revisionId)).releasedAt, 'this revision was not released; its PDF can be opened only from its package');
+    return found(await this.#frozen(db, revisionId), 'PDF');
+  }
+  /** Who signed a released package, when it was released, and the hashes of what they signed. */
+  async signaturePage(of: { packageId: string } | { revisionId: string }): Promise<Pdf> {
+    const { number, page } = await this.#uow.read(async (db) => {
+      const p = await this.#d.packages.view(db, 'packageId' in of ? of.packageId : (await this.#releasedFile(db, of.revisionId)).packageId), entries = [];
+      ensure(p.status === 'released' && p.releasedAt, 'a signature page exists only after the release');
+      for (const e of p.entries) entries.push({ action: e.action === 'withdraw' ? 'Withdrawn' : 'Released', key: e.key, revision: e.label, contentHash: (await this.#items.revision(db, e.revisionId)).contentHash, pdf: (e.type === this.documents.type && (await this.#frozen(db, e.revisionId, p.id))?.sha256) || '' });
+      const signatures = p.signatures.filter((s) => s.counts).map((s) => ({ name: s.signerName, actingFor: s.actingForName ?? '', meaning: `${s.meaning[0]!.toUpperCase()}${s.meaning.slice(1)}${s.approvalFunction ? ` for ${{ engineering: 'Engineering', quality: 'Quality', risk: 'Risk' }[s.approvalFunction] ?? s.approvalFunction}` : ''}`, time: minute(s.signedAt) }));
+      return { number: p.number, page: signaturePage({ number: p.number, title: p.title, changeRequest: p.changeRequestRef ?? '', releasedAt: minute(p.releasedAt), manifestHash: p.manifestHash, signatures, entries }) };
+    });
+    return { name: `Signature page of package ${number}.pdf`, bytes: await this.#toPdf(page) };
+  }
   /** Checks what the texts refer to and names each text after its place. Empty texts are left out. */
   async #content(db: Db, input: DocumentInput, before: DocumentText[]): Promise<Document> {
     const places = placesOf(await this.templates.load(db, input.templateRevisionId)), written = input.texts.filter((t) => !isEmpty(t.content));
@@ -89,6 +232,7 @@ export class Documents {
     });
     for (const key of allRecords({ texts })) ensure(await findByNumber(db, key), `there is no record ${key}`);
     await checkFiles(db, allPictures({ texts }));
+    ensure((await filesById(db, allPictures({ texts }))).reduce((sum, f) => sum + f.size, 0) <= maxPictureBytes, `the pictures of a document may have ${maxPictureBytes / 1e6} MB together; upload smaller versions`);
     return { ...input, texts };
   }
   async #templateOf(db: Db, revisionId: string) {

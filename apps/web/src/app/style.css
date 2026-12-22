@@ -65,4 +65,5 @@ figure { margin: .75rem 0; } figure img { display: block; max-width: 100%; max-h
 .written h4 { margin: .6rem 0 .2rem; font-size: 1rem; } .part { display: grid; gap: .1rem; padding: .3rem 0; }
 ins.line, del.line { display: block; text-decoration: none; border-left: 3px solid var(--good); padding-left: .6rem; margin: .2rem 0; } del.line { border-color: var(--bad); text-decoration: line-through; }
 ins.line::before { content: 'Added'; font-size: .8125rem; color: var(--good); } del.line::before { content: 'Removed'; font-size: .8125rem; color: var(--bad); display: inline-block; }
+.shown { margin: .8rem 0; } .shown td { white-space: pre-line; vertical-align: top; min-width: 7rem; }
 .document { border: 1px solid var(--line); border-radius: 4px; padding: 1.25rem 1.5rem; } .document h4, .document h5 { font-size: 1.05rem; margin: 1.1rem 0 .3rem; } .document h5 { font-size: 1rem; }

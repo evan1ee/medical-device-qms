@@ -93,7 +93,7 @@ describe('documents', () => {
     expect(d.key).toMatch(/^DOC-\d{3}$/);
     expect((await ok('GET', 'documents')).find((x: { item: { id: string } }) => x.item.id === d.itemId).oldNumber).toBe('RMR-7');
     const view = await ok('GET', `packages/${await pack(d.revisionId, 'baseline')}`);
-    expect(view.problems.join()).toMatch(/text "Scope" is missing.*cannot be released yet.*product .* is neither released nor in this package/);
+    expect(view.problems.join()).toMatch(/text "Scope" is missing.*PRD-\d+ is neither released nor in this package/);
   });
   test('DOC-1, DOC-3: a new template revision is taken over by a person, and a text that loses its place is kept', async () => {
     const t = await released(), scope = t.blocks.find((b) => b.label === 'Scope')!, d = await ok('POST', 'documents', document(t.revisionId, [{ blockId: scope.id, content: [p('All parts of the holder')] }]));

@@ -83,6 +83,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **DOC-1** | Authored text is never lost. A text whose place the template no longer has blocks release until a person moves or deletes it. |
 | **DOC-2** | A document shows only stored files that are proven to be complete PNG or JPG pictures. |
 | **DOC-3** | A document uses one exact template revision, and that revision must be in force at release. |
+| **DOC-4** | A document is released only if every record it shows or names is in force after that release. |
 
 ## Change
 

@@ -1,6 +1,7 @@
+import { crc32 } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { samplePng } from '@qms/testing';
-import { documentProblems, isEmpty, outline, readPicture, templateProblems, type Document, type Template, type TextBlock } from '../src/index.ts';
+import { documentPage, documentProblems, isEmpty, outline, readPicture, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
 
 const p = (text: string): TextBlock & { type: 'paragraph' } => ({ type: 'paragraph', runs: [{ text, bold: false, italic: false }] });
 const template: Template = { name: 'Report', purpose: '', blocks: [
@@ -54,4 +55,41 @@ describe('DOC-2: only complete PNG and JPG pictures are accepted', () => {
     for (let n = 8; n < png.length; n++) { const bad = Buffer.from(png); bad[n]! ^= 1; expect(readPicture(bad), `byte ${n}`).toBeNull(); }
   });
   test('other files are refused', () => { for (const s of ['', 'text', '<svg xmlns="http://www.w3.org/2000/svg"/>', 'GIF89a', '%PDF-1.7']) expect(readPicture(Buffer.from(s))).toBeNull(); });
+});
+
+describe('tables and layout', () => {
+  const withTable: Template = { ...template, blocks: [...template.blocks, { id: 'tab', type: 'table', table: 'risk.hazards' }] };
+  test('a table stands at its place in the template, and the same table twice is reported', () => {
+    const shown = { name: 'Hazards', wide: false, columns: [{ title: 'Number', width: 100 }], rows: [['HZ-001']] };
+    expect(outline(doc([]), withTable, { tab: shown }).parts.at(-1)).toEqual({ type: 'table', ...shown });
+    expect(templateProblems({ ...withTable, blocks: [...withTable.blocks, { id: 'again', type: 'table', table: 'risk.hazards' }] })).toEqual(['it contains the same table twice']);
+  });
+  test('hostile text stays text everywhere on the page', () => {
+    const bad = `<img src=x onerror="a">'&`, run = { text: bad, bold: true, italic: true };
+    const page = documentPage({ key: 'DOC-001', revision: 'A', title: bad, existingNumber: bad, template: bad, package: 1, shown: { product: bad, tables: {}, names: { 'DI-001': bad }, history: [{ revision: 'A', package: 1, title: bad, changeRequest: bad, released: '' }] },
+      outline: { parts: [{ type: 'heading', level: 1, number: '1', text: bad }, { type: 'text', content: [{ type: 'paragraph', runs: [run, { record: 'DI-001' }] }, { type: 'list', numbered: true, items: [[run]] }, { type: 'picture', fileId: 'f', caption: bad }] }, { type: 'missing', label: bad }, { type: 'table', name: bad, wide: true, columns: [{ title: bad, width: 100 }], rows: [[bad]] }] } }, new Map([['f', 'data:image/png;base64,AA']]));
+    for (const html of [page.body, page.header, page.footer]) { expect(html).not.toContain('<img src=x'); expect(html).not.toContain(`'&`); }
+  });
+  test('a missing picture stops the PDF instead of leaving a gap', () => {
+    expect(() => documentPage({ key: 'D', revision: 'A', title: '', existingNumber: '', template: '', package: null, shown: { product: '', tables: {}, names: {}, history: [] }, outline: { parts: [{ type: 'text', content: [{ type: 'picture', fileId: 'f', caption: '' }] }] } }, new Map())).toThrow(/picture is missing/);
+  });
+});
+
+describe('private details of a photo are left out of the PDF copy', () => {
+  const secret = 'GPS 48.1371 N', tiff = (turned: number) => Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, turned, 0, 0, 0, 0, 0, 0, 0]), Buffer.from(secret)]);
+  const jpg = (turned: number) => {
+    const exif = Buffer.concat([Buffer.from('Exif\0\0'), tiff(turned)]), comment = Buffer.from(secret);
+    return Buffer.concat([Buffer.from('ffd8ffe1', 'hex'), Buffer.from([0, exif.length + 2]), exif, Buffer.from([0xff, 0xfe, 0, comment.length + 2]), comment, Buffer.from('ffc0000b08001e002801011100ffda0003ff12ff0034ffd056ffd9', 'hex'), comment]);
+  };
+  test('JPG: only the rotation is kept', () => {
+    const [plain, turned] = [1, 6].map((r) => Buffer.from(withoutPrivateDetails(jpg(r))));
+    expect(plain!.toString('hex')).toBe('ffd8ffc0000b08001e002801011100ffda0003ff12ff0034ffd056ffd9');
+    expect(turned!.includes(secret)).toBe(false); expect(turned!.length).toBe(plain!.length + 36); expect(readPicture(turned!)).toEqual(readPicture(jpg(6)));
+    expect(Buffer.from(withoutPrivateDetails(turned!))).toEqual(turned);
+  });
+  test('PNG: added texts go, and the picture stays complete', () => {
+    const png = samplePng(4, 3), body = Buffer.concat([Buffer.from('tEXt'), Buffer.from(secret)]), part = Buffer.alloc(body.length + 8);
+    part.writeUInt32BE(secret.length, 0); body.copy(part, 4); part.writeUInt32BE(crc32(body), body.length + 4);
+    expect(Buffer.from(withoutPrivateDetails(Buffer.concat([png.subarray(0, 33), part, png.subarray(33), Buffer.from(secret)])))).toEqual(png);
+  });
 });

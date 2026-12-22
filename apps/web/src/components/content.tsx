@@ -51,7 +51,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   };
   const written = (f: Field) => (f.input === 'texts'
     ? <TextChanges now={content[f.name] as DocumentText[]} before={previous?.[f.name] as DocumentText[] | undefined} files={pictureFiles(names.files)} />
-    : <TemplateChanges now={content[f.name] as TemplateBlock[]} before={previous?.[f.name] as TemplateBlock[] | undefined} />);
+    : <TemplateChanges now={content[f.name] as TemplateBlock[]} before={previous?.[f.name] as TemplateBlock[] | undefined} tables={names.tables} />);
   return (
     <dl>
       {kind.fields.filter((f) => f.input !== 'plan revision' && f.input !== 'template').map((f) => { // The facts name the revision.
@@ -85,7 +85,7 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
       );
     }
     if (f.input === 'plan revision') return mapping?.plan ? <div key={f.name} className="field"><span>{f.label}: {mapping.plan.name}</span><input type="hidden" name={f.name} value={mapping.plan.id} />{stored !== mapping.plan.id && <p role="alert" className="error">The Risk Plan changed since this mapping was saved. Choose every level again.</p>}</div> : null;
-    if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} />;
+    if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} tables={names.tables} />;
     if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
     if (f.input === 'files') return <FileChoice key={f.name} ids={list(stored)} names={names} />;

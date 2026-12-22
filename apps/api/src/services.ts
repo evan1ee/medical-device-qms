@@ -1,10 +1,10 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
 import { Design, DesignReviews } from '@qms/design';
-import { Documents } from '@qms/documents';
+import { Documents, type PdfPrinter } from '@qms/documents';
 import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileScanner, type FileStore } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
-import { RiskManagement } from '@qms/risk';
+import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
 
 /** Connects the contexts to the kernel. REST and, later, MCP use these same services. */
@@ -28,7 +28,7 @@ export class Services {
   readonly documents: Documents;
   readonly packages: PackageService;
   readonly imports: Imports;
-  constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner) {
+  constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter) {
     this.uow = new UnitOfWork(pool);
     this.accounts = new Accounts(this.uow);
     this.records = new RecordService(this.accounts);
@@ -40,7 +40,10 @@ export class Services {
     this.imports = new Imports(this.items, this.trace, this.packages, store);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id) });
-    this.documents = new Documents({ items: this.items, uow: this.uow, files: this.files });
+    this.documents = new Documents({
+      items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
+      tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
+    });
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
   }
 }

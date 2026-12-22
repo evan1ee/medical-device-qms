@@ -27,6 +27,10 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #normalize: (content: C) => C;
   readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
   readonly files?: (db: Db, revisionId: string) => Promise<string[]>;
+  readonly shownClasses?: NonNullable<ItemTypeHandler['shownClasses']>;
+  readonly prepare?: NonNullable<ItemTypeHandler['prepare']>;
+  readonly freeze?: NonNullable<ItemTypeHandler['freeze']>;
+  readonly frozen?: NonNullable<ItemTypeHandler['frozen']>;
 
   constructor(items: ItemService, options: {
     type: string; prefix: string; approvalClass: ItemTypeHandler['approvalClass']; table: PgTable; references?: Reference[];
@@ -35,14 +39,17 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     normalize?: (content: C) => C;
     facts?: (content: C, db: Db, revisionId: string) => Promise<Fact[]>;
     files?: (content: C) => string[];
+    /** Only for content that shows other records. */
+    showing?: Required<Pick<ItemTypeHandler, 'shownClasses' | 'prepare' | 'freeze' | 'frozen'>>;
   }) {
     this.type = options.type; this.approvalClass = options.approvalClass;
     this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
     this.#revisionId = this.#column('revisionId');
     this.#normalize = options.normalize ?? ((content) => content);
-    const { facts, files } = options;
+    const { facts, files, showing } = options;
     if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
     if (files) this.files = async (db, revisionId) => files(await this.load(db, revisionId));
+    if (showing) { this.shownClasses = showing.shownClasses; this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; }
     items.register(this);
   }
 

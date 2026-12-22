@@ -7,12 +7,23 @@ import { revisionLabel } from '../domain/package.ts';
 import { evidenceAssessments, evidenceLinks, itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { oldNumbersOf, sourcesOf } from './import-sources.ts';
-import type { Fact, ItemTypeHandler } from './ports.ts';
+import type { Fact, ItemTypeHandler, ShownRevision } from './ports.ts';
 
 export type Item = typeof items.$inferSelect;
 export type Revision = typeof itemRevisions.$inferSelect;
 
+type Versions<R> = { item: Item; released: R | null | undefined; open: R | null | undefined };
 export type ContentRevision = Revision & { label: string; content: Json; facts: Fact[] };
+
+/**
+ * The revision of an item that will be current once a package is released, or null if the package withdraws the item.
+ * A draft outside the package counts only while nothing is released, and is then not in force.
+ */
+export function afterRelease<R>({ item, released, open }: Versions<R>, packageId: string | null): { revision: R; inForce: boolean } | null {
+  const together = packageId !== null && item.heldByPackageId === packageId;
+  if (together) return open ? { revision: open, inForce: true } : null;
+  return released ? { revision: released, inForce: true } : open ? { revision: open, inForce: false } : null;
+}
 
 /** The next free number, such as UN-007. Safe because controlled writes run one at a time (ADR-014). */
 export async function nextKey(tx: Tx, table: PgTable, prefix: string): Promise<string> {
@@ -70,6 +81,11 @@ export class ItemService {
     if (await this.released(db, itemId)) return true;
     const target = await this.item(db, itemId), holder = await this.item(db, (await this.revision(db, revisionId)).itemId);
     return target.heldByPackageId !== null && target.heldByPackageId === holder.heldByPackageId;
+  }
+  /** The exact revision a document shows once its package is released, or null if there is none. */
+  async shownWith(db: Db, itemId: string, packageId: string | null): Promise<ShownRevision | null> {
+    const item = await this.item(db, itemId), after = afterRelease({ item, released: await this.released(db, itemId), open: await this.open(db, itemId) }, packageId);
+    return after && { itemId, revisionId: after.revision.id, key: item.key, label: revisionLabel(after.revision.number), inForce: after.inForce };
   }
   /** Revisions whose content refers to this item without a trace link. */
   async referrers(db: Db, itemId: string): Promise<Revision[]> {

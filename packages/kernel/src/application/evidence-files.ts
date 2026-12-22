@@ -42,8 +42,10 @@ export class EvidenceFiles {
   #needStore(): FileStore { if (!this.#store) throw new DomainError('file storage is not set up on this system'); return this.#store; }
 }
 
+export async function filesById(db: Db, fileIds: string[]): Promise<Pick<EvidenceFile, 'id' | 'key' | 'size'>[]> {
+  return fileIds.length ? db.select({ id: evidenceFiles.id, key: evidenceFiles.key, size: evidenceFiles.size }).from(evidenceFiles).where(inArray(evidenceFiles.id, fileIds)).orderBy(evidenceFiles.key) : [];
+}
 /** Refuses a reference to a file that does not exist. */
 export async function checkFiles(db: Db, fileIds: string[]): Promise<void> {
-  const known = fileIds.length ? await db.select({ id: evidenceFiles.id }).from(evidenceFiles).where(inArray(evidenceFiles.id, fileIds)) : [];
-  ensure(new Set(fileIds).size === known.length, 'one of the evidence files does not exist');
+  ensure(new Set(fileIds).size === (await filesById(db, fileIds)).length, 'one of the evidence files does not exist');
 }

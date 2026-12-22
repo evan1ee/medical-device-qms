@@ -43,9 +43,13 @@ export class FileChecks {
   readonly #scanner: FileScanner;
   constructor(uow: UnitOfWork, store: FileStore, scanner: FileScanner) { this.#uow = uow; this.#store = store; this.#scanner = scanner; }
 
-  /** Files that could not be checked are reported, not blocked. */
-  async run(actor: Actor): Promise<FileCheck & { newlyBlocked: string[] }> {
+  /**
+   * Files that could not be checked are reported, not blocked. `made` are files the system made itself, such as signed PDFs:
+   * they only need to be unchanged.
+   */
+  async run(actor: Actor, made: (db: Db) => Promise<Pick<Stored, 'id' | 'key' | 'sha256'>[]> = async () => []): Promise<FileCheck & { newlyBlocked: string[] }> {
     const stored = await this.#uow.read(storedFiles), problems: string[] = [], newlyBlocked: string[] = [];
+    const own = await this.#uow.read(made);
     let clean = 0, unavailable = 0;
     for (const file of stored) {
       const scan = await this.#scan(file);
@@ -54,7 +58,8 @@ export class FileChecks {
       unavailable = scan.result === 'unavailable' ? unavailable + 1 : 0;
       if (unavailable === 3) { problems.push('the check stopped, because the scanner does not work'); break; }
     }
-    const check = { id: randomUUID(), files: stored.length, clean, problems };
+    for (const file of own) { const read = await this.#read(file); if (typeof read === 'string') problems.push(`${file.key}: ${read}`); else clean++; }
+    const check = { id: randomUUID(), files: stored.length + own.length, clean, problems };
     return this.#uow.run(actor, async (tx) => {
       const [saved] = await tx.db.insert(fileChecks).values(check).returning();
       await tx.audit({ action: 'stored files checked', objectType: 'file check', objectId: check.id, after: { files: check.files, clean, problems, newlyBlocked } });
@@ -62,10 +67,14 @@ export class FileChecks {
     });
   }
   async #scan(file: Stored): Promise<ScanResult> {
+    const read = await this.#read(file);
+    return typeof read === 'string' ? { result: 'refused', reason: read } : this.#scanner.scan(read);
+  }
+  /** The file, or why it cannot be used. */
+  async #read(file: Pick<Stored, 'id' | 'sha256'>): Promise<Uint8Array | string> {
     let bytes: Uint8Array;
-    try { bytes = await this.#store.get(file.id); } catch { return { result: 'refused', reason: 'the file could not be read from storage' }; }
-    if (sha256Of(bytes) !== file.sha256) return { result: 'refused', reason: 'the file no longer matches its recorded hash' };
-    return this.#scanner.scan(bytes);
+    try { bytes = await this.#store.get(file.id); } catch { return 'the file could not be read from storage'; }
+    return sha256Of(bytes) === file.sha256 ? bytes : 'the file no longer matches its recorded hash';
   }
   /** FIL-4: a lifted block stays lifted for the same finding. A different finding blocks again. */
   async #block(actor: Actor, file: Stored, scan: { finding: string; signatures: string }): Promise<boolean> {

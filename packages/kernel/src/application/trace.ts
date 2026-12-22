@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { ensure, found } from '../domain/errors.ts';
 import { linkState, type LinkState } from '../domain/trace.ts';
 import { itemRevisions, items, linkAssessments, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
-import type { ItemService } from './items.ts';
+import type { Item, ItemService, Revision } from './items.ts';
 
 export type LinkView = {
   id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string;
@@ -68,14 +68,16 @@ export class TraceService {
     if (Object.values(filter)[0]!.length === 0) return [];
     const rows = await db.select({ link: traceLinks, dependent: itemRevisions, dependentKey: items.key }).from(traceLinks)
       .innerJoin(itemRevisions, eq(itemRevisions.id, traceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(where).orderBy(items.key, traceLinks.type);
-    const views: LinkView[] = [];
+    if (rows.length === 0) return [];
+    // Assessments of a draft that was later discarded no longer say anything.
+    const newest = new Map((await db.select({ linkId: linkAssessments.linkId, revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
+      .innerJoin(itemRevisions, eq(itemRevisions.id, linkAssessments.upstreamRevisionId))
+      .where(and(inArray(linkAssessments.linkId, rows.map((r) => r.link.id)), ne(itemRevisions.status, 'discarded'))).orderBy(linkAssessments.id)).map((a) => [a.linkId, a]));
+    const targets = new Map<string, { upstream: Item; releasedRevision: Revision | undefined; openRevision: Revision | undefined }>(), views: LinkView[] = [];
     for (const { link, dependent, dependentKey } of rows) {
-      const upstream = await this.#items.item(db, link.upstreamItemId);
-      // Assessments of a draft that was later discarded no longer say anything.
-      const [last] = await db.select({ revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
-        .innerJoin(itemRevisions, eq(itemRevisions.id, linkAssessments.upstreamRevisionId))
-        .where(and(eq(linkAssessments.linkId, link.id), ne(itemRevisions.status, 'discarded'))).orderBy(desc(linkAssessments.id)).limit(1);
-      const releasedRevision = await this.#items.released(db, upstream.id), openRevision = await this.#items.open(db, upstream.id);
+      const id = link.upstreamItemId, target = targets.get(id) ?? { upstream: await this.#items.item(db, id), releasedRevision: await this.#items.released(db, id), openRevision: await this.#items.open(db, id) };
+      targets.set(id, target);
+      const { upstream, releasedRevision, openRevision } = target, last = newest.get(link.id);
       const released = projected.has(upstream.id) ? projected.get(upstream.id)! : releasedRevision?.contentHash ?? null;
       const draft = projected.has(upstream.id) ? null : openRevision?.contentHash ?? null;
       views.push({ id: link.id, type: link.type, dependentRevisionId: dependent.id, dependentItemId: dependent.itemId, dependentKey, dependentStatus: dependent.status,

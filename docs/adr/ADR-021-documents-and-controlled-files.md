@@ -1,6 +1,6 @@
 # ADR-021: How documents, templates and controlled files work
 
-**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
+**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
 
 ## Context
 
@@ -69,7 +69,7 @@ ADR-003 decided on controlled templates, live linked tables and a frozen PDF. Th
 
 ## Details added while building part 1
 
-These follow from the decisions above. The owner has not reviewed them yet.
+These follow from the decisions above. The owner accepted them.
 
 - **Text is typed with a few signs,** such as `**bold**` and `- ` for a list. Buttons add them, and the result is shown below while typing. The text is stored in parts, so another editor can replace this one without changing stored text. A visual editor like Word was not chosen: it needs a large additional library that would have to be validated.
 - **A person takes over a new template revision.** Texts keep their places. A text whose place is gone stays visible and blocks release (DOC-1).

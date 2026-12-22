@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -9,10 +9,9 @@ import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
 import { FileChecks } from '@qms/kernel';
 import { holder, importFile } from '../../api/test/import-file.ts';
-import { eicar, freePort, testDatabase, testScanner } from '@qms/testing';
+import { ChromePrinter } from '@qms/documents';
+import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, testScanner } from '@qms/testing';
 
-// CHROME_PATH, or the browser of the development container, or an installed Chrome.
-const container = '/opt/pw-browsers/chromium', executablePath = process.env.CHROME_PATH ?? (existsSync(container) ? container : undefined);
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
 const errors: string[] = [], stored = new Map<string, Uint8Array>(), scanner = testScanner();
@@ -20,7 +19,7 @@ let control: string, checkFiles: () => Promise<unknown>;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  const store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner);
+  const store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }));
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
@@ -466,6 +465,10 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('button', { name: 'Add fixed wording' }).click();
   await ada.getByRole('group', { name: 'Part 3', exact: true }).getByLabel('Fixed wording', { exact: true }).fill('This report follows the **Risk Plan**.');
   await ada.getByRole('button', { name: 'Move part 3 up' }).click();
+  for (const table of ['Criteria for risk acceptability', 'Hazards', 'Risks that affect safety', 'Risk controls', 'Implementation and effectiveness of the risk controls', 'Overall residual risk']) {
+    await ada.getByRole('button', { name: 'Add table' }).click();
+    expect(await ada.getByRole('group', { name: /^Part \d+$/ }).last().getByLabel('Table').evaluate((el) => { const s = el as unknown as { selectedIndex: number; options: { text: string }[] }; return s.options[s.selectedIndex]!.text; })).toBe(table);
+  }
   await shot(ada, 'template');
   await ada.getByRole('button', { name: 'Create draft' }).click();
   await ada.waitForURL(/\/items\//);
@@ -509,7 +512,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await view.getByRole('heading', { name: '1 Scope' }).waitFor();
   expect(await view.getByRole('listitem').allInnerTexts()).toEqual(['clamp', 'screw']);
   expect(await view.locator('em').innerText()).toBe('parts');
-  expect(await view.locator('strong').innerText()).toBe('Risk Plan');
+  expect(await view.locator('p strong').innerText()).toBe('Risk Plan');
   await view.getByRole('img', { name: 'The holder from the front' }).scrollIntoViewIfNeeded();
   await expect.poll(() => view.getByRole('img').evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth)).toBe(300);
   await shot(ada, 'document');
@@ -549,6 +552,31 @@ test('Quality approves a template, and a document is written with it, with lists
   await save(ada);
   await view.getByText('follows the current').waitFor();
   expect(await view.getByRole('listitem').allInnerTexts()).toEqual(['clamp', 'screw']);
+
+  // The report shows every risk record, gets its PDF and is released.
+  await view.getByRole('cell', { name: /HZ-001/ }).first().waitFor();
+  const pdf = async (page: Page, name: string) => {
+    const response = await page.request.get(base + (await page.getByRole('link', { name }).getAttribute('href'))!), bytes = await response.body();
+    expect([response.status(), response.headers()['content-type'], response.headers()['x-content-type-options']]).toEqual([200, 'application/pdf', 'nosniff']);
+    if (shots) writeFileSync(join(shots, `${name.toLowerCase().replaceAll(/\W+/g, '-')}.pdf`), bytes);
+    return pdfPages(bytes).join('\n').replace(/\s+/g, ' ');
+  };
+  expect(await pdf(ada, 'Open as PDF, marked as draft')).toContain('DRAFT, not released');
+  const report = await submit(ada, 'Risk management report', ['DOC-001']);
+  await quinn.goto(report);
+  const toSign = await pdf(quinn, 'Open the PDF to be signed');
+  for (const x of ['DOC-001, revision A', 'Existing number RMR-7', 'Example holder', 'DI-001 (revision', 'The holder from the front', 'HZ-001', 'FL-001', 'Not acceptable', control, 'RE-001']) expect(toSign).toContain(x);
+  expect(toSign).not.toContain('DRAFT');
+  await shot(quinn, 'document-package');
+  await sign(eva, report, 'eva', 'Approved for Engineering'); await sign(eva, report, 'eva', 'Approved for Risk'); await sign(quinn, report, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+  await nav(ada, 'Documents');
+  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  expect(await pdf(ada, 'Open the released PDF')).toBe(toSign);
+  const signatures = await pdf(ada, 'Open its signature page');
+  for (const x of ['Eva Engineer', 'Approved for Risk', 'Quinn Quality', 'DOC-001']) expect(signatures).toContain(x);
+  await shot(ada, 'document-released');
   expect(errors).toEqual([]);
 });
 

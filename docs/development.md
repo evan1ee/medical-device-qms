@@ -7,7 +7,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser test needs Chrome; set `CHROME_PATH` if it is not found. The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program.
+`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser and PDF tests need Chrome; set `CHROME_PATH` if it is not found. The PDF tests also need `pdftotext` from Poppler (`poppler-utils` on Ubuntu). The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program.
 
 ## Running the API
 
@@ -25,7 +25,7 @@ npm run check
    DATABASE_URL=postgres://app@localhost/qms npm run db:setup -- setup.json
    ```
 
-5. Prepare storage for evidence and import files: an S3-compatible bucket, with versioning on. Without it everything works except uploads, imports and downloads.
+5. Prepare storage for evidence and import files: an S3-compatible bucket, with versioning on. It also keeps the PDFs of documents. Without it everything works except uploads, imports, downloads and submitting documents.
 
    | Setting | Meaning |
    |---|---|
@@ -35,13 +35,14 @@ npm run check
    | `FILE_S3_KEY`, `FILE_S3_SECRET` | Credentials that can read and write objects, but not delete them |
 
 6. Set up the [malware scanner](#malware-scanner). Without it no file is accepted. Tell the API where it is with `CLAMAV_HOST` and, if it is not 3310, `CLAMAV_PORT`.
-7. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
+7. Install Chrome on the API's server; it makes the PDFs. Set `CHROME_PATH` to its program if the API does not find it. Run the API as a normal user, not as root. Set `CHROME_SANDBOX=off` only where Chrome's sandbox cannot run, such as in some containers, because it is an extra protection.
+8. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
 
    ```bash
    DATABASE_URL=postgres://app@localhost/qms node apps/api/dist/main.js
    ```
 
-8. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
+9. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
 
    ```bash
    npm start -w @qms/web

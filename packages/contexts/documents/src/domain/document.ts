@@ -1,4 +1,5 @@
 import { placesOf, type Place, type Template } from './template.ts';
+import type { ShownTable } from './shown.ts';
 import { isEmpty, picturesIn, recordsIn, type TextBlock } from './text.ts';
 
 /** The label is kept with the text, so it can still be named after the template drops its place. */
@@ -8,12 +9,13 @@ export type Document = { productItemId: string; templateRevisionId: string; titl
 export type Part =
   | { type: 'heading'; level: 1 | 2; number: string; text: string }
   | { type: 'text'; content: TextBlock[] }
+  | ({ type: 'table' } & ShownTable)
   /** A required text that nobody has written yet. */
   | { type: 'missing'; label: string };
 export type Outline = { parts: Part[]; places: (Place & { content: TextBlock[] })[]; /** Texts whose place the template no longer has. */ leftover: DocumentText[] };
 
 /** The document as it reads: the template filled with the authored texts. Screens and PDF use this one order. */
-export function outline(doc: Pick<Document, 'texts'>, template: Template): Outline {
+export function outline(doc: Pick<Document, 'texts'>, template: Template, tables: Record<string, ShownTable> = {}): Outline {
   const textOf = (id: string) => doc.texts.find((t) => t.blockId === id)?.content ?? [], parts: Part[] = [];
   let main = 0, sub = 0;
   for (const b of template.blocks) {
@@ -21,6 +23,7 @@ export function outline(doc: Pick<Document, 'texts'>, template: Template): Outli
       if (b.level === 1) { main++; sub = 0; } else sub++;
       parts.push({ type: 'heading', level: b.level, number: b.level === 1 ? `${main}` : `${main}.${sub}`, text: b.text });
     } else if (b.type === 'fixed') parts.push({ type: 'text', content: b.content });
+    else if (b.type === 'table') { const table = tables[b.id]; if (table) parts.push({ type: 'table', ...table }); }
     else if (!isEmpty(textOf(b.id))) parts.push({ type: 'text', content: textOf(b.id) });
     else if (b.required) parts.push({ type: 'missing', label: b.label });
   }

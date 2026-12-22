@@ -36,24 +36,33 @@ export function TextChanges({ now, before, files }: { now: DocumentText[]; befor
   ))}</>;
 }
 
-const partName = { heading: 'Heading', fixed: 'Fixed wording', text: 'Place for text' };
-function Part({ part: p }: { part: TemplateBlock }) {
+type TableName = { value: string; text: string };
+const partName = { heading: 'Heading', fixed: 'Fixed wording', text: 'Place for text', table: 'Table from records' };
+function Part({ part: p, tables }: { part: TemplateBlock; tables: TableName[] }) {
   return (
     <div className="part"><small>{p.type === 'heading' && p.level === 2 ? 'Subheading' : partName[p.type]}</small>
-      {p.type === 'heading' ? <strong>{p.text}</strong> : p.type === 'fixed' ? <TextView blocks={p.content} /> : <span>{p.label}, {p.required ? 'required' : 'optional'}{p.help && `. ${p.help}`}</span>}
+      {p.type === 'heading' ? <strong>{p.text}</strong> : p.type === 'fixed' ? <TextView blocks={p.content} /> : p.type === 'table' ? <span>{tables.find((t) => t.value === p.table)?.text ?? p.table}</span> : <span>{p.label}, {p.required ? 'required' : 'optional'}{p.help && `. ${p.help}`}</span>}
     </div>
   );
 }
-export function TemplateChanges({ now, before }: { now: TemplateBlock[]; before?: TemplateBlock[] | undefined }) {
-  return now.length || before?.length ? <Changes before={before ?? now} now={now} keyOf={(p) => JSON.stringify({ ...p, id: '' })} show={(p) => <Part part={p} />} /> : <em>empty</em>;
+export function TemplateChanges({ now, before, tables }: { now: TemplateBlock[]; before?: TemplateBlock[] | undefined; tables: TableName[] }) {
+  return now.length || before?.length ? <Changes before={before ?? now} now={now} keyOf={(p) => JSON.stringify({ ...p, id: '' })} show={(p) => <Part part={p} tables={tables} />} /> : <em>empty</em>;
 }
 
+/** Records shown by the document. They are changed in the records themselves. */
+function Shown({ table: { name, columns, rows } }: { table: Extract<Outline['parts'][number], { type: 'table' }> }) {
+  return (
+    <div className="shown"><strong>{name}</strong>
+      {rows.length === 0 ? <p>No records.</p> : <div className="scroll"><table><thead><tr>{columns.map((c) => <th key={c.title}>{c.title}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, n) => <td key={n}>{c}</td>)}</tr>)}</tbody></table></div>}
+    </div>
+  );
+}
 /** The whole document in reading order, with the numbers of its headings. */
 export function DocumentView({ outline, title }: { outline: Outline; title: string }) {
   return (
     <article className="document">
       <h3>{title}</h3>
-      {outline.parts.map((p, i) => (p.type === 'heading' ? (p.level === 1 ? <h4 key={i}>{p.number} {p.text}</h4> : <h5 key={i}>{p.number} {p.text}</h5>) : p.type === 'missing' ? <p key={i} className="error">Not written yet: {p.label}</p> : <TextView key={i} blocks={p.content} />))}
+      {outline.parts.map((p, i) => (p.type === 'heading' ? (p.level === 1 ? <h4 key={i}>{p.number} {p.text}</h4> : <h5 key={i}>{p.number} {p.text}</h5>) : p.type === 'missing' ? <p key={i} className="error">Not written yet: {p.label}</p> : p.type === 'table' ? <Shown key={i} table={p} /> : <TextView key={i} blocks={p.content} />))}
       {outline.parts.length === 0 && <p className="soft">Nothing written yet.</p>}
     </article>
   );

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { checkFiles, ControlledContent, ensure, oldRatingsIn, revisionLabel, sourcesOf, type Content, type ContentRevision, type Db, type EvidenceService, type Fact, type Item, type ItemService, type LinkView, type Reference, type TraceService, type Tx } from '@qms/kernel';
+import { afterRelease, checkFiles, ControlledContent, ensure, oldRatingsIn, revisionLabel, sourcesOf, type Content, type ContentRevision, type Db, type EvidenceService, type Fact, type Item, type ItemService, type LinkView, type Reference, type TraceService, type Tx } from '@qms/kernel';
 import { fitTables, planProblems, type Evaluation, type Rating } from '../domain/plan.ts';
 import { controlProblems, EVALUATED_UNDER, evaluations, fmeaProblems, hazardProblems, initialRating, lineProblems, REDUCED_BY, residualRating } from '../domain/records.ts';
 import { CONCLUDES_ON, conclusionProblems, CONSIDERS, evaluationProblems, notConsidered, openControls, SHOWN_BY, uncovered, type RiskOverview } from '../domain/conclusions.ts';
@@ -136,10 +136,7 @@ export class RiskManagement {
   async #overview(db: Db, productItemId: string, evaluationRevisionId: string): Promise<RiskOverview> {
     const own = await this.#items.item(db, (await this.#items.revision(db, evaluationRevisionId)).itemId);
     type Row = { item: Item; revision: ContentRevision; inForce: boolean };
-    const pick = (rows: { item: Item; open: ContentRevision | null; released: ContentRevision | null }[]): Row[] => rows.map(({ item, open, released }) => {
-      const together = open !== null && item.heldByPackageId !== null && item.heldByPackageId === own.heldByPackageId;
-      return { item, revision: together || !released ? open! : released, inForce: together || released !== null };
-    });
+    const pick = (rows: { item: Item; open: ContentRevision | null; released: ContentRevision | null }[]): Row[] => rows.flatMap((r) => { const after = afterRelease(r, own.heldByPackageId); return after ? [{ item: r.item, ...after }] : []; });
     const content = <C>(r: Row) => r.revision.content as C;
     const ofProduct = (rows: Row[]) => rows.filter((r) => content<{ productItemId: string }>(r).productItemId === productItemId);
     const fmeaIds = new Set(ofProduct(pick(await this.fmeas.list(db))).map((r) => r.item.id)), controlRows = ofProduct(pick(await this.controls.list(db)));

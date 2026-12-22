@@ -4,7 +4,7 @@ import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type PackageMeaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
-import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import { userId, type Actor, type Db, type Tx, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
 import type { EvidenceService } from './evidence.ts';
 import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { sourcesOf } from './import-sources.ts';
@@ -17,6 +17,13 @@ export type Package = typeof packages.$inferSelect;
 export type Releasing = { kind: PackageKind; path: ChangePath | null; entries: Pick<Entry, 'item' | 'revision'>[] };
 export type ReleaseBlocker = (db: Db, releasing: Releasing) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
+
+/** The packages that released earlier revisions of an item, oldest first. */
+export async function releasesOf(db: Db, itemId: string) {
+  return db.select({ number: itemRevisions.number, releasedAt: packages.releasedAt, packageNumber: packages.number, title: packages.title, changeRequestRef: packages.changeRequestRef })
+    .from(packageEntries).innerJoin(packages, eq(packages.id, packageEntries.packageId)).innerJoin(itemRevisions, eq(itemRevisions.id, packageEntries.revisionId))
+    .where(and(eq(packageEntries.itemId, itemId), eq(packageEntries.action, 'release'), eq(packages.status, 'released'))).orderBy(itemRevisions.number);
+}
 
 export class PackageService {
   readonly #items: ItemService;
@@ -69,11 +76,32 @@ export class PackageService {
     await tx.audit({ action: 'item removed', objectType: 'package', objectId: packageId, before: { itemId, revisionId: removed[0]!.revisionId } });
   }
 
-  async submit(tx: Tx, packageId: string): Promise<void> {
+  /** Prepares what must be fixed for review, such as PDFs, and then submits. Slow work stays outside the transaction. */
+  async prepareAndSubmit(uow: UnitOfWork, actor: Actor, packageId: string): Promise<void> {
+    const drafts = await uow.read(async (db) => {
+      const pkg = await this.package(db, packageId);
+      ensurePackageMove(pkg.status, 'in_review');
+      const entries = (await this.#entries(db, packageId)).filter((e) => e.entry.action === 'release' && this.#items.handler(e.item.type).prepare);
+      if (entries.length) await this.#ensureReady(db, pkg); // Nothing is made for a package that cannot be submitted anyway.
+      return entries.map((e) => ({ id: e.revision.id, handler: this.#items.handler(e.item.type) }));
+    });
+    const prepared = new Map<string, unknown>();
+    for (const { id, handler } of drafts) prepared.set(id, await handler.prepare!(packageId, id));
+    await uow.run(actor, (tx) => this.submit(tx, packageId, prepared));
+  }
+  async #ensureReady(db: Db, pkg: Package): Promise<void> {
+    const problems = await this.releaseProblems(db, pkg);
+    ensure(problems.length === 0, `the package is not ready: ${problems.join('; ')}`);
+  }
+
+  async submit(tx: Tx, packageId: string, prepared: Map<string, unknown> = new Map()): Promise<void> {
     const pkg = await this.package(tx.db, packageId);
     ensurePackageMove(pkg.status, 'in_review');
-    const problems = await this.releaseProblems(tx.db, pkg);
-    ensure(problems.length === 0, `the package is not ready: ${problems.join('; ')}`);
+    await this.#ensureReady(tx.db, pkg);
+    for (const { entry, item, revision } of await this.#entries(tx.db, packageId)) {
+      const handler = this.#items.handler(item.type);
+      if (entry.action === 'release' && handler.freeze) await handler.freeze(tx, packageId, revision.id, prepared.get(revision.id));
+    }
     await tx.db.update(packages).set({ status: 'in_review', round: pkg.round + 1 }).where(eq(packages.id, packageId));
     await this.#setDraftStatus(tx.db, packageId, 'in_review');
     const { hash } = await this.manifest(tx.db, packageId);
@@ -141,7 +169,7 @@ export class PackageService {
     ensurePackageMove(pkg.status, 'released');
     if (!(await this.#policy.mayRelease(tx.db, userId(tx)))) throw new DomainError('you may not release packages', { kind: 'forbidden' });
     const problems = await this.releaseProblems(tx.db, pkg);
-    const { hash } = await this.manifest(tx.db, packageId);
+    const { manifest, hash } = await this.manifest(tx.db, packageId);
     const given = await this.#countingApprovals(tx.db, packageId, hash);
     problems.push(...this.#policy.problems(await this.#facts(tx.db, pkg), given).map((p) => p.text), ...(await this.#policy.signatureProblems(tx.db, given)));
     ensure(problems.length === 0, `the package cannot be released: ${problems.join('; ')}`, 'SIG-4');
@@ -158,7 +186,7 @@ export class PackageService {
       await tx.db.update(items).set({ heldByPackageId: null }).where(eq(items.id, item.id));
       await tx.audit({ action: entry.action === 'withdraw' ? 'item withdrawn' : 'revision released', objectType: 'item', objectId: item.id, after: { revisionId: revision.id, contentHash: revision.contentHash, packageId } });
     }
-    await tx.db.update(packages).set({ status: 'released', releasedAt: now }).where(eq(packages.id, packageId));
+    await tx.db.update(packages).set({ status: 'released', releasedAt: now, signedManifest: manifest }).where(eq(packages.id, packageId));
     await tx.audit({ action: 'package released', objectType: 'package', objectId: packageId, after: { manifestHash: hash } });
   }
 
@@ -166,10 +194,12 @@ export class PackageService {
     return found((await db.select().from(packages).where(eq(packages.id, packageId)))[0], 'package');
   }
 
-  /** The exact content a signature covers. */
+  /** The exact content a signature covers. Kept at release, because links can be confirmed again later. */
   async manifest(db: Db, packageId: string): Promise<{ manifest: Json; hash: string }> {
     const pkg = await this.package(db, packageId);
-    const entries = await this.#entries(db, packageId);
+    if (pkg.signedManifest) return { manifest: pkg.signedManifest, hash: contentHash(pkg.signedManifest) };
+    const entries = await this.#entries(db, packageId), frozen = new Map<string, Json>();
+    for (const { entry, item, revision } of entries) { const fixed = entry.action === 'release' ? await this.#items.handler(item.type).frozen?.(db, revision.id) : null; if (fixed) frozen.set(revision.id, fixed); }
     const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
     const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
     const sources = await sourcesOf(db, entries.map((e) => e.revision.id));
@@ -183,12 +213,13 @@ export class PackageService {
         // Present only where used, so packages signed before evidence existed keep their hash.
         ...(evidenceOf(revision.id).length ? { evidence: evidenceOf(revision.id) } : {}),
         ...(sourceOf(revision.id) ? { source: sourceOf(revision.id)! } : {}), // IMP-2
+        ...(frozen.has(revision.id) ? { frozen: frozen.get(revision.id)! } : {}), // REL-4
       })),
     };
     return { manifest, hash: contentHash(manifest) };
   }
 
-  async list(db: Db): Promise<Package[]> { return db.select().from(packages).orderBy(desc(packages.number)); }
+  async list(db: Db): Promise<Omit<Package, 'signedManifest'>[]> { return (await db.select().from(packages).orderBy(desc(packages.number))).map(({ signedManifest: _, ...p }) => p); }
 
   /** What a signer reads: full content of every entry, the release it replaces, and its links. */
   async contents(db: Db, packageId: string) {
@@ -209,12 +240,12 @@ export class PackageService {
   }
 
   async view(db: Db, packageId: string) {
-    const pkg = await this.package(db, packageId);
+    const pkg = await this.package(db, packageId), { signedManifest: _, ...details } = pkg;
     const { manifest, hash } = await this.manifest(db, packageId);
     const facts = await this.#facts(db, pkg);
     const all = await db.select().from(signatures).where(eq(signatures.packageId, packageId)).orderBy(signatures.signedAt);
     return {
-      ...pkg, manifest, manifestHash: hash, entries: await this.contents(db, packageId), authors: facts.authors, requiredApprovals: this.#policy.required(facts),
+      ...details, manifest, manifestHash: hash, entries: await this.contents(db, packageId), authors: facts.authors, requiredApprovals: this.#policy.required(facts),
       signatures: all.map((s) => ({ ...s, counts: s.manifestHash === hash })),
       problems: pkg.status === 'released' || pkg.status === 'cancelled' ? [] : [...await this.releaseProblems(db, pkg), ...this.#policy.problems(facts, await this.#countingApprovals(db, packageId, hash)).map((p) => p.text)],
     };
@@ -284,7 +315,13 @@ export class PackageService {
     const drafts = entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id);
     const authors = drafts.length ? await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).where(inArray(revisionAuthors.revisionId, drafts)) : [];
     const withdrawers = entries.filter((e) => e.entry.action === 'withdraw').map((e) => e.entry.addedBy);
-    return { kind: pkg.kind, path: pkg.path, approvalClasses: [...new Set(entries.map((e) => this.#items.handler(e.item.type).approvalClass))].sort(), authors: [...new Set([...authors.map((a) => a.id), ...withdrawers])].sort() };
+    const classes = new Set<string>();
+    for (const { entry, item, revision } of entries) {
+      const handler = this.#items.handler(item.type);
+      classes.add(handler.approvalClass);
+      if (entry.action === 'release') for (const c of (await handler.shownClasses?.(db, revision.id)) ?? []) classes.add(c);
+    }
+    return { kind: pkg.kind, path: pkg.path, approvalClasses: [...classes].sort(), authors: [...new Set([...authors.map((a) => a.id), ...withdrawers])].sort() };
   }
   async #countingApprovals(db: Db, packageId: string, hash: string) {
     const rows = await db.select().from(signatures).where(and(eq(signatures.packageId, packageId), eq(signatures.manifestHash, hash), eq(signatures.meaning, 'approved')));

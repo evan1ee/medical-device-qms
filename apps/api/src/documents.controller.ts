@@ -17,9 +17,12 @@ const template = z.strictObject({ name: main, purpose: optional, blocks: z.array
   z.strictObject({ id: id.nullable(), type: z.literal('heading'), text: line, level: z.union([z.literal(1), z.literal(2)]) }),
   z.strictObject({ id: id.nullable(), type: z.literal('fixed'), content: fixed }),
   z.strictObject({ id: id.nullable(), type: z.literal('text'), label: line, help: line, required: z.boolean() }),
+  z.strictObject({ id: id.nullable(), type: z.literal('table'), table: z.string().max(100) }),
 ])).max(200) });
 const document = z.strictObject({ productItemId: id, templateRevisionId: id, title: main, existingNumber: z.string().trim().max(100), texts: z.array(z.strictObject({ blockId: id, content: text })).max(200) });
 const templateEdit = edit(template), documentEdit = edit(document);
+
+const pdf = ({ name, bytes }: { name: string; bytes: Uint8Array }) => new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${name}"` });
 
 /** Templates and documents. */
 @ApiBearerAuth()
@@ -31,13 +34,22 @@ export class DocumentsController extends RecordRoutes {
   @Post('document-templates') createTemplate(@CurrentSession() u: Session, @Body({ schema: template }) b: z.infer<typeof template>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.createTemplate(tx, b)); }
   @Put('document-templates/drafts/:id') @HttpCode(204) editTemplate(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: templateEdit }) b: z.infer<typeof templateEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.editTemplate(tx, r, b.content, b.basedOn, b.reason)); }
 
+  @Get('document-tables') tables() { return this.s.documents.tables(); }
+
   @Get('documents') async documents() { return (await this.listOf(this.s.documents.documents)).map((d) => ({ ...d, oldNumber: ((d.open ?? d.released)!.content as z.infer<typeof document>).existingNumber || null })); }
   @Post('documents') createDocument(@CurrentSession() u: Session, @Body({ schema: document }) b: z.infer<typeof document>) { return this.s.documents.create(u.actor, b); }
   @Put('documents/drafts/:id') @HttpCode(204) editDocument(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: documentEdit }) b: z.infer<typeof documentEdit>) { return this.s.documents.edit(u.actor, r, b.content, b.basedOn, b.reason); }
   /** One revision as it reads. */
   @Get('documents/revisions/:id/outline') outline(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.documents.outline(db, r)); }
 
-  /** The only files shown in the browser. They are proven to be pictures first; everything else is a download. */
+  /** PDFs. A document that waits for signatures is opened only through its package. */
+  @Get('pdfs/drafts/:id') async draftPdf(@Param('id', { schema: id }) r: string) { return pdf(await this.s.documents.draftPdf(r)); }
+  @Get('pdfs/documents/:id') async documentPdf(@Param('id', { schema: id }) r: string) { return pdf(await this.s.documents.pdf(r)); }
+  @Get('pdfs/documents/:id/signatures') async documentSignatures(@Param('id', { schema: id }) r: string) { return pdf(await this.s.documents.signaturePage({ revisionId: r })); }
+  @Get('pdfs/packages/:id/signatures') async packageSignatures(@Param('id', { schema: id }) p: string) { return pdf(await this.s.documents.signaturePage({ packageId: p })); }
+  @Get('pdfs/packages/:id/documents/:revision') async packagePdf(@Param('id', { schema: id }) p: string, @Param('revision', { schema: id }) r: string) { return pdf(await this.s.documents.packagePdf(p, r)); }
+
+  /** The only uploaded files shown in the browser. They are proven to be pictures first; everything else is a download. */
   @Get('pictures/:id') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')
   async picture(@Param('id', { schema: id }) fileId: string) { const { info, bytes } = await this.s.documents.picture(fileId); return new StreamableFile(bytes, { type: info.type, disposition: 'inline' }); }
 

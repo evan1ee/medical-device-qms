@@ -10,6 +10,9 @@ import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating, Outline } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
+/** The two belong together: the PDF cannot contain signatures that were given after it was made. */
+const ReleasedPdf = ({ revisionId }: { revisionId: string }) => <p><a href={`/pdfs/documents/${revisionId}`} target="_blank">Open the released PDF</a> · <a href={`/pdfs/documents/${revisionId}/signatures`} target="_blank">Open its signature page</a></p>;
+
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [{ item, revisions }, links, audit, names] = await Promise.all([get<History>(`items/${id}`), get<{ upstream: TraceLink[]; downstream: TraceLink[] }>(`items/${id}/links`), get<AuditEntry[]>(`audit/item/${id}`), lookups()]);
@@ -67,7 +70,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
-      {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2><DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}
+      {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2>
+        {r!.status === 'draft' ? <p><a href={`/pdfs/drafts/${r!.id}`} target="_blank">Open as PDF, marked as draft</a></p> : r!.status === 'in_review' ? <p>Its PDF waits for signatures. Open it from <Link href={`/packages/${outlines.get(r!.id)!.frozen!.packageId}`}>its package</Link>.</p> : <ReleasedPdf revisionId={r!.id} />}
+        <DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}
 
       {lines.length > 0 && (
         <section className="scroll">
@@ -128,7 +133,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       <section>
         <h2>History</h2>
-        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} /><ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
+        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} />{item.type === 'documents.document' && r.releasedAt && <ReleasedPdf revisionId={r.id} />}<ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
         <details>
           <summary>Audit trail ({audit.length})</summary>
           <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Reason</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{time(a.at)}</td><td>{a.actorName}</td><td>{label(a.action)}</td><td>{a.reason}</td></tr>)}</tbody></table></div>

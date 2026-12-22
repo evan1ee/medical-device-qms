@@ -234,6 +234,21 @@ describe('risk conclusions', () => {
     await w.releaseAll(pack);
     expect(await w.status(hazard.revisionId)).toBe('released');
   });
+  test('RSK-6: a considered hazard can be withdrawn together with an updated evaluation', async () => {
+    const r = await productRisk(), t = await finished();
+    await approveAll(t.recordId);
+    await w.releaseAll(await w.pack([(await conclude('implemented', r.control.revisionId, t.recordId)).revisionId, (await conclude('effective', r.control.revisionId, t.recordId)).revisionId]));
+    const spare = await run((tx) => risk.hazards.create(tx, { productItemId: s.productItemId, name: 'Heat', description: '', applicability: 'not_applicable', rationale: 'No energy source' }));
+    const evaluation = await run((tx) => risk.createEvaluation(tx, { productItemId: s.productItemId, result: 'acceptable', rationale: 'Benefits outweigh' })), first = await w.pack([spare.revisionId, evaluation.revisionId]);
+    await run((tx) => risk.consider(tx, evaluation.revisionId, 'Read them all'));
+    await w.releaseAll(first);
+    const next = await w.revise(evaluation.itemId), pack = await w.pack([next], 'change', { path: 'major', changeRequestRef: 'CR-1' });
+    await run((tx) => w.packages.addWithdrawal(tx, pack, spare.itemId, 'Not a hazard of this product'));
+    await run((tx) => risk.consider(tx, next, 'Read the remaining ones'));
+    expect((await w.view(pack)).problems.filter((p) => !p.includes('approval is missing'))).toEqual([]);
+    await w.releaseAll(pack);
+    expect(await w.status(spare.revisionId)).toBe('withdrawn');
+  });
   test('REL-5: a correction keeps the original and makes the conclusions that rely on it suspect', async () => {
     const r = await productRisk(), t = await finished();
     await approveAll(t.recordId);

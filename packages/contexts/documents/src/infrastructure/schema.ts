@@ -1,5 +1,6 @@
-import { index, jsonb, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { DocumentText } from '../domain/document.ts';
+import type { ShownData } from '../domain/shown.ts';
 import type { TemplateBlock } from '../domain/template.ts';
 
 export const documentsSchema = pgSchema('documents');
@@ -20,3 +21,23 @@ export const documents = documentsSchema.table('documents', {
   existingNumber: text('existing_number').notNull(),
   texts: jsonb().$type<DocumentText[]>().notNull(),
 }, (t) => [index('documents_product').on(t.productItemId), index('documents_template').on(t.templateRevisionId)]);
+
+/** What was fixed each time a document was submitted: its PDF and the data it shows. The newest one of a revision counts. */
+export const frozenDocuments = documentsSchema.table('frozen_documents', {
+  /** Also the key of the PDF in file storage. */
+  id: uuid().primaryKey(),
+  revisionId: uuid('revision_id').notNull(),
+  packageId: uuid('package_id').notNull(),
+  sha256: text().notNull(),
+  size: integer().notNull(),
+  shown: jsonb().$type<ShownData>().notNull(),
+  /** Covers `shown` and the pinned revisions. */
+  shownHash: text('shown_hash').notNull(),
+  madeAt: timestamp('made_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('frozen_documents_revision').on(t.revisionId)]);
+
+/** The exact revision of every record the document shows or names (REL-4). */
+export const pinnedRevisions = documentsSchema.table('pinned_revisions', {
+  frozenId: uuid('frozen_id').notNull().references(() => frozenDocuments.id),
+  revisionId: uuid('revision_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.frozenId, t.revisionId] }), index('pinned_revisions_revision').on(t.revisionId)]);

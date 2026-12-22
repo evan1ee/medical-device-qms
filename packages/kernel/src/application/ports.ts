@@ -4,12 +4,15 @@ import type { RecordMeaning } from '../domain/record.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
 export type Fact = { label: string; value: string };
+/** Tells the approval policy which approvers content needs. */
+export type ApprovalClass = 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'settings';
 
 /** Implemented by each context for every item type it owns. The kernel never reads the content's meaning. */
 export interface ItemTypeHandler {
   readonly type: string;
-  /** Tells the approval policy which approvers this content needs. */
-  readonly approvalClass: 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'settings';
+  readonly approvalClass: ApprovalClass;
+  /** Further classes, for content that shows other records and needs their approvers too. */
+  shownClasses?(db: Db, revisionId: string): Promise<ApprovalClass[]>;
   /** Returns the complete controlled content of one revision. */
   loadContent(db: Db, revisionId: string): Promise<Json>;
   /** Copies content into a new draft revision. */
@@ -22,8 +25,30 @@ export interface ItemTypeHandler {
   referrers?(db: Db, itemId: string): Promise<string[]>;
   /** Evidence files this content relies on. A blocked one stops new approvals (FIL-3). */
   files?(db: Db, revisionId: string): Promise<string[]>;
+  /** Slow work before a package is submitted, outside any transaction, such as making a PDF. */
+  prepare?(packageId: string, revisionId: string): Promise<unknown>;
+  /** Fixes the prepared result while the package is submitted. Throws if the content changed in the meantime. */
+  freeze?(tx: Tx, packageId: string, revisionId: string, prepared: unknown): Promise<void>;
+  /** What was fixed at submission, or null for a draft. Signatures cover it. */
+  frozen?(db: Db, revisionId: string): Promise<Json>;
   /** Optional work in the release transaction. An error cancels the whole release. */
   onRelease?(tx: Tx, revisionId: string): Promise<void>;
+}
+
+/** One exact revision that a document shows. `inForce` is false if it is neither released nor released together with the document. */
+export type ShownRevision = { itemId: string; revisionId: string; key: string; label: string; inForce: boolean };
+/** A table that documents show from controlled records (ADR-021). Its rule chooses the records; nobody can leave one out. */
+export interface DocumentTable {
+  readonly id: string;
+  readonly name: string;
+  readonly columns: { title: string; /** Percent. */ width: number }[];
+  /** Printed on landscape pages. */
+  readonly wide: boolean;
+  readonly approvalClass: ApprovalClass;
+  /** Blocks release if the table has no rows. Null if it may be empty. */
+  readonly whenEmpty: string | null;
+  /** The records as they will be once this package is released. */
+  rows(db: Db, of: { productItemId: string; packageId: string | null }): Promise<{ cells: string[]; shows: ShownRevision[]; problems?: string[] }[]>;
 }
 
 export type ApprovalFacts = {

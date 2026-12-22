@@ -53,4 +53,5 @@ export * from './free-port.ts';
 export * from './object-store.ts';
 export * from './scanner.ts';
 export { samplePng } from './picture.ts';
+export * from './pdf.ts';
 export * from './clamd.ts';

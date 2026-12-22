@@ -171,3 +171,13 @@ test('changing the approver roster needs a settings package and independent Qual
   await w.sign(id, w.who.qual, 'quality'); await w.release(id);
   await w.sign((await inReview()).id, w.who.writer, 'quality');
 });
+
+test('SIG-1: signatures of a released package keep counting when a link is confirmed again later', async () => {
+  const up = await w.released(), down = await w.draft(), l = await w.link(down.revisionId, up.revisionId), id = await w.pack([down.revisionId]);
+  await w.releaseAll(id);
+  const signed = await w.view(id), next = await w.revise(up.itemId);
+  await w.write(next, 'changed'); await w.assess(l, next);
+  const later = await w.view(id);
+  expect(later.signatures.map((x) => x.counts)).toEqual([true, true]);
+  expect(later.manifestHash).toBe(signed.manifestHash);
+});
