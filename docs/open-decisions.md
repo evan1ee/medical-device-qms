@@ -6,7 +6,7 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 |---|---|---|---|
 | **OD-1** | Pilot product's certificate: MDR or older MDD | Regulatory lead | Before choosing the pilot change |
 | **OD-2** | Name the pilot subsystem and the completed change to replay. The owner chose a mechanical part and a dimension or tolerance change | Engineering | Before pilot data is loaded |
-| **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests | Risk owner | Before pilot data is loaded |
+| **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests. A [proposal](domain/risk-scales-proposal.md) is ready for the Risk Owner to confirm or change | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | Production hosting, file storage, and sealed storage, including who other than the developer holds its credentials. Pilot data runs on a test installation inside the company until then. Storage must support versioning and write protection | Project owner | Step 6 |
 | **OD-6** | Retention periods, including AI material | Quality and regulatory leads | Step 5 |
