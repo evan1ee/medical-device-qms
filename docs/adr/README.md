@@ -19,6 +19,6 @@
 | [013](ADR-013-approvers-for-other-packages.md) | Approvers for baselines, protocols, Risk Plan and settings | Accepted; quality lead to confirm |
 | [014](ADR-014-kernel-implementation.md) | How the kernel enforces its rules | Accepted; quality lead to confirm permissions |
 | [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
-| [016](ADR-016-risk-records.md) | How risk records are structured and released | Partly accepted; details proposed |
+| [016](ADR-016-risk-records.md) | How risk records are structured and released | Accepted |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

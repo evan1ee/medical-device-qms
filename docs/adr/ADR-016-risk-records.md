@@ -1,6 +1,6 @@
 # ADR-016: How risk records are structured and released
 
-**Status:** Decisions 1 and 2 accepted by the project owner; the rest proposed · **Date:** 2026-12-22
+**Status:** Accepted · **Date:** 2026-12-22
 
 ## Context
 
