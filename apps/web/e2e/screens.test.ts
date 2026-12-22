@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { afterAll, beforeAll, expect, inject, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
 import { FileChecks } from '@qms/kernel';
@@ -38,6 +38,7 @@ beforeAll(async () => {
   for (let i = 0; ; i++) { try { await fetch(`${base}/sign-in`); break; } catch (e) { if (i > 100) throw e; await new Promise((r) => setTimeout(r, 100)); } }
   browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
 });
+afterEach(() => { errors.length = 0; }); // Each test answers for its own errors.
 afterAll(async () => { await browser?.close(); web?.kill(); await app?.close(); await db?.close(); });
 
 const password = (name: string) => `${name}-own-password`;
@@ -45,7 +46,7 @@ async function signIn(name: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
   page.setDefaultTimeout(10_000);
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
   await page.goto(`${base}/change-password`);
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Current or temporary password').fill('temporary-password');
