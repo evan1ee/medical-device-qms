@@ -23,4 +23,4 @@ Rule IDs are defined in [Invariants](invariants.md).
 2. **One home per decision.** Link instead of repeating.
 3. **ADRs preserve reasoning,** including rejected alternatives and why.
 4. **No invented decisions.** Unresolved matters stay **OPEN** in [Open decisions](open-decisions.md).
-5. **No implementation in this phase:** no application code, migrations or infrastructure.
+5. **No implementation before the owner starts it.** Only disposable [risk spikes](../spikes/README.md) exist so far; there is no application code, migration or infrastructure.

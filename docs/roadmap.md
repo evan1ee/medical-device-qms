@@ -14,4 +14,6 @@ Each step ends with something demonstrable. No dates are given, because staffing
 
 After go-live, the first real change is run on the marketed product. The product in development then tests design control from a clean start.
 
+**Status:** Step 0 is complete; see the [results](../spikes/README.md).
+
 Spike code is disposable and must not become the foundation without review.

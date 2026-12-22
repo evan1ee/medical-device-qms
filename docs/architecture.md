@@ -77,7 +77,7 @@ PDFs are produced before signing, so no slow file work happens in this transacti
 - Uploaded files are scanned and treated as untrusted.
 - Development, test and validated production are separate. Production data is not copied down.
 - Database and files can be restored to a consistent point, and this is tested before go-live and periodically.
-- Supabase is only a PostgreSQL host, with its Data API disabled. Automated tests run on standard PostgreSQL.
+- Supabase is only a PostgreSQL host, with its Data API disabled. Development, tests and production use [PostgreSQL 17](adr/ADR-012-postgresql-17.md); automated tests run on the standard version.
 
 ## Main technical risks
 
@@ -87,4 +87,4 @@ PDFs are produced before signing, so no slow file work happens in this transacti
 | A password reset lets an administrator sign as someone else | Decide controls before real signatures (OD-13) |
 | One person operates everything | Managed services; sealed storage held by someone else (OD-5) |
 | Release fails partly or conflicts with another change | Single transaction and concurrency tests |
-| Agent sign-in is incompatible with common clients | Early spike; file fallback |
+| An agent client cannot use a task token | Proved with Claude Code only; file fallback for others |

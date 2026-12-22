@@ -11,7 +11,7 @@ A hash proves that a file has not changed since upload. It does not prove that t
 
 ## Signing
 
-1. The system freezes the package and produces the document PDFs.
+1. The system freezes the package and produces the document PDFs. These files are stored and never regenerated, because a new rendering has a different hash.
 2. The signer sees the exact content and the change summary.
 3. The signer chooses a meaning: authored, reviewed or approved.
 4. The signer re-authenticates, by entering username and password while local accounts are used. The server accepts that result once, for that package and meaning.
@@ -32,9 +32,9 @@ It is separate from domain events. Events may be retried and expire; audit entri
 
 ### Daily sealed digest
 
-1. Each day, the worker hashes the new audit entries together with the previous digest.
+1. Each day, the worker waits for unfinished transactions, then hashes the new audit entries together with the previous digest.
 2. The digest goes to storage that prevents change or deletion during retention.
-3. A scheduled check recomputes digests and alerts on a mismatch or missing day.
+3. A scheduled check recomputes digests and alerts on a mismatch, a missing day, or anything written over an original digest.
 
 The storage uses separate credentials, preferably held by someone other than the developer.
 

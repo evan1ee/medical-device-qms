@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: documentation only.** Don't add application code, migrations or infrastructure until the project owner starts implementation.
+**Current phase: Step 0 risk spikes.** Disposable experiments belong in `spikes/`. Don't add application code, migrations or infrastructure until the project owner starts Step 1. Never copy spike code into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 
