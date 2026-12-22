@@ -1,6 +1,6 @@
 # Roles and permissions
 
-**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md) and [ADR-013](../adr/ADR-013-approvers-for-other-packages.md).
+**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md), [ADR-013](../adr/ADR-013-approvers-for-other-packages.md) and [ADR-014](../adr/ADR-014-kernel-implementation.md).
 
 ## Approval matrix
 
@@ -20,7 +20,7 @@ The Regulatory Lead records the notified body decision for every design change. 
 
 **Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
 
-**First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package. Who may release, return a package or manage delegations is proposed in [ADR-014](../adr/ADR-014-kernel-implementation.md).
+**First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package.
 
 ## Independence rules
 
@@ -52,7 +52,18 @@ At least three qualified people are therefore needed for reliable operation.
 
 ## Other permissions
 
-These are candidates and remain OPEN (OD-4).
+Chosen by the project owner; the quality lead confirms them under OD-4:
+
+| Action | Who |
+|---|---|
+| Release an approved package | A Quality approver or their delegate |
+| Return or cancel a package, with a reason | Its creator or any approver |
+| Set up or end a delegation | The approver represented, or a Quality approver |
+| Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
+
+A signature stays valid if its signer later leaves the approver list or the delegation ends.
+
+The following roles are candidates and remain OPEN (OD-4).
 
 | Role | Main permissions |
 |---|---|

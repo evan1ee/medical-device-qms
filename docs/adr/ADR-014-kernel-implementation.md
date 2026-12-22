@@ -1,6 +1,6 @@
 # ADR-014: How the kernel enforces its rules
 
-**Status:** Proposed · **Date:** 2026-12-22
+**Status:** Accepted by the project owner; quality lead confirmation of the permissions open (OD-4) · **Date:** 2026-12-22
 
 ## Context
 
@@ -13,6 +13,7 @@ The kernel must keep its rules when several people act at once, and even when ap
 3. **Link state is calculated, never stored.** A link stores what was last assessed. Whether it is suspect follows from comparing that with current content.
 4. **Links belong to one revision** of the dependent item, and are copied when it is revised.
 5. **The approver list is a Controlled Item.** It changes through a settings package like any other setting. Its released revision is in force.
+6. **Release, return, delegation and drafting permissions** are in [Roles and permissions](../domain/roles-and-permissions.md#other-permissions). A signature is judged by the signer's authority when it was given.
 
 ## Consequences
 
@@ -29,11 +30,12 @@ The kernel must keep its rules when several people act at once, and even when ap
 - **Stored suspect flags:** faster to read, but a missed update would silently hide a suspect link.
 - **Rules only in application code:** simpler, but one faulty query could change released content.
 - **Approver list as an ordinary admin screen:** simpler, but bypasses the required Quality approval.
+- **Release by any approver, or automatically after the last approval:** faster, but there is no final Quality check or chosen moment.
+- **Only approvers may return a package:** creators could not stop their own mistakes.
+- **Only Quality, or only the approver, manages delegation:** the first makes Quality act for every absence; the second cannot cover an unexpected one.
+- **Signatures lapse when authority ends:** stricter, but the end of a delegation could block a finished package.
+- **A contributor permission now:** allows read-only users, but may change once OD-4 is settled.
 
 ## Details still proposed
 
-- A Quality approver or their delegate presses release.
-- A package can be returned or cancelled by its creator or any approver.
-- A delegation is created or ended by the approver represented or by a Quality approver.
-- A signature stays valid if its signer later leaves the approver list or the delegation ends.
-- Until role permissions are settled (OD-4), any signed-in user can prepare drafts and packages.
+- Decisions 2, 3 and 4 are technical choices that were explained to the owner but not asked individually.

@@ -129,6 +129,37 @@ test('SIG-4, DEL-1: release checks again that a delegate had authority when sign
   await expect(w.release(forged.id)).rejects.toThrow(/without a valid delegation \(DEL-1\)/);
 });
 
+test('only the creator or an approver can return or cancel a package', async () => {
+  const back = (id: string, actor = w.who.writer) => w.uow.run(actor, (tx) => w.packages.returnForWork(tx, id, 'wrong file'));
+  const cancel = (id: string, actor = w.who.writer) => w.uow.run(actor, (tx) => w.packages.cancel(tx, id, 'not needed'));
+  const { id } = await inReview();
+  await expect(back(id)).rejects.toThrow(/only its creator or an approver/);
+  await expect(cancel(id)).rejects.toThrow(/only its creator or an approver/);
+  await back(id, w.who.author); await w.submit(id); await back(id, w.who.eng); await cancel(id, w.who.eng);
+  await cancel((await inReview()).id, w.who.author);
+});
+
+test('a Quality delegate can release; a signature outlives its signer leaving the roster', async () => {
+  const ready = async () => { const { id } = await inReview(); await w.sign(id, w.who.eng, 'engineering'); await w.sign(id, w.who.qual, 'quality'); return id; };
+  const first = await ready();
+  await expect(w.release(first, w.who.third)).rejects.toThrow(/may not release/);
+  const start = new Date(Date.now() - 1000), d = await w.uow.run(w.who.qual, (tx) => w.approvers.delegate(tx, { approvalFunction: 'quality', fromUserId: w.who.qual.id, toUserId: w.who.third.id, startsAt: start, endsAt: new Date(start.getTime() + 86_400_000), reason: 'holiday' }));
+  await w.release(first, w.who.third);
+  await w.uow.run(w.who.qual, (tx) => w.approvers.revokeDelegation(tx, d, 'back'));
+
+  const second = await ready();
+  const roster = async (engineer: string) => {
+    const { rows: [r] } = await w.db.owner.query(`select id from kernel.items where key = 'APPROVERS'`), next = await w.revise(r.id, w.who.admin);
+    await w.uow.run(w.who.admin, (tx) => w.approvers.editRoster(tx, next, [{ userId: engineer, approvalFunction: 'engineering', capacity: 'approver' }, { userId: engineer, approvalFunction: 'risk', capacity: 'approver' }, { userId: w.who.qual.id, approvalFunction: 'quality', capacity: 'approver' }, { userId: w.who.third.id, approvalFunction: 'quality', capacity: 'delegate' }, { userId: w.who.third.id, approvalFunction: 'engineering', capacity: 'delegate' }]));
+    const id = await w.pack([next], 'settings', { changeRequestRef: 'CR-8' }, w.who.admin);
+    await w.submit(id, w.who.admin); await w.sign(id, w.who.qual, 'quality'); await w.release(id);
+  };
+  await roster(w.who.writer.id);
+  await expect(w.sign((await inReview()).id, w.who.eng, 'engineering')).rejects.toThrow(/not an approver/);
+  await w.release(second);
+  await roster(w.who.eng.id);
+});
+
 test('changing the approver roster needs a settings package and independent Quality approval', async () => {
   const { rows: [r] } = await w.db.owner.query(`select id from kernel.items where key = 'APPROVERS'`);
   const next = await w.revise(r.id, w.who.admin);
