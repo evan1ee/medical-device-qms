@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { samplePng } from '@qms/testing';
-import { changesBetween, documentPage, documentProblems, isEmpty, outline, readPicture, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
+import { changesBetween, documentPage, documentProblems, isEmpty, outline, readPicture, signaturePage, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
 
 const p = (text: string): TextBlock & { type: 'paragraph' } => ({ type: 'paragraph', runs: [{ text, bold: false, italic: false }] });
 const template: Template = { name: 'Report', purpose: '', blocks: [
@@ -66,12 +66,18 @@ describe('tables and layout', () => {
   });
   test('hostile text stays text everywhere on the page', () => {
     const bad = `<img src=x onerror="a">'&`, run = { text: bad, bold: true, italic: true };
-    const page = documentPage({ key: 'DOC-001', revision: 'A', title: bad, existingNumber: bad, template: bad, package: 1, shown: { product: bad, tables: {}, names: { 'DI-001': bad }, history: [{ revision: 'A', package: 1, title: bad, changeRequest: bad, released: '' }] },
+    const page = documentPage({ key: 'DOC-001', revision: 'A', title: bad, existingNumber: bad, template: bad, package: 1, test: false, shown: { product: bad, tables: {}, names: { 'DI-001': bad }, history: [{ revision: 'A', package: 1, title: bad, changeRequest: bad, released: '' }] },
       outline: { parts: [{ type: 'heading', level: 1, number: '1', text: bad }, { type: 'text', content: [{ type: 'paragraph', runs: [run, { record: 'DI-001' }] }, { type: 'list', numbered: true, items: [[run]] }, { type: 'picture', fileId: 'f', caption: bad }] }, { type: 'missing', label: bad }, { type: 'table', name: bad, wide: true, columns: [{ title: bad, width: 100 }], rows: [[bad]] }] } }, new Map([['f', 'data:image/png;base64,AA']]));
     for (const html of [page.body, page.header, page.footer]) { expect(html).not.toContain('<img src=x'); expect(html).not.toContain(`'&`); }
   });
+  test('CHG-14: every page of a PDF from a test installation says so', () => {
+    const doc = (test: boolean, number: number | null) => documentPage({ key: 'D', revision: 'A', title: 'T', existingNumber: '', template: '', package: number, test, shown: { product: '', tables: {}, names: {}, history: [] }, outline: { parts: [] } }, new Map()).header;
+    const signed = (test: boolean) => signaturePage({ number: 1, title: 'T', test, changeRequest: '', releasedAt: '', manifestHash: '', signatures: [], entries: [] }).header;
+    for (const page of [doc(true, 1), doc(true, null), signed(true)]) expect(page).toContain('TEST, not an official record');
+    for (const page of [doc(false, 1), doc(false, null), signed(false)]) expect(page).not.toContain('TEST');
+  });
   test('a missing picture stops the PDF instead of leaving a gap', () => {
-    expect(() => documentPage({ key: 'D', revision: 'A', title: '', existingNumber: '', template: '', package: null, shown: { product: '', tables: {}, names: {}, history: [] }, outline: { parts: [{ type: 'text', content: [{ type: 'picture', fileId: 'f', caption: '' }] }] } }, new Map())).toThrow(/picture is missing/);
+    expect(() => documentPage({ key: 'D', revision: 'A', title: '', existingNumber: '', template: '', package: null, test: false, shown: { product: '', tables: {}, names: {}, history: [] }, outline: { parts: [{ type: 'text', content: [{ type: 'picture', fileId: 'f', caption: '' }] }] } }, new Map())).toThrow(/picture is missing/);
   });
 });
 

@@ -1,3 +1,5 @@
+import { actionProblems, type FollowUpAction } from './closing.ts';
+
 /** One record the plan decides on, as the person saw it. */
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; /** What will change, or why it is not affected. */ note: string };
 export const firstViews = ['needed', 'not_needed', 'unclear'] as const;
@@ -6,7 +8,7 @@ export type FirstView = { view: (typeof firstViews)[number]; reason: string; use
 /** What the plan answers: one decision at triage, and every request merged into it by then. */
 export type Basis = { decisionId: number; requests: string[] };
 export type PlanText = { goal: string; risk: string; tests: string };
-export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: Impact[]; firstView: FirstView | null };
+export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: Impact[]; /** What must happen before the change can be closed. */ actions: FollowUpAction[]; firstView: FirstView | null };
 
 /** A current record next to one that will change. `because` reads like "depends on DI-012". */
 export type Neighbor = { itemId: string; key: string; because: string };
@@ -28,6 +30,7 @@ export function planProblems(plan: Plan, now: Surroundings): string[] {
   }
   for (const n of now.neighbors) if (!decided.has(n.itemId)) open.set(n.key, [...(open.get(n.key) ?? []), n.because]);
   for (const [key, because] of open) problems.push(`${key} ${[...new Set(because)].join(' and ')}, so the plan must say whether it changes (CHG-9)`);
+  problems.push(...plan.actions.flatMap(actionProblems));
   if (!plan.firstView) problems.push('the Regulatory Lead has not given a first view on the notified body (CHG-10)');
   else if (plan.firstView.planHash !== now.planHash) problems.push('the plan changed after the Regulatory Lead gave their first view, so they must confirm it (CHG-10)');
   return problems;

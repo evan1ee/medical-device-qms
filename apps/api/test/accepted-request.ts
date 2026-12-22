@@ -33,7 +33,7 @@ async function approveAll(s: Services, id: string, people: Record<string, User>)
 export async function passGate1(s: Services, request: string, itemId: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }) {
   await s.uow.run(author, (tx) => s.changes.plans.start(tx, request));
   const view = async () => (await s.uow.read((db) => s.changes.plans.view(db, request)))!, { id: revisionId } = (await s.uow.read((db) => s.items.released(db, itemId)))!;
-  const save = async () => { const p = await view(); await s.uow.run(author, (tx) => s.changes.plans.edit(tx, p.revision.id, { goal: 'What', risk: 'None', tests: 'None', impacts: [{ itemId, revisionId, changes: true, note: 'What' }, ...p.rows.filter((r) => r.itemId !== itemId).map((r) => ({ itemId: r.itemId, revisionId: r.current!.revisionId, changes: false, note: 'Not affected' }))] }, p.revision.contentHash)); };
+  const save = async () => { const p = await view(); await s.uow.run(author, (tx) => s.changes.plans.edit(tx, p.revision.id, { goal: 'What', risk: 'None', tests: 'None', actions: [], impacts: [{ itemId, revisionId, changes: true, note: 'What' }, ...p.rows.filter((r) => r.itemId !== itemId).map((r) => ({ itemId: r.itemId, revisionId: r.current!.revisionId, changes: false, note: 'Not affected' }))] }, p.revision.contentHash)); };
   await save(); await save();
   const p = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'No effect' }, p.revision.contentHash));
   await approveAll(s, await s.uow.run(author, (tx) => s.changes.openGate1(tx, request)), people);

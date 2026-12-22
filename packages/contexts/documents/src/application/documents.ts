@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { checkFiles, contentHash, ControlledContent, DomainError, ensure, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, userId, type UnitOfWork } from '@qms/kernel';
+import { checkFiles, contentHash, ControlledContent, DomainError, ensure, isTestInstallation, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, userId, type UnitOfWork } from '@qms/kernel';
 import { changesBetween, stateOf, type Change, type ShownState } from '../domain/changes.ts';
 import { allPictures, allRecords, documentProblems, outline, type Document, type DocumentText } from '../domain/document.ts';
 import { documentPage, signaturePage, type Page } from '../domain/layout.ts';
@@ -228,8 +228,8 @@ export class Documents {
   async #print(revisionId: string, packageId: string | null): Promise<{ hash: string; contentHash: string; name: string; bytes: Uint8Array }> {
     const { page, pictures, ...rest } = await this.#uow.read(async (db) => {
       const doc = await this.documents.load(db, revisionId), revision = await this.#items.revision(db, revisionId), { key } = await this.#items.item(db, revision.itemId), { shown, hash } = await this.#live(db, revisionId, packageId ?? await this.#packageOf(db, revisionId));
-      const number = packageId ? (await this.#d.packages.package(db, packageId)).number : null, label = revisionLabel(revision.number), { name: template } = await this.#templateOf(db, doc.templateRevisionId), read = outline(doc, await this.templates.load(db, doc.templateRevisionId), shown.tables);
-      return { hash, contentHash: revision.contentHash, name: `${key} revision ${label}${packageId ? '' : ' DRAFT'}.pdf`, pictures: allPictures(doc), page: (sources: Map<string, string>) => documentPage({ key, revision: label, title: doc.title, existingNumber: doc.existingNumber, template, package: number, outline: read, shown }, sources) };
+      const number = packageId ? (await this.#d.packages.package(db, packageId)).number : null, label = revisionLabel(revision.number), { name: template } = await this.#templateOf(db, doc.templateRevisionId), read = outline(doc, await this.templates.load(db, doc.templateRevisionId), shown.tables), test = await isTestInstallation(db);
+      return { hash, contentHash: revision.contentHash, name: `${key} revision ${label}${packageId ? '' : ' DRAFT'}.pdf`, pictures: allPictures(doc), page: (sources: Map<string, string>) => documentPage({ key, revision: label, title: doc.title, existingNumber: doc.existingNumber, template, package: number, test, outline: read, shown }, sources) };
     });
     const sources = new Map<string, string>();
     for (const id of pictures) { const { info, bytes } = await this.picture(id); sources.set(id, `data:${info.type};base64,${Buffer.from(withoutPrivateDetails(bytes)).toString('base64')}`); }
@@ -270,7 +270,7 @@ export class Documents {
       ensure(p.status === 'released' && p.releasedAt, 'a signature page exists only after the release');
       for (const e of p.entries) entries.push({ action: e.action === 'withdraw' ? 'Withdrawn' : 'Released', key: e.key, revision: e.label, contentHash: (await this.#items.revision(db, e.revisionId)).contentHash, pdf: (e.type === this.documents.type && (await this.#frozen(db, e.revisionId, p.id))?.sha256) || '' });
       const signatures = p.signatures.filter((s) => s.counts).map((s) => ({ name: s.signerName, actingFor: s.actingForName ?? '', meaning: `${s.meaning[0]!.toUpperCase()}${s.meaning.slice(1)}${s.approvalFunction ? ` for ${{ engineering: 'Engineering', quality: 'Quality', risk: 'Risk' }[s.approvalFunction] ?? s.approvalFunction}` : ''}`, time: minute(s.signedAt) }));
-      return { number: p.number, page: signaturePage({ number: p.number, title: p.title, changeRequest: p.changeRequestRef ?? '', releasedAt: minute(p.releasedAt), manifestHash: p.manifestHash, signatures, entries }) };
+      return { number: p.number, page: signaturePage({ test: await isTestInstallation(db), number: p.number, title: p.title, changeRequest: p.changeRequestRef ?? '', releasedAt: minute(p.releasedAt), manifestHash: p.manifestHash, signatures, entries }) };
     });
     return { name: `Signature page of package ${number}.pdf`, bytes: await this.#toPdf(page) };
   }

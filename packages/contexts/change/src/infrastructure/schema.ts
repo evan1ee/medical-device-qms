@@ -1,5 +1,6 @@
-import { bigint, index, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { bigint, date, index, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Answers, Path } from '../domain/classification.ts';
+import type { FollowUpAction } from '../domain/closing.ts';
 import type { Basis, FirstView, Impact } from '../domain/plan.ts';
 import type { BodyDecision, OldPart, Reviewed, ReviewedTest, Start } from '../domain/release.ts';
 
@@ -22,6 +23,8 @@ export const changeRequests = change.table('change_requests', {
   reason: text().notNull(),
   /** Numbers of the NCR, CAPA or complaint behind it, which stay in the current process. */
   origin: text().notNull(),
+  /** Only on a test installation: the finished change of the past that this one repeats (CHG-14). */
+  replayOf: text('replay_of').notNull().default(''),
   questionsRevisionId: uuid('questions_revision_id').notNull(),
   answers: jsonb().$type<Answers>().notNull(),
   minimumPath: text('minimum_path').$type<Path>().notNull(),
@@ -58,6 +61,7 @@ export const plans = change.table('plans', {
   risk: text().notNull(),
   tests: text().notNull(),
   impacts: jsonb().$type<Impact[]>().notNull(),
+  actions: jsonb().$type<FollowUpAction[]>().notNull().default([]),
   firstView: jsonb('first_view').$type<FirstView>(),
 }, (t) => [index('plans_change_request').on(t.changeRequestId)]);
 
@@ -91,3 +95,33 @@ export const releaseDecisions = change.table('release_decisions', {
   inField: jsonb('in_field').$type<OldPart>().notNull(),
   bodyDecision: jsonb('body_decision').$type<BodyDecision>(),
 }, (t) => [index('release_decisions_change_request').on(t.changeRequestId)]);
+
+/** Follow-up actions that were not in the plan. Those of the plan are part of its content. */
+export const addedActions = change.table('added_actions', {
+  id: uuid().primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  text: text().notNull(),
+  ownerId: uuid('owner_id').notNull(),
+  dueOn: date('due_on').notNull(),
+  addedBy: uuid('added_by').notNull(),
+  addedAt: at('added_at').notNull().defaultNow(),
+}, (t) => [index('added_actions_change_request').on(t.changeRequestId)]);
+
+export const finishedActions = change.table('finished_actions', {
+  actionId: uuid('action_id').primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  outcome: text().notNull(),
+  finishedBy: uuid('finished_by').notNull(),
+  finishedByName: text('finished_by_name').notNull(),
+  finishedAt: at('finished_at').notNull().defaultNow(),
+});
+
+/** A change is closed once and for good (CHG-13). */
+export const closures = change.table('closures', {
+  changeRequestId: uuid('change_request_id').primaryKey().references(() => changeRequests.id),
+  note: text().notNull(),
+  closedBy: uuid('closed_by').notNull(),
+  closedByName: text('closed_by_name').notNull(),
+  actingForName: text('acting_for_name'),
+  closedAt: at('closed_at').notNull().defaultNow(),
+});

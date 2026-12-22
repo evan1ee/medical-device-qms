@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ensure, type Actor, type UnitOfWork } from '@qms/kernel';
+import { ensure, setInstallation, type Actor, type UnitOfWork } from '@qms/kernel';
 import type { RosterEntry } from '../domain/roster.ts';
 import { rosterProblems } from '../domain/roster.ts';
 import { users } from '../infrastructure/schema.ts';
@@ -9,6 +9,8 @@ import type { Approvers } from './approvers.ts';
 export type SetupInput = {
   /** Where the signed appointment of these people is kept, outside this system. */
   appointmentRecord: string;
+  /** A test installation is only for trials, for good. Every page and PDF says so. */
+  testInstallation?: boolean | undefined;
   users: { username: string; fullName: string; temporaryPassword: string; systemAdministrator?: boolean | undefined; functions: { approvalFunction: RosterEntry['approvalFunction']; capacity: RosterEntry['capacity'] }[] }[];
 };
 
@@ -26,6 +28,7 @@ export async function firstSetup(uow: UnitOfWork, approvers: Approvers, input: S
   const actor: Actor = { kind: 'system', name: 'first setup' };
   await uow.run(actor, async (tx) => {
     ensure((await tx.db.select({ id: users.id }).from(users).limit(1)).length === 0, 'the system has already been set up');
+    await setInstallation(tx, input.testInstallation ?? false);
     for (const p of people) {
       await tx.db.insert(users).values({ id: p.id, username: p.username, fullName: p.fullName, passwordHash: p.passwordHash, systemAdministrator: p.systemAdministrator ?? false });
       await tx.audit({ action: 'user created', objectType: 'user', objectId: p.id, after: { username: p.username, fullName: p.fullName, systemAdministrator: p.systemAdministrator ?? false } });

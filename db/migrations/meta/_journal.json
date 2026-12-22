@@ -218,6 +218,20 @@
       "when": 1797955281174,
       "tag": "0030_change_release_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797958351080,
+      "tag": "0031_change_closing",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797958351737,
+      "tag": "0032_change_closing_rules",
+      "breakpoints": true
     }
   ]
 }

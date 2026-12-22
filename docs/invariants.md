@@ -105,6 +105,8 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **CHG-10** | Only the Regulatory Lead or their delegate records the view on the notified body, and it counts only for the plan they read. |
 | **CHG-11** | A draft of a released record belongs to one change, and only a package of that change releases it. Another change waits, is merged with it, or takes over a draft that no change holds any more. |
 | **CHG-12** | The evidence is approved for the exact drafts and tests that were reviewed. Every test made for the change is approved as evidence, and a later test took the place of each failure. A later edit or test needs a new review. |
+| **CHG-13** | A change is closed once, after its release, when every follow-up action has an outcome, by a Quality approver or their delegate. A closed change cannot change. |
+| **CHG-14** | Past changes are replayed only on a test installation. That choice is made at the first setup and never changes, and every page and PDF there says so. |
 
 ## AI work
 

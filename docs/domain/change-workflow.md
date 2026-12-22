@@ -16,7 +16,8 @@ stateDiagram-v2
   Disposition --> ImpactAssessment: more information needed
   Disposition --> Rejected
   Disposition --> InExecution: Gate 1 approved
-  InExecution --> Closed
+  InExecution --> Released
+  Released --> Closed: follow-up actions done
   InExecution --> Cancelled
 ```
 
@@ -55,7 +56,7 @@ Required approvers are defined in the [approval matrix](roles-and-permissions.md
 - Prototypes and test units may be made after Gate 1 and are marked not for sale. Production use waits for release and effectivity.
 - If a record must change that the plan does not list as changing, the Change Plan is revised and returns to Gate 1.
 - A minor change found to be major returns to Gate 1. Evidence is kept, but its relevance is reconfirmed.
-- After release, the change stays open until its follow-up actions are done and a Quality approver closes it.
+- The plan names follow-up actions, each with an owner and due date, and more can be added later. After release, the change stays open until all have an outcome and a Quality approver closes it (CHG-13).
 - To cancel a change, return it to triage and reject it. It keeps its history. Its drafts are discarded, or another change takes them over.
 
 ## Example

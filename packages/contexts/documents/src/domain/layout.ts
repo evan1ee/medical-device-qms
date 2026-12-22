@@ -5,13 +5,14 @@ import type { Run, TextBlock } from './text.ts';
 /** The one layout of all documents. It writes HTML that is printed as a PDF; nothing in it can run or load anything. */
 export const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export type Page = { title: string; body: string; header: string; footer: string };
-export type PrintedDocument = { key: string; revision: string; title: string; existingNumber: string; template: string; /** Null for a draft. */ package: number | null; outline: Pick<Outline, 'parts'>; shown: ShownData };
+export type PrintedDocument = { key: string; revision: string; title: string; existingNumber: string; template: string; /** Null for a draft. */ package: number | null; /** Made on a test installation (CHG-14). */ test: boolean; outline: Pick<Outline, 'parts'>; shown: ShownData };
 
 const lines = (text: string) => escaped(text).replaceAll('\n', '<br>');
 const table = (head: { title: string; width: number }[], rows: string[][]) => `<table><thead><tr>${head.map((c) => `<th style="width:${Number(c.width)}%">${escaped(c.title)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${lines(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const details = (rows: [string, string][]) => `<dl>${rows.map(([name, value]) => `<div><dt>${escaped(name)}</dt><dd>${lines(value)}</dd></div>`).join('')}</dl>`;
 const small = (parts: string) => `<div style="font:7.5pt Document;width:100%;margin:0 15mm;display:flex;justify-content:space-between;gap:6mm;color:#333">${parts}</div>`;
 const cut = (text: string) => `<span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escaped(text)}</span>`;
+const testMark = '<b style="color:#b00020;font-size:10pt;white-space:nowrap">TEST, not an official record</b>';
 const pageNumber = '<span style="white-space:nowrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>';
 
 function textOf(blocks: TextBlock[], names: ShownData['names'], pictures: Map<string, string>): string {
@@ -41,7 +42,7 @@ export function documentPage(d: PrintedDocument, pictures: Map<string, string>):
   const history = d.shown.history.map((h) => [h.revision, String(h.package), h.title, h.changeRequest, h.released || 'See signature page']);
   return {
     title: `${d.key}, revision ${d.revision}: ${d.title}`,
-    header: small(`<span style="white-space:nowrap"><b>${escaped(d.key)}, revision ${escaped(d.revision)}</b></span>${cut(d.title)}${d.package === null ? '<b style="color:#b00020;font-size:10pt;white-space:nowrap">DRAFT, not released</b>' : '<span></span>'}`),
+    header: small(`<span style="white-space:nowrap"><b>${escaped(d.key)}, revision ${escaped(d.revision)}</b></span>${cut(d.title)}${d.package === null ? '<b style="color:#b00020;font-size:10pt;white-space:nowrap">DRAFT, not released</b>' : d.test ? '' : '<span></span>'}${d.test ? testMark : ''}`),
     footer: small(`${cut(d.template)}<span style="white-space:nowrap">Printed copies are not controlled</span>${pageNumber}`),
     body: `<h1>${escaped(d.title)}</h1>${details([['Document number', d.key], ['Revision', d.revision], ...(d.existingNumber ? [['Existing number', d.existingNumber] as [string, string]] : []), ['Product', d.shown.product], ['Template', d.template],
       ['Approval', d.package === null ? 'Draft. Not approved and not released.' : `Package ${d.package}. Its signature page shows the signatures and the release date.`]])}${parts.join('')}
@@ -50,14 +51,14 @@ export function documentPage(d: PrintedDocument, pictures: Map<string, string>):
 }
 
 export type SignedPackage = {
-  number: number; title: string; changeRequest: string; releasedAt: string; manifestHash: string;
+  number: number; title: string; test: boolean; changeRequest: string; releasedAt: string; manifestHash: string;
   signatures: { name: string; actingFor: string; meaning: string; time: string }[];
   entries: { action: string; key: string; revision: string; contentHash: string; pdf: string }[];
 };
 export function signaturePage(p: SignedPackage): Page {
   return {
     title: `Signature page of package ${p.number}`,
-    header: small(`<b>Signature page</b>${cut(`Package ${p.number}: ${p.title}`)}<span></span>`),
+    header: small(`<b>Signature page</b>${cut(`Package ${p.number}: ${p.title}`)}${p.test ? testMark : '<span></span>'}`),
     footer: small(`<span>Times are UTC</span><span style="white-space:nowrap">Printed copies are not controlled</span>${pageNumber}`),
     body: `<h1>Signature page</h1>${details([['Package', `${p.number}: ${p.title}`], ['Change Request', p.changeRequest || 'None'], ['Released', p.releasedAt], ['Content hash', p.manifestHash]])}
       <h4>Signatures</h4>${table([{ title: 'Name', width: 26 }, { title: 'Acting for', width: 22 }, { title: 'Meaning', width: 28 }, { title: 'Time', width: 24 }], p.signatures.map((s) => [s.name, s.actingFor, s.meaning, s.time]))}

@@ -41,7 +41,7 @@ export type BodyDecision = { needed: boolean; reason: string; /** What the notif
 export type ReleaseDecision = Effectivity & { changeRequestId: string; bodyDecision: BodyDecision | null };
 
 /** Refuses days that do not exist, such as 31 February. */
-const isDate = (v: string) => { const t = Date.parse(`${v}T00:00:00Z`); return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(v); };
+export const isDate = (v: string) => { const t = Date.parse(`${v}T00:00:00Z`); return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(v); };
 const names = { stock: 'parts in stock', inWork: 'work in progress', inField: 'devices in the field' };
 
 /** Readable reasons why nothing can be released under this decision yet (CHG-5). `seenHash` is the plan and records as they are now. */

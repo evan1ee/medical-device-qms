@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, type AnyPgColumn, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, type AnyPgColumn, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ChangePath, EntryAction, Meaning, PackageKind, PackageStatus, RevisionStatus } from '../domain/package.ts';
 import type { Json } from '../domain/hash.ts';
 import type { OldRatings } from '../domain/import.ts';
@@ -8,6 +8,13 @@ import type { EvidenceSetStatus, VersionStatus } from '../domain/record.ts';
 // Constraints, triggers and privileges that Drizzle cannot express are in db/migrations/*_rules.sql.
 export const kernel = pgSchema('kernel');
 const at = (name: string) => timestamp(name, { withTimezone: true });
+
+/** One row, written at the first setup. */
+export const installation = kernel.table('installation', {
+  only: boolean().primaryKey().default(true),
+  /** Only for trials: every page and PDF says so. */
+  test: boolean().notNull(),
+});
 
 export const items = kernel.table('items', {
   id: uuid().primaryKey(),

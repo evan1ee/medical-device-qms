@@ -9,6 +9,7 @@ import { Services } from './services.ts';
 const { DATABASE_URL } = z.object({ DATABASE_URL: z.url() }).parse(process.env);
 const input = z.strictObject({
   appointmentRecord: z.string().min(1),
+  testInstallation: z.boolean(), // Always asked for, because it can never change.
   users: z.array(z.strictObject({
     username: z.string(), fullName: z.string(), systemAdministrator: z.boolean().optional(),
     functions: z.array(z.strictObject({ approvalFunction: z.enum(rosterFunctions), capacity: z.enum(['approver', 'delegate']) })),

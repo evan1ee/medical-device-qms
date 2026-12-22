@@ -8,21 +8,22 @@ import { Services } from './services.ts';
 
 const questions = z.strictObject({ settings: optional, administrative: optional, major: z.array(z.string().trim().max(1000)).max(50) }), questionsEdit = edit(questions);
 const answer = z.enum(answers), title = z.string().trim().min(1).max(300);
-const request = z.strictObject({ title, description: main, reason: main, origin: optional, questionsRevisionId: id, answers: z.strictObject({ settings: answer, administrative: answer, major: z.array(answer).max(50) }) });
+const request = z.strictObject({ title, description: main, reason: main, origin: optional, replayOf: optional.default(''), questionsRevisionId: id, answers: z.strictObject({ settings: answer, administrative: answer, major: z.array(answer).max(50) }) });
 const requestEdit = z.strictObject({ content: request, basedOn: z.string().max(100) });
 const reason = { basedOn: z.string().max(100), reason: z.string().trim().max(2000) };
 const decision = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('accepted'), path: z.enum(paths), ...reason }), z.strictObject({ decision: z.literal('rejected'), ...reason }), z.strictObject({ decision: z.literal('merged'), intoId: id, ...reason })]);
 const returning = z.strictObject({ reason: main }), newPackage = z.strictObject({ title }), newDraft = z.strictObject({ changeRequestId: id });
-const plan = z.strictObject({ goal: optional, risk: optional, tests: optional, impacts: z.array(z.strictObject({ itemId: id, revisionId: id, changes: z.boolean(), note: z.string().trim().max(2000) })).max(1000) }), planEdit = edit(plan);
+const plan = z.strictObject({ goal: optional, risk: optional, tests: optional, impacts: z.array(z.strictObject({ itemId: id, revisionId: id, changes: z.boolean(), note: z.string().trim().max(2000) })).max(1000), actions: z.array(z.strictObject({ id: id.nullable(), text: z.string().trim().max(1000), ownerId: z.union([id, z.literal('')]), dueOn: z.union([z.iso.date(), z.literal('')]) })).max(100).default([]) }), planEdit = edit(plan);
 const based = z.string().max(100).nullable(), hash = z.string().max(100), note = z.string().trim().max(2000);
 const review = z.strictObject({ content: z.strictObject({ results: optional, controls: optional, residualRisk: optional, notes: z.array(z.strictObject({ recordId: id, note })).max(1000), stateHash: hash }), basedOn: based });
 const oldPart = z.strictObject({ effect: z.enum(oldPartEffects), note });
 const effectivity = z.strictObject({ content: z.strictObject({ start: z.strictObject({ from: z.enum(starts), value: z.string().trim().max(500) }), stock: oldPart, inWork: oldPart, inField: oldPart }), basedOn: based });
 const bodyDecision = z.strictObject({ needed: z.boolean(), reason: note, answer: note, seenHash: hash, basedOn: based });
+const action = z.strictObject({ text: z.string().trim().min(1).max(1000), ownerId: id, dueOn: z.iso.date() }), outcome = z.strictObject({ outcome: main }), closure = z.strictObject({ note: z.string().trim().max(2000), basedOn: hash });
 const firstView = z.strictObject({ view: z.enum(firstViews), ...reason });
 
-/** Classification questions, Change Requests, triage, plans, drafts and gates. */
+/** Classification questions, Change Requests, triage, plans, drafts, gates, follow-up actions and closing. */
 @ApiBearerAuth()
 @Controller()
 export class ChangeController extends RecordRoutes {
@@ -40,6 +41,10 @@ export class ChangeController extends RecordRoutes {
   @Post('change-requests/:id/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.decide(tx, r, b)); }
   @Post('change-requests/:id/return') @HttpCode(204) returnToTriage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: returning }) b: z.infer<typeof returning>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.returnToTriage(tx, r, b.reason)); }
   @Post('change-requests/:id/packages') async openPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: newPackage }) b: z.infer<typeof newPackage>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openPackage(tx, r, b.title)) }; }
+
+  @Post('change-requests/:id/actions') @HttpCode(204) addAction(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: action }) b: z.infer<typeof action>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.add(tx, r, b)); }
+  @Post('change-requests/:id/actions/:actionId/outcome') @HttpCode(204) finishAction(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Param('actionId', { schema: id }) a: string, @Body({ schema: outcome }) b: z.infer<typeof outcome>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.finish(tx, r, a, b.outcome)); }
+  @Post('change-requests/:id/closure') @HttpCode(204) close(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: closure }) b: z.infer<typeof closure>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.close(tx, r, b)); }
 
   @Get('change-requests/:id/plan') async plan(@Param('id', { schema: id }) r: string) { return { plan: await this.s.uow.read((db) => this.s.changes.plans.view(db, r)) }; }
   @Post('change-requests/:id/plan') @HttpCode(204) startPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.start(tx, r)); }

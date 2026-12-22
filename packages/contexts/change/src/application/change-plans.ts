@@ -1,13 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
 import { planProblems, sameBasis, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
+import type { FollowUpAction } from '../domain/closing.ts';
 import { plans } from '../infrastructure/schema.ts';
 
 export const PLAN = 'change.plan';
 /** Records that belong to one change and are never part of what it changes. */
 export const OWN = [PLAN, 'change.review', 'change.release_decision'];
-export type PlanInput = PlanText & { impacts: Pick<Impact, 'itemId' | 'revisionId' | 'changes' | 'note'>[] };
+export type PlanInput = PlanText & { actions: (Omit<FollowUpAction, 'id'> & { id: string | null })[]; impacts: Pick<Impact, 'itemId' | 'revisionId' | 'changes' | 'note'>[] };
 /** What a request asks for now, or null while it is not accepted on a design path. */
 type BasisOf = (db: Db, changeRequestId: string) => Promise<Basis | null>;
 const hashOf = ({ firstView: _, ...plan }: Plan): string => contentHash(plan);
@@ -50,7 +52,7 @@ export class ChangePlans {
     const existing = await this.find(tx.db, changeRequestId), basis = await this.#basis(tx.db, changeRequestId);
     ensure(!existing?.draft, `this request already has the plan ${existing?.item.key}`);
     if (existing) await this.#items.revise(tx, existing.item.id);
-    else await this.content.create(tx, { changeRequestId, basis, goal: '', risk: '', tests: '', impacts: [], firstView: null });
+    else await this.content.create(tx, { changeRequestId, basis, goal: '', risk: '', tests: '', impacts: [], actions: [], firstView: null });
   }
   async edit(tx: Tx, revisionId: string, input: PlanInput, basedOn: string): Promise<void> {
     const before = await this.#load(tx.db, revisionId), impacts: Impact[] = [];
@@ -61,8 +63,9 @@ export class ChangePlans {
       ensure(!impacts.some((x) => x.itemId === item.id), `${item.key} is listed twice`);
       impacts.push({ itemId: item.id, revisionId: revision.id, key: item.key, label: revisionLabel(revision.number), changes: i.changes, note: i.note.trim() });
     }
-    const { goal, risk, tests } = input;
-    await this.content.edit(tx, revisionId, { ...before, goal, risk, tests, impacts: impacts.sort((a, b) => a.key.localeCompare(b.key)), basis: await this.#basis(tx.db, before.changeRequestId) }, basedOn);
+    ensure(input.actions.every((a) => a.id === null || before.actions.some((b) => b.id === a.id)) && new Set(input.actions.flatMap((a) => a.id ?? [])).size === input.actions.filter((a) => a.id).length, 'unknown follow-up action');
+    const { goal, risk, tests } = input, actions = input.actions.map((a) => ({ id: a.id ?? randomUUID(), text: a.text.trim(), ownerId: a.ownerId, dueOn: a.dueOn }));
+    await this.content.edit(tx, revisionId, { ...before, goal, risk, tests, actions, impacts: impacts.sort((a, b) => a.key.localeCompare(b.key)), basis: await this.#basis(tx.db, before.changeRequestId) }, basedOn);
   }
   /** CHG-10: only the Regulatory Lead or their delegate, and only for the plan they read. */
   async giveFirstView(tx: Tx, revisionId: string, input: Pick<FirstView, 'view' | 'reason'>, basedOn: string): Promise<void> {

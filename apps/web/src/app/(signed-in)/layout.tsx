@@ -18,6 +18,7 @@ export default async function SignedIn({ children }: { children: ReactNode }) {
         </nav>
         <form action={signOut}><span>{me.name}</span><button className="quiet">Sign out</button></form>
       </header>
+      {me.testInstallation && <p className="test" role="note">Test installation. Nothing here is an official record.</p>}
       <main>{children}</main>
     </>
   );

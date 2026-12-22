@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nest
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { approvalFunctions, ROSTER_KEY, rosterFunctions } from '@qms/access';
+import { isTestInstallation } from '@qms/kernel';
 import { CurrentSession, Public, type Session } from './http.ts';
 import { Services } from './services.ts';
 
@@ -29,7 +30,7 @@ export class AccessController {
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
   async me(@CurrentSession() session: Session) {
-    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null }));
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db) }));
   }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */

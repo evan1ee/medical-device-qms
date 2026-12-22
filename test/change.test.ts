@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ChangeRequests, decisionProblems, reviewProblems, type Answer, type Effectivity, type Path, type RequestInput, type TestNow } from '@qms/change';
+import { ChangeRequests, decisionProblems, reviewProblems, type Answer, type Effectivity, type Path, type PlanInput, type RequestInput, type TestNow } from '@qms/change';
 import { Design, type DesignInput } from '@qms/design';
 import type { Actor, Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
@@ -24,10 +24,10 @@ const accepted = async (path: Path) => { const id = await submit(input(answersFo
 const planOf = async (request: string) => (await w.uow.read((db) => changes.plans.view(db, request)))!;
 type Decided = { itemId: string; changes: boolean; note?: string; revisionId?: string };
 /** Saves the plan with these decisions. Each is made on the current revision unless another one is given. */
-const savePlan = async (request: string, impacts: Decided[], over: { goal?: string; risk?: string; tests?: string } = {}) => {
+const savePlan = async (request: string, impacts: Decided[], over: { goal?: string; risk?: string; tests?: string; actions?: PlanInput['actions'] } = {}) => {
   const p = await planOf(request), current = async (id: string) => w.uow.read(async (db) => ((await w.items.released(db, id)) ?? (await w.items.open(db, id)))!.id), filled: (Omit<Decided, 'note' | 'revisionId'> & { note: string; revisionId: string })[] = [];
   for (const { itemId, changes: c, note = 'judged', revisionId } of impacts) filled.push({ itemId, changes: c, note, revisionId: revisionId ?? (await current(itemId)) });
-  await run((tx) => changes.plans.edit(tx, p.revision.id, { goal: 'Wider clip', risk: 'None', tests: 'Repeat the holding test', ...over, impacts: filled }, p.revision.contentHash));
+  await run((tx) => changes.plans.edit(tx, p.revision.id, { goal: 'Wider clip', risk: 'None', tests: 'Repeat the holding test', actions: p.content.actions, ...over, impacts: filled }, p.revision.contentHash));
 };
 const firstView = async (request: string, actor: Actor = w.who.reg) => { const p = await planOf(request); await run((tx) => changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'Same intended use' }, p.revision.contentHash), actor); };
 const signAll = async (id: string) => { for (const f of (await w.view(id)).requiredApprovals) await w.sign(id, f === 'quality' ? w.who.qual : w.who.eng, f); };
@@ -455,4 +455,67 @@ describe('Evidence, effectivity and release', () => {
     await expect(run((tx) => changes.releases.saveReview(tx, request, { results: 'x', controls: 'x', residualRisk: 'x', notes: [], stateHash }, null))).rejects.toMatchObject({ rule: 'CHG-12' });
     await expect(run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'x', answer: '', seenHash }, null), w.who.reg)).rejects.toMatchObject({ rule: 'CHG-5' });
   });
+});
+
+describe('CHG-13: follow-up actions and closing', () => {
+  const act = (text: string, dueOn = '2026-01-31', ownerId = w.who.eng.id) => ({ id: null, text, ownerId, dueOn });
+  const finish = (request: string, actionId: string, outcome = 'Done') => run((tx) => changes.closing.finish(tx, request, actionId, outcome));
+  const close = async (request: string, actor: Actor = w.who.qual) => { const { actionsHash } = await view(request); await run((tx) => changes.closing.close(tx, request, { note: '', basedOn: actionsHash }), actor); };
+  const released = async (actions: PlanInput['actions'] = []) => {
+    const d = await w.released(), request = await accepted('minor'); await draftFor(request, d.itemId);
+    await run((tx) => changes.plans.start(tx, request)); await savePlan(request, [], { actions }); await passGate1(request, d.itemId);
+    return { request, id: await readyToRelease(request) };
+  };
+
+  test('the plan names actions with owner and due date, and Gate 1 approves them', async () => {
+    const d = await w.released(), request = await accepted('minor'); await run((tx) => changes.plans.start(tx, request));
+    await savePlan(request, [{ itemId: d.itemId, changes: true }], { actions: [act('Train', ''), act(' ', '2026-02-31', '')] });
+    const p = await planOf(request), problems = p.problems.join();
+    expect(problems).toMatch(/"Train" has no valid due date/); expect(problems).not.toMatch(/"Train" has no owner/); expect(problems).toMatch(/does not say what to do/); expect(problems).toMatch(/a follow-up action has no owner/);
+    await expect(savePlan(request, [], { actions: [{ ...act('Train'), id: w.who.eng.id }] })).rejects.toThrow(/unknown follow-up action/);
+    await expect(savePlan(request, [], { actions: [act('Train', '2026-01-31', p.item.id)] })).rejects.toThrow();
+    // An action counts only once Gate 1 approved it.
+    expect((await view(request)).actions).toEqual([]);
+    await savePlan(request, [], { actions: [act('Train')] }); const { id } = (await planOf(request)).content.actions[0]!; await expect(finish(request, id)).rejects.toThrow(/no such follow-up action/);
+    await passGate1(request, d.itemId);
+    expect((await view(request)).actions).toMatchObject([{ id, text: 'Train', planned: true, finished: null }]);
+  });
+  test('a change is closed only after its release, when every action has an outcome', async () => {
+    const { request, id } = await released([act('Train')]), planned = (await view(request)).actions[0]!.id;
+    await expect(close(request)).rejects.toThrow(/not released yet \(CHG-13\)/);
+    await w.releaseAll(id); await expect(close(request)).rejects.toThrow(/"Train" is still open \(CHG-13\)/);
+    await run((tx) => changes.closing.add(tx, request, { text: 'Use up stock', ownerId: w.who.author.id, dueOn: '2026-02-28' })); const added = (await view(request)).actions[1]!.id;
+    await expect(run((tx) => changes.closing.add(tx, request, { text: 'x', ownerId: w.who.author.id, dueOn: 'soon' }))).rejects.toThrow(/no valid due date/);
+    await expect(finish(request, planned, ' ')).rejects.toThrow(/say what was done/); await finish(request, planned); await expect(finish(request, planned)).rejects.toThrow(/already finished/);
+    expect((await w.uow.read((db) => changes.list(db))).find((r) => r.id === request)).toMatchObject({ released: true, closed: false, openActions: [{ id: added }] });
+    await expect(w.db.owner.query(`insert into change.closures (change_request_id, note, closed_by, closed_by_name) values ($1, '', $2, 'x')`, [request, w.who.qual.id])).rejects.toThrow(/still open \(CHG-13\)/);
+    const { actionsHash } = await view(request); await finish(request, added, 'None left');
+    await expect(run((tx) => changes.closing.close(tx, request, { note: '', basedOn: actionsHash }), w.who.qual)).rejects.toThrow(/changed after you opened/);
+    await expect(close(request, w.who.eng)).rejects.toMatchObject({ rule: 'CHG-13', kind: 'forbidden' });
+    await close(request);
+    expect((await view(request)).closed).toMatchObject({ byName: 'Full qual', actingForName: null });
+  });
+  test('a closed change stays as it is', async () => {
+    const { request, id } = await released(); await w.releaseAll(id); await close(request);
+    await expect(close(request)).rejects.toThrow(/is closed/);
+    await expect(run((tx) => changes.closing.add(tx, request, { text: 'x', ownerId: w.who.author.id, dueOn: '2026-02-28' }))).rejects.toThrow(/is closed/);
+    await expect(run((tx) => changes.returnToTriage(tx, request, 'x'))).rejects.toThrow(/already released/);
+    for (const q of [`update change.change_requests set status = 'submitted', path = null where id = $1`, 'delete from change.closures where change_request_id = $1', `insert into change.added_actions (id, change_request_id, text, owner_id, due_on, added_by) select gen_random_uuid(), $1, 'x', submitted_by, now(), submitted_by from change.change_requests where id = $1`]) await expect(w.db.owner.query(q, [request])).rejects.toThrow();
+  });
+  test('a change without a plan is closed too, with actions of merged requests', async () => {
+    const d = await w.released(), other = await accepted('administrative'), request = await accepted('administrative');
+    await run((tx) => changes.closing.add(tx, other, { text: 'Print again', ownerId: w.who.author.id, dueOn: '2026-02-28' }));
+    await run((tx) => changes.returnToTriage(tx, other, 'same thing')); await decide(other, { decision: 'merged', intoId: request });
+    const next = await draftFor(request, d.itemId); await w.write(next, 'text.'); await w.releaseAll(await open(request, next));
+    await expect(close(request)).rejects.toThrow(/"Print again" is still open/);
+    await finish(request, (await view(request)).actions[0]!.id); await close(request);
+  });
+});
+
+test('CHG-14: a past change is replayed only on a test installation', async () => {
+  await expect(submit(input(undefined, { replayOf: 'ECO-EXAMPLE' }))).rejects.toMatchObject({ rule: 'CHG-14' });
+  const id = await submit();
+  await expect(w.db.owner.query(`update change.change_requests set replay_of = 'x' where id = $1`, [id])).rejects.toThrow(/CHG-14/);
+  await expect(w.db.owner.query('update kernel.installation set test = true')).rejects.toThrow();
+  await expect(w.db.owner.query('insert into kernel.installation (test) values (true)')).rejects.toThrow();
 });

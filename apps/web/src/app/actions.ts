@@ -91,7 +91,7 @@ export async function removeLink(_: FormState, d: Data) { return attempt(() => a
 export async function createPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', 'packages', { kind: text(d, 'kind'), title: text(d, 'title') })).id}`); }
 
 const request = (d: Data) => ({
-  ...Object.fromEntries(['title', 'description', 'reason', 'origin', 'questionsRevisionId'].map((f) => [f, text(d, f)])),
+  ...Object.fromEntries(['title', 'description', 'reason', 'origin', 'replayOf', 'questionsRevisionId'].map((f) => [f, text(d, f)])),
   answers: { settings: d.get('settings'), administrative: d.get('administrative'), major: Array.from({ length: Number(text(d, 'majorQuestions')) }, (_, i) => d.get(`major-${i}`)) },
 });
 const step = (d: Data, name: string) => `change-requests/${text(d, 'requestId')}/${name}`;
@@ -112,8 +112,11 @@ export async function savePlan(_: FormState, d: Data) {
   });
   const [addId, addRevision] = text(d, 'add').split('|');
   if (addId) impacts.push({ itemId: addId, revisionId: addRevision!, changes: text(d, 'addDecision') === 'changes', note: text(d, 'addNote') });
-  return attempt(() => api('PUT', `change-plans/drafts/${text(d, 'revisionId')}`, { content: { goal: text(d, 'goal'), risk: text(d, 'risk'), tests: text(d, 'tests'), impacts }, basedOn: text(d, 'basedOn') }));
+  return attempt(() => api('PUT', `change-plans/drafts/${text(d, 'revisionId')}`, { content: { goal: text(d, 'goal'), risk: text(d, 'risk'), tests: text(d, 'tests'), impacts, actions: rows(d, 'action', 'actionId', 'owner', 'dueOn').map(([what, id, ownerId, dueOn]) => ({ id: id || null, text: what, ownerId, dueOn })) }, basedOn: text(d, 'basedOn') }));
 }
+export async function addFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'actions'), { text: text(d, 'action'), ownerId: text(d, 'owner'), dueOn: text(d, 'dueOn') })); }
+export async function finishFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, `actions/${text(d, 'actionId')}/outcome`), { outcome: text(d, 'outcome') })); }
+export async function closeChange(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'closure'), { note: text(d, 'note'), basedOn: text(d, 'basedOn') })); }
 export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
 export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
 const basedOn = (d: Data) => text(d, 'basedOn') || null;

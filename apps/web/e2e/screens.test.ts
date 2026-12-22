@@ -22,7 +22,7 @@ beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   const store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }));
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
-  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
+  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
     { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
@@ -89,7 +89,7 @@ async function sign(page: Page, url: string, name: string, meaning: string) {
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); };
 
 test('a first design baseline is written, reviewed, signed and released through the screens', async () => {
-  ada = await signIn('ada');
+  ada = await signIn('ada'); await ada.getByText('Test installation. Nothing here is an official record.').waitFor(); // CHG-14
   product = await create(ada, 'Products', 'product', { 'Name': 'Example holder' });
   const need = await create(ada, 'User needs', 'user need', { 'Need': 'The holder must not fall off.', 'Source': 'Interview 3' }, { 'Product': `${product} Example holder` });
   const input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'The holder stays attached.', 'Acceptance criterion': 'Holding force', 'Lower limit': '25,0' }, { 'Product': `${product} Example holder` });
@@ -184,7 +184,7 @@ async function requestChange(title: string, path: ChangePath) {
   await ada.getByLabel('Title').fill(title); await ada.getByLabel('What should change').fill('See the draft'); await ada.getByLabel('Why *').fill('Found in use');
   const answer = (question: string, yes: boolean) => ada.getByRole('group', { name: question }).getByLabel(yes ? 'Yes' : 'No', { exact: true }).check();
   await answer('only templates or settings', path === 'settings'); await answer('only correct spelling', path === 'administrative'); await answer('affect safety', path === 'major'); await answer('affect sterility', false);
-  if (path === 'administrative') await shot(ada, 'new-change-request');
+  if (path === 'administrative') { await ada.getByLabel('Replay of this past change').fill('ECO-EXAMPLE'); await shot(ada, 'new-change-request'); }
   await ada.getByRole('button', { name: 'Submit' }).click();
   await ada.waitForURL(/\/changes\/[0-9a-f-]{36}/);
   return { url: ada.url() };
@@ -202,6 +202,7 @@ async function passGate1(url: string, record: string, major = false) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/);
   const plan = ada.url(), first = !rosa;
   await ada.getByLabel('What will change, and how').fill('A clearer record'); await ada.getByLabel('Effect on risk').fill('None'); await ada.getByLabel('How it will be tested').fill('No test needed');
+  if (major) { await ada.getByLabel('Action 1', { exact: true }).fill('Train assembly'); await ada.getByLabel('Owner of action 1').selectOption({ label: 'Eva Engineer' }); await ada.getByLabel('Due date of action 1').fill('2026-03-01'); }
   await choose(ada, 'Record', record); await ada.getByRole('textbox', { name: 'What will change, or why it is not affected', exact: true }).fill('New wording');
   await ada.getByRole('button', { name: 'Save plan' }).click();
   await ada.getByRole('heading', { name: /Affected records, \d+ not decided/ }).waitFor();
@@ -528,6 +529,18 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await signAndRelease(pack, true);
   await nav(ada, 'Design outputs'); await ada.getByRole('link', { name: 'DO-001', exact: true }).first().click();
   await ada.getByText('From a lot: L-100').waitFor(); await shot(ada, 'effectivity');
+
+  // The change stays open until its follow-up action is done, and then Quality closes it.
+  await nav(eva, 'Overview'); await eva.getByText('late, was due 2026-03-01').waitFor(); await shot(eva, 'overview-late');
+  await quinn.goto(url); await quinn.getByText('stays open until every follow-up action is done').waitFor(); expect(await quinn.getByRole('button', { name: 'Close this change' }).count()).toBe(0);
+  await quinn.getByText('Add an action').click(); await quinn.getByLabel('What must be done').fill('Use up old clips'); await quinn.getByLabel('Owner *').selectOption({ label: 'Ada Author' }); await quinn.getByLabel('Due *').fill('2030-01-31'); await quinn.getByRole('button', { name: 'Add action' }).click();
+  await quinn.getByText('added outside the plan').waitFor(); await shot(quinn, 'follow-up');
+  await eva.goto(url);
+  for (const [i, what] of ['Four people trained', 'All used up'].entries()) { await eva.getByText('Record the outcome').first().click(); await eva.getByLabel('What was done').first().fill(what); await eva.getByRole('button', { name: 'Finish action' }).first().click(); await eva.getByText(what).waitFor(); expect(await eva.getByText('Record the outcome').count()).toBe(1 - i); }
+  await eva.getByText('A Quality approver closes this change.').waitFor();
+  await nav(quinn, 'Overview'); await quinn.locator('section', { hasText: 'Released changes that Quality can close' }).getByRole('link', { name: /Drawing B/ }).click();
+  await quinn.getByLabel('Note').fill('Checked the training list'); await quinn.getByRole('button', { name: 'Close this change' }).click(); await quinn.locator('h1 .badge.closed').waitFor();
+  expect(await quinn.getByText('Add an action').count()).toBe(0); await shot(quinn, 'closed');
   expect(errors).toEqual([]);
 });
 

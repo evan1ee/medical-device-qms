@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Due } from '../../components/change-request.tsx';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
@@ -11,6 +12,7 @@ export default async function Overview() {
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'notified_body'].includes(r.plan ?? ''));
+  const followUps = requests.flatMap((r) => r.openActions.map((a) => ({ ...a, request: r }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn)), toClose = requests.filter((r) => r.released && !r.closed && r.openActions.length === 0);
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
   return (
     <>
@@ -30,6 +32,11 @@ export default async function Overview() {
         {waitingRequests.length === 0 ? <p className="soft">None.</p> : <ul>{waitingRequests.map((r) => <li key={r.id}><Link href={`/changes/${r.id}`}>{r.key} {r.title}</Link></li>)}</ul>}
       </section>
       {forLead.length > 0 && <section><h2>Changes waiting for the Regulatory Lead</h2><ul>{forLead.map((r) => <li key={r.id}><Link href={`/changes/${r.id}/${r.plan === 'first_view' ? 'plan' : 'release'}`}>{r.plan === 'first_view' ? 'First view' : 'Final decision'} for {r.key} {r.title}</Link></li>)}</ul></section>}
+      {toClose.length > 0 && <section><h2>Released changes that Quality can close</h2><ul>{toClose.map((r) => <li key={r.id}><Link href={`/changes/${r.id}`}>{r.key} {r.title}</Link></li>)}</ul></section>}
+      <section>
+        <h2>Open follow-up actions of changes</h2>
+        {followUps.length === 0 ? <p className="soft">None.</p> : <ul>{followUps.map((a) => <li key={a.id}><Link href={`/changes/${a.request.id}`}>{a.request.key}</Link> {a.text} ({people.find((p) => p.id === a.ownerId)?.name}, <Due on={a.dueOn} />)</li>)}</ul>}
+      </section>
       <section>
         <h2>Packages in progress</h2>
         {active.length === 0 ? <p className="soft">None. Start one under <Link href="/packages">Packages</Link>.</p> : <ul>{active.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}

@@ -25,7 +25,7 @@ class SampleHandler implements ItemTypeHandler {
 
 export type World = Awaited<ReturnType<typeof createWorld>>;
 
-export async function createWorld() {
+export async function createWorld({ testInstallation = false } = {}) {
   const db = await testDatabase(inject('postgresUrl'));
   await db.owner.query(`
     create schema sample_a; create schema sample_b;
@@ -49,7 +49,7 @@ export async function createWorld() {
   for (const h of [requirement, risk, protocol]) items.register(h);
 
   const person = (name: string, ...functions: [RosterEntry['approvalFunction'], RosterEntry['capacity']][]) => ({ username: name, fullName: `Full ${name}`, temporaryPassword: 'temporary-password', systemAdministrator: name === 'admin', functions: functions.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
-  await firstSetup(uow, approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
+  await firstSetup(uow, approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation, users: [
     person('admin'), person('author'), person('writer'), person('eng', ['engineering', 'approver'], ['risk', 'approver']), person('qual', ['quality', 'approver']),
     person('third', ['engineering', 'delegate'], ['quality', 'delegate'], ['regulatory', 'delegate']), person('reg', ['regulatory', 'approver']),
   ] });

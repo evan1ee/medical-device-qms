@@ -1,20 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
+import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
+import { ChangeClosing } from './change-closing.ts';
 import { ChangePlans, OWN, PLAN } from './change-plans.ts';
 import { ChangeReleases, DECISION, REVIEW } from './change-releases.ts';
 import type { Basis } from '../domain/plan.ts';
 import { changeRequests, drafts, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
 
-export type RequestInput = { title: string; description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers };
+export type RequestInput = { title: string; description: string; reason: string; origin: string; /** The past change that this one repeats, only on a test installation. */ replayOf?: string; questionsRevisionId: string; answers: Answers };
 export type { RequestStatus };
 type Request = typeof changeRequests.$inferSelect;
 export type Decision = { basedOn: string; reason: string } & ({ decision: 'accepted'; path: Path } | { decision: 'rejected' } | { decision: 'merged'; intoId: string });
 const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'administrative', minor: 'minor', major: 'major' };
 
 /** What the submitter wrote. Its hash shows that a decision was made on exactly this content. */
-const written = ({ title, description, reason, origin, questionsRevisionId, answers }: RequestInput) => ({ title, description, reason, origin, questionsRevisionId, answers });
+const written = ({ title, description, reason, origin, replayOf = '', questionsRevisionId, answers }: RequestInput) => ({ title, description, reason, origin, replayOf, questionsRevisionId, answers });
 const hashOf = (r: RequestInput): string => contentHash(written(r));
 
 /** Change Requests, their questions, triage, drafts and gates (ADR-005, ADR-023). */
@@ -22,6 +23,7 @@ export class ChangeRequests {
   readonly questions: ControlledContent<Questions>;
   readonly plans: ChangePlans;
   readonly releases: ChangeReleases;
+  readonly closing: ChangeClosing;
   readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
@@ -33,6 +35,11 @@ export class ChangeRequests {
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       ensureInProgress: async (db, id) => { const r = await this.#inProgress(db, id); ensure(!hasOnePackage(r.path!), `${r.key} is not a design change`); },
       otherHolder: async (db, revisionId, id) => { const holder = await this.#holder(db, revisionId); return holder && holder.id !== id ? holder.key : null; },
+    });
+    this.closing = new ChangeClosing(policy, this.plans, {
+      accepted: async (db, id) => { const r = await this.#request(db, id); ensure(r.status === 'accepted', `${r.key} was not accepted at triage`, 'CHG-1'); return r.key; },
+      together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
+      isReleased: (db, id) => this.#isReleased(db, id),
     });
     this.questions = new ControlledContent<Questions>(items, { type: 'change.questions', prefix: 'CQ', approvalClass: 'settings', table: questionSets, problems: questionsProblems });
     packages.addBlocker((db, p) => this.#packageProblems(db, p));
@@ -70,6 +77,7 @@ export class ChangeRequests {
   }
   async #checkInput(db: Db, r: RequestInput): Promise<void> {
     for (const [name, value] of [['title', r.title], ['description', r.description], ['reason', r.reason]] as const) ensure(value.trim(), `a ${name} is required`);
+    ensure(!r.replayOf || (await isTestInstallation(db)), 'a past change can be replayed only on a test installation', 'CHG-14');
     const now = await this.questionsInForce(db);
     ensure(now, 'the classification questions are not released yet, so no change can be requested', 'CHG-2');
     ensure(r.questionsRevisionId === now.revisionId, 'the classification questions changed after you opened this page; reload it and answer them again', 'CHG-2');
@@ -276,8 +284,8 @@ export class ChangeRequests {
   async list(db: Db) {
     const result = [];
     for (const r of await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key))) {
-      const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt } = r;
-      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, plan: status === 'accepted' && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: status === 'accepted' && (await this.#isReleased(db, id)) });
+      const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf } = r, open = status === 'accepted';
+      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [] });
     }
     return result;
   }
@@ -294,7 +302,7 @@ export class ChangeRequests {
     const plan = await this.plans.find(db, id);
     const minimum = await this.#minimum(db, r).catch((e: unknown) => { if (e instanceof DomainError) return null; throw e; });
     return {
-      ...r, hash: hashOf(r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
+      ...r, ...(await this.closing.view(db, id)), hash: hashOf(r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
       /** Empty if merged requests do not fit together any more. */
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),

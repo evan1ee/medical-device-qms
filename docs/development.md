@@ -19,7 +19,7 @@ npm run check
    ```
 
 3. Create two login accounts, one in the role `qms_app` and one in `qms_sealer`. The application never uses the owner's account.
-4. Enter the first users and approvers. This works only once. The program prints temporary passwords, which each person must change.
+4. Enter the first users and approvers, and set `testInstallation` to `true` or `false`. This works only once, and a test installation can never become the official one. The program prints temporary passwords, which each person must change.
 
    ```bash
    DATABASE_URL=postgres://app@localhost/qms npm run db:setup -- setup.json
@@ -55,6 +55,7 @@ Example `setup.json`, with invented people:
 ```json
 {
   "appointmentRecord": "Reference to the signed appointment outside the system",
+  "testInstallation": true,
   "users": [
     { "username": "ada", "fullName": "Ada Example", "systemAdministrator": true, "functions": [] },
     { "username": "eva", "fullName": "Eva Example", "functions": [
@@ -72,7 +73,7 @@ Example `setup.json`, with invented people:
 
 Real pilot data is loaded only on a computer or server inside the company (ADR-018). Before the first real record:
 
-1. Install as described above, with a new database, storage bucket and passwords. Allow access only from the company network, over HTTPS.
+1. Install as described above, with `"testInstallation": true` in `setup.json`, a new database, storage bucket and passwords. Allow access only from the company network, over HTTPS.
 2. Back up the database with `pg_dump` and the storage bucket every day, to another machine. The two belong together: the database holds the hash of every file.
 3. Restore both to a second, empty installation once and open a record and a file there. A backup that was never restored doesn't count.
 4. Settle OD-1, OD-2 and OD-3 in [open decisions](open-decisions.md).

@@ -2,16 +2,16 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
 import { firstViewNames, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
-import { pathNames } from '../../../../../components/change-request.tsx';
+import { OwnerChoice, pathNames } from '../../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
 import { kindByType, kinds, titleOf } from '../../../../../lib/kinds.ts';
-import type { Listed, Me, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
+import type { Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
 import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [r, { plan: p }, me] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<{ plan: PlanView | null }>(`change-requests/${id}/plan`), get<Me>('me')]);
+  const [r, { plan: p }, me, people] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<{ plan: PlanView | null }>(`change-requests/${id}/plan`), get<Me>('me'), get<Person[]>('users')]);
   if (!p) redirect(`/changes/${id}`); // Its draft was discarded.
   const draft = p.revision.status === 'draft', held = p.item.heldByPackageId;
   // Settings and plans are never part of a design change.
@@ -57,6 +57,10 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
               <div className="field"><label htmlFor="addDecision">Decision</label><select id="addDecision" name="addDecision"><option value="changes">Will change</option><option value="stays">Not affected</option></select></div>
               <div className="field"><label htmlFor="addNote">What will change, or why it is not affected</label><input id="addNote" name="addNote" /></div>
             </fieldset>
+            <fieldset className="rows"><legend>Follow-up actions</legend><div className="scroll"><table><thead><tr><th>Action</th><th>Owner</th><th>Due</th></tr></thead><tbody>
+              {[...p.content.actions, ...Array.from({ length: 2 }, () => ({ id: '', text: '', ownerId: '', dueOn: '' }))].map((a, i) => (
+                <tr key={i}><td><input type="hidden" name="actionId" value={a.id} /><input name="action" aria-label={`Action ${i + 1}`} defaultValue={a.text} /></td><td><OwnerChoice people={people} value={a.ownerId} aria-label={`Owner of action ${i + 1}`} /></td><td><input name="dueOn" type="date" aria-label={`Due date of action ${i + 1}`} defaultValue={a.dueOn} /></td></tr>))}
+            </tbody></table></div><small>Such as training, telling a supplier or using up stock. The change is closed only when all are done. Clear the text to remove one; save to get more rows.</small></fieldset>
           </ActionForm>
         </section>
       ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && !r.released && <div className="after"><p className="soft">If another record must change too, revise the plan. It goes through Gate 1 again.</p><ActionForm action={startPlan} submit="Start a new revision" quiet hidden={{ requestId: r.id }} /></div>}</section>}

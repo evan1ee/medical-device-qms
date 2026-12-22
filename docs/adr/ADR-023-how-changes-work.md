@@ -1,6 +1,6 @@
 # ADR-023: How Change Requests, plans and gates work
 
-**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
+**Status:** Accepted, all four parts built · **Date:** 2026-12-22 · Fills in [ADR-005](ADR-005-change-workflow.md)
 
 ## Context
 
@@ -93,7 +93,7 @@ The owner reviewed and accepted these before part 3.
 
 ## Details added while building part 3
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 4.
 
 - **Every new revision is started for one Change Request.** This includes administrative changes and settings. Work before the first release needs none.
 - **A merged request passes its drafts on. A rejected one gives them up:** someone discards them, or another change takes them over with their content. While a request waits at triage, it keeps them.
@@ -109,3 +109,16 @@ The owner has not reviewed these yet.
 - **A change can return to triage until it is released,** also after protocols were released and tests were made. This is how a minor change becomes major.
 
 The wording of the questions is a [proposal](../domain/classification-questions-proposal.md) and stays open (OD-8). Urgent safety changes stay open too (OD-10).
+
+## Details added while building part 4
+
+The owner has not reviewed these yet.
+
+- **Follow-up actions are part of the plan,** so Gate 1 approves them. Changing one means revising the plan and a new first view.
+- **More actions can be added until the change is closed,** also for administrative and settings changes, which have no plan. The screen marks them as added outside the plan.
+- **An action is never edited or postponed.** If it is no longer needed or its date must move, someone finishes it with that explanation and adds a new one.
+- **Anyone signed in may record an outcome,** and the system names them. This covers owners who are away. Whoever closes the change judges the outcomes.
+- **Every released change is closed by Quality,** also a corrected typo. It is one click with an optional note, not a signature.
+- **An installation is official or a test at its first setup, for good** (CHG-14). A test installation shows this on every page and PDF. A trial can therefore never turn into the official system: going live needs a new installation and a new import.
+- **A replay names its original file in the Change Request,** and only a test installation accepts that.
+- **The comparison with the original file is a signed record outside the system,** because nothing on a test installation is official. [The replay guide](../replay.md) has its form.

@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
-import { answerNames, pathNames, RequestFields } from '../../../../components/change-request.tsx';
+import { answerNames, Due, OwnerChoice, pathNames, RequestFields } from '../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { label, time } from '../../../../lib/kinds.ts';
 import type { Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
-import { decideRequest, editRequest, openPackage, returnRequest, startPlan } from '../../../actions.ts';
+import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, openPackage, returnRequest, startPlan } from '../../../actions.ts';
 
 export default async function Change({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,12 +15,13 @@ export default async function Change({ params }: { params: Promise<{ id: string 
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
   return (
     <>
-      <h1>{r.key} {r.title} <Badge code={r.released ? 'released' : r.status} /></h1>
+      <h1>{r.key} {r.title} <Badge code={r.closed ? 'closed' : r.released ? 'released' : r.status} />{r.replayOf && <> <Badge code="replay" /></>}</h1>
       <section>
         <dl>
           <div><dt>What should change</dt><dd>{r.description}</dd></div>
           <div><dt>Why</dt><dd>{r.reason}</dd></div>
           {r.origin && <div><dt>NCR, CAPA or complaint</dt><dd>{r.origin}</dd></div>}
+          {r.replayOf && <div><dt>Replay of</dt><dd>{r.replayOf}</dd></div>}
           <div><dt>Submitted by</dt><dd>{person(r.submittedBy)}, {time(r.submittedAt)}</dd></div>
           {r.path && <div><dt>Path</dt><dd>{pathNames[r.path]}</dd></div>}
           {r.mergedInto && <div><dt>Merged into</dt><dd><Link href={`/changes/${r.mergedInto.id}`}>{r.mergedInto.key} {r.mergedInto.title}</Link></dd></div>}
@@ -49,7 +50,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         </section>
       )}
       {waiting && !(quality && !mine) && <section><h2>Next step</h2><p>A Quality approver{mine && ' other than you'} decides whether this goes ahead, and on which path.</p></section>}
-      {waiting && mine && current && <section><details open={!r.questionsCurrent}><summary>Change this request</summary><ActionForm key={r.hash} action={editRequest} submit="Save" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} /></ActionForm></details></section>}
+      {waiting && mine && current && <section><details open={!r.questionsCurrent}><summary>Change this request</summary><ActionForm key={r.hash} action={editRequest} submit="Save" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} test={me.testInstallation} /></ActionForm></details></section>}
 
       {r.needsPlan && (
         <section>
@@ -69,6 +70,33 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         <section>
           <h2>Evidence and release</h2>
           <p><Link href={`/changes/${r.id}/release`}>{r.released ? 'Released. See from when it applies' : 'Review the evidence and prepare the release'}</Link></p>
+        </section>
+      )}
+      {r.status === 'accepted' && (
+        <section>
+          <h2>Follow-up actions</h2>
+          {r.actions.length === 0 && <p className="soft">None.</p>}
+          {r.actions.map((a) => (
+            <div key={a.id} className="field">
+              <span>{a.text} ({person(a.ownerId)}, {a.finished ? <>due {a.dueOn}</> : <Due on={a.dueOn} />}{!a.planned && ', added outside the plan'})</span>
+              {a.finished ? <small>Done, recorded by {a.finished.byName}, {time(a.finished.at)}: {a.finished.outcome}</small> : !r.closed && <details><summary>Record the outcome</summary><ActionForm action={finishFollowUp} submit="Finish action" quiet hidden={{ ...hidden, actionId: a.id }}><Reason id={`outcome-${a.id}`} name="outcome" text="What was done, or why it is no longer needed" /></ActionForm></details>}
+            </div>
+          ))}
+          {!r.closed && <details><summary>Add an action</summary>{r.needsPlan && !r.plan?.approved && <p className="soft">The actions of the plan appear here once Gate 1 approved it.</p>}
+            <ActionForm action={addFollowUp} submit="Add action" quiet hidden={hidden}>
+              <div className="field"><label htmlFor="action">What must be done *</label><input id="action" name="action" required /></div>
+              <div className="field"><label htmlFor="owner">Owner *</label><OwnerChoice id="owner" people={people} required /></div>
+              <div className="field"><label htmlFor="dueOn">Due *</label><input id="dueOn" name="dueOn" type="date" required /></div>
+            </ActionForm></details>}
+        </section>
+      )}
+      {r.released && (
+        <section>
+          <h2>Closing</h2>
+          {r.closed ? <p>Closed by {r.closed.byName}{r.closed.actingForName && ` for ${r.closed.actingForName}`}, {time(r.closed.at)}{r.closed.note && `: ${r.closed.note}`}</p>
+            : r.actions.some((a) => !a.finished) ? <p>This change stays open until every follow-up action is done.</p>
+            : quality ? <><p>Everything is done. After closing, nothing can be added.</p><ActionForm action={closeChange} submit="Close this change" hidden={{ ...hidden, basedOn: r.actionsHash }}><div className="field"><label htmlFor="note">Note</label><input id="note" name="note" /></div></ActionForm></>
+            : <p>A Quality approver closes this change.</p>}
         </section>
       )}
       {r.status === 'accepted' && (
