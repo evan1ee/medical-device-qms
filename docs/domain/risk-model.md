@@ -1,0 +1,49 @@
+# Risk model
+
+FMEA is the master risk record. A standard FMEA starts from failures, so this model adds what is needed to cover harm that occurs without one. See [ADR-004](../adr/ADR-004-fmea-risk-model.md).
+
+## Objects
+
+| Object | Purpose |
+|---|---|
+| **Risk Plan** | Scope, severity and probability scales, acceptability criteria, review needs |
+| **Hazard List** | Hazards considered for the product, each covered or justified as not applicable |
+| **FMEA** | Collection of lines for a product, subsystem or process; type is design, process or use |
+| **FMEA Line** | One analyzed path to one harm; revised and linked individually |
+| **Risk Control** | One measure that reduces risk |
+| **Overall Residual Risk Evaluation** | Human judgment on the product as a whole |
+
+All are Controlled Items.
+
+## FMEA line
+
+```text
+function or step → trigger → cause → hazardous situation → harm
+                 → initial risk → controls → residual risk
+```
+
+- **Trigger** is a failure, a use error, or *normal use with no failure*.
+- One failure with several harms has one line for each hazardous situation and harm.
+- Lines are marked **safety** or **quality only**. Quality-only lines don't enter the residual risk evaluation, and the marking needs a rationale.
+- Safety lines name the related hazard. This drives the hazard coverage check.
+
+## Evaluation
+
+- Acceptability uses **severity and probability of harm** under a released Risk Plan.
+- RPN and detection may prioritize engineering work. They never determine safety acceptability.
+- Each evaluation pins its Risk Plan revision. New criteria make existing evaluations suspect.
+- An acceptable rating is not enough to stop. Each safety line records why further risk reduction is not appropriate. *This reflects our reading of the MDR and needs regulatory confirmation (OD-9).*
+- Benefit-risk analysis is recorded where the Risk Plan requires it.
+
+## Controls
+
+Each control needs two separate human conclusions:
+
+1. **Implemented:** the design output, process or information exists as intended.
+2. **Effective:** it reduces the risk as claimed.
+
+One test may support both, but passing a design input's verification does not establish either automatically. Each control is also assessed for new hazards it introduces.
+
+## Overall residual risk
+
+It is evaluated separately from individual lines. The system shows inputs and missing items, but never calculates the conclusion.

@@ -1,0 +1,17 @@
+# Architecture decision records
+
+**Accepted** means the project owner stated or chose the main decision. **Proposed** means it was presented but not explicitly confirmed. Each ADR also lists details that remain proposed.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [001](ADR-001-scope-and-architecture.md) | Single-company modular monolith; design change slice first | Accepted |
+| [002](ADR-002-controlled-items-and-packages.md) | Controlled Items approved and released in Change Packages | Accepted |
+| [003](ADR-003-document-content-model.md) | Template-based documents with live linked data | Accepted |
+| [004](ADR-004-fmea-risk-model.md) | FMEA as master risk record | Accepted |
+| [005](ADR-005-change-workflow.md) | Two gates for minor changes, three for major | Accepted |
+| [006](ADR-006-external-agents.md) | External agents first; risk-based human review | Accepted |
+| [007](ADR-007-electronic-signatures.md) | Re-authentication for every signature | Accepted |
+| [008](ADR-008-audit-integrity.md) | Daily sealed digest of the audit trail | Accepted |
+| [009](ADR-009-database-and-storage.md) | Portable PostgreSQL and independent file storage | Accepted |
+
+Accepted ADRs are not rewritten. A new ADR supersedes an old one.

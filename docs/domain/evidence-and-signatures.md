@@ -1,0 +1,54 @@
+# Evidence, signatures and audit
+
+## Evidence files
+
+- The original is stored unchanged with its hash, uploader, time and stated origin.
+- A replacement is a new file linked to the old one with a reason.
+- Agent-generated files cannot be registered as objective evidence.
+- Personal data is removed before upload where possible. Long retention conflicts with deletion rights.
+
+A hash proves that a file has not changed since upload. It does not prove that the content was true.
+
+## Signing
+
+1. The system freezes the package and produces the document PDFs.
+2. The signer sees the exact content and the change summary.
+3. The signer chooses a meaning: authored, reviewed or approved.
+4. The signer re-authenticates with the identity provider. The server accepts that result once, for that package and meaning.
+5. The signature stores the person, name, role, time, meaning and package hash.
+6. After the last signature, a separate **signature page** is generated that lists the signatures and the hash of the signed content.
+
+The signature page is separate because the signed PDF cannot contain signatures that do not exist yet. The two are shown and exported together.
+
+A signature is never deleted. If the package changes, earlier signatures remain in history but no longer count.
+
+The design follows [21 CFR Part 11](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11) as a benchmark to keep US entry open. It is not a claim of compliance.
+
+## Audit trail
+
+Each entry records who acted, on whose behalf, what changed, when, the old and new values, and the reason where required. It is written in the same transaction as the change.
+
+It is separate from domain events. Events may be retried and expire; audit entries are permanent.
+
+### Daily sealed digest
+
+1. Each day, the worker hashes the new audit entries together with the previous digest.
+2. The digest goes to storage that prevents change or deletion during retention.
+3. A scheduled check recomputes digests and alerts on a mismatch or missing day.
+
+The storage uses separate credentials, preferably held by someone other than the developer.
+
+**Limit:** changes made by a database administrator before that day's seal may go unnoticed. Database restrictions and administrator logging reduce this risk.
+
+## Audit package
+
+A frozen export for one change contains:
+
+- signed PDFs and signature pages
+- original evidence files
+- exact item revisions and trace links
+- change history, assessments, comments and decisions
+- AI proposals and review decisions relevant to released content
+- file list with hashes and a completeness report
+
+The report states facts such as "no effectiveness evidence linked". People judge whether evidence is adequate. Including abandoned AI work is a deliberate choice, not the default.

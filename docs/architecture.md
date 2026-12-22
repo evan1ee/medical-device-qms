@@ -1,0 +1,87 @@
+# Architecture
+
+A modular monolith: one codebase and one database, divided by business context.
+
+```mermaid
+flowchart LR
+  B[Browser] --> W[Next.js UI]
+  W --> A[NestJS API]
+  X[External agent] -->|MCP| A
+  A --> P[(PostgreSQL)]
+  K[Worker] --> P
+  A --> F[(File storage)]
+  K --> F
+  K --> S[(Sealed digest storage)]
+  A --> I[OIDC provider]
+```
+
+- **Next.js** contains UI only and never connects to the database.
+- **NestJS** exposes REST and MCP. Both call the same use cases.
+- **Worker** shares the backend code and handles PDFs, notifications, digests and the outbox.
+- **Polling** is enough at first; no real-time channel is needed.
+
+## Repository layout
+
+Created as each roadmap step needs it:
+
+```text
+apps/
+  web/  api/  worker/
+packages/
+  kernel/
+  contexts/
+    product/  design/  risk/  verification/
+    change/   documents/  ai-work/  access/
+  contracts/
+docs/
+```
+
+Each context has `domain`, `application` and `infrastructure`. A build check enforces the dependency rules in [AGENTS.md](../AGENTS.md).
+
+## Data principles
+
+No database schema is defined yet. The design must follow these principles:
+
+| Topic | Principle |
+|---|---|
+| Ownership | One PostgreSQL schema per context, plus one for the kernel |
+| Kernel data | Identity, revision, status, hash and links; no business content |
+| Business content | Typed tables for requirements, FMEA lines, protocols and results |
+| JSON | Document layout, authored prose and frozen snapshots only |
+| Reports | Read-only views may cross contexts |
+| Files | Content in object storage; metadata and hash in PostgreSQL |
+| Migrations | Version-controlled SQL, forward-only in production |
+
+Hashes need one documented, versioned way of serializing content, or identical content could produce different hashes.
+
+## Release transaction
+
+Release is a deliberate exception to one-context-per-transaction:
+
+1. Lock the package and affected items in a consistent order.
+2. Ask each owning context to validate its revisions.
+3. Recheck signatures, independence and suspect links.
+4. Have each context release its revisions.
+5. Update links, effectivity, audit entries and outbox messages.
+6. Commit everything, or nothing.
+
+PDFs are produced before signing, so no slow file work happens in this transaction.
+
+## Security and operations
+
+- The identity provider must support MFA, forced re-authentication for signing, and sign-in for agent clients. This is unproven until Step 0.
+- Agent access is short-lived and limited to one task.
+- The application's database account cannot alter audit entries or change table definitions.
+- Uploaded files are scanned and treated as untrusted.
+- Development, test and validated production are separate. Production data is not copied down.
+- Database and files can be restored to a consistent point, and this is tested before go-live and periodically.
+- Supabase is only a PostgreSQL host, with its Data API disabled. Automated tests run on standard PostgreSQL.
+
+## Main technical risks
+
+| Risk | Response |
+|---|---|
+| Document editing and PDF take longer than expected | Fixed templates, few block types, early spike |
+| Provider cannot support signing re-authentication | Prove before choosing it |
+| Release fails partly or conflicts with another change | Single transaction and concurrency tests |
+| Agent sign-in is incompatible with common clients | Early spike; file fallback |

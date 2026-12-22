@@ -1,0 +1,25 @@
+# Instructions for coding agents
+
+This repository holds regulated-quality software. Read [the principles](docs/principles.md), [the invariants](docs/invariants.md) and the relevant domain document before changing behavior.
+
+## Rules
+
+1. Don't weaken an invariant to make code or a test pass. If one looks wrong, stop and raise it.
+2. Don't settle an item in [open decisions](docs/open-decisions.md) by assumption. Ask.
+3. Every invariant needs an automated test that names its ID.
+4. Domain code must not import NestJS, Drizzle, HTTP or database code.
+5. A context must not import another context's internals or write to its tables.
+6. The kernel must not depend on any context.
+7. REST and MCP must call the same application use cases.
+8. Never add an agent-facing operation that edits a draft directly, enters results, clears links, signs, approves or releases.
+9. Supabase is used only as PostgreSQL. Don't add its SDK, Auth, Storage, Realtime, Queues, Edge Functions or Data API.
+10. Migrations never rewrite released content or audit entries.
+11. Never put real patient, complaint or personal data in code, tests or fixtures.
+
+## Scope
+
+**Current phase: documentation only.** Don't add application code, migrations or infrastructure until the project owner starts implementation.
+
+Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
+
+An architectural change needs a new or superseding ADR. Update the affected document in the same change.

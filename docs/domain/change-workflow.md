@@ -1,0 +1,66 @@
+# Change workflow
+
+A Change Request is the entry point for changes to anything already released. Work before the first baseline does not need one.
+
+## Change Request
+
+```mermaid
+stateDiagram-v2
+  [*] --> Submitted
+  Submitted --> Triage
+  Triage --> Rejected
+  Triage --> Merged
+  Triage --> InExecution: administrative
+  Triage --> ImpactAssessment: minor or major
+  ImpactAssessment --> Disposition
+  Disposition --> ImpactAssessment: more information needed
+  Disposition --> Rejected
+  Disposition --> InExecution: Gate 1 approved
+  InExecution --> Closed
+  InExecution --> Cancelled
+```
+
+Triage covers initial review, classification and preliminary impact and risk screening. The detailed assessment is done once. **Gate 1 is the signed approval at Disposition**, not a second assessment.
+
+## Paths
+
+| Path | When | Control |
+|---|---|---|
+| **Administrative** | Typos or formatting; no change in meaning | One package, one approval |
+| **Minor** | No effect on safety, performance, intended use or regulatory status | Two gates |
+| **Major** | Everything else, and any uncertainty | Three gates |
+
+Predefined questions set the minimum path. A person may raise it but not lower it.
+
+## Gates
+
+| Gate | What is signed | Main checks |
+|---|---|---|
+| **1. Plan** | Package containing the Change Plan | Scope, impacts, risk assessment and test plan complete; every potentially affected item has a human decision |
+| **2. Evidence** | Evidence Set | Results adequate; deviations dispositioned; controls confirmed; residual risk evaluated |
+| **3. Release** | Final release package | No suspect links in scope; notified body decision and effectivity recorded; independence rules met (OPEN, OD-4) |
+
+For **minor** changes, Gates 2 and 3 become one review of the final package and its evidence. All checks from both still apply.
+
+## During execution
+
+- Protocols are released in their own package before testing. This happens after Gate 1.
+- Prototypes and test units may be made after Gate 1 and are marked not for sale. Production use waits for release and effectivity.
+- If scope grows, the Change Plan is revised and returns to Gate 1.
+- A minor change found to be major returns to Gate 1. Evidence is kept, but its relevance is reconfirmed.
+- A cancelled change keeps its history. Its open drafts are discarded.
+
+## Example
+
+1. A CR proposes changing DI-12. Triage classifies it as major.
+2. Trace links show one risk control, one protocol and one specification as potentially affected.
+3. The engineer records a first impact assessment. An agent then proposes further impacts and wording.
+4. Gate 1 approves the Change Plan. DI-12 revision C and related drafts are prepared.
+5. The revised protocol is released in its own package.
+6. The test runs against that protocol and the exact content of DI-12 draft C.
+7. Gate 2 confirms the evidence, including control effectiveness.
+8. Gate 3 approves and releases DI-12 C, the risk items and the specification together.
+
+## Exceptions outside the first release
+
+NCR and CAPA stay in the current process and are linked by reference. The workflow for urgent safety changes is an open decision (OD-10).

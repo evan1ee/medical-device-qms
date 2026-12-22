@@ -1,0 +1,84 @@
+# Invariants
+
+Rules that must hold regardless of user, interface or agent. They are prose for now. Each must become an executable test naming its ID; see [Principles](principles.md).
+
+## Release and revision
+
+| ID | Rule |
+|---|---|
+| **REL-1** | A released revision never changes. |
+| **REL-2** | An item has at most one open revision, held by at most one package. |
+| **REL-3** | A package releases completely or not at all. |
+| **REL-4** | A released document pins the exact revision of every linked item. |
+| **REL-5** | A quality record is corrected without losing the original. A correction to a pinned record makes dependent conclusions suspect. |
+| **REL-6** | A withdrawn or superseded revision remains retrievable. |
+
+## Signatures and access
+
+| ID | Rule |
+|---|---|
+| **SIG-1** | A signature covers one exact package or evidence set, and one meaning. |
+| **SIG-2** | Any change to signed content stops its signatures from counting. |
+| **SIG-3** | Every signature requires fresh re-authentication, usable once. |
+| **SIG-4** | The approved independence rules are checked at signing and again at release. *The rules themselves are OPEN (OD-4).* |
+
+## Traceability
+
+| ID | Rule |
+|---|---|
+| **TRC-1** | A link records the revision or exact draft content last assessed. |
+| **TRC-2** | A change to that content, or a newer release, makes the link suspect. |
+| **TRC-3** | Only a person can clear a suspect link, with a rationale. |
+| **TRC-4** | An advance assessment applies only if the assessed revisions are still current at release. |
+| **TRC-5** | A change cannot be released with suspect links in its scope. |
+
+## Design and testing
+
+| ID | Rule |
+|---|---|
+| **DES-1** | A design input cannot be released without a source and measurable acceptance criterion. |
+| **TST-1** | A test can start only against a released protocol revision. |
+| **TST-2** | A test records the exact protocol, tested item, equipment and evidence used. |
+| **TST-3** | A failed result stays failed. It is resolved by a deviation, retest or change. |
+
+## Risk
+
+| ID | Rule |
+|---|---|
+| **RSK-1** | A risk is evaluated only against a released Risk Plan, whose revision is recorded. |
+| **RSK-2** | Every listed hazard has a safety line or an approved not-applicable rationale before the evaluation is released. |
+| **RSK-3** | Detection and RPN never determine safety acceptability. |
+| **RSK-4** | Control implementation and effectiveness are concluded separately by a person. |
+| **RSK-5** | Every control has an assessment of new hazards. |
+| **RSK-6** | Overall residual risk is a human conclusion, never a calculated one. |
+| **RSK-7** | Every safety line has a rationale on further risk reduction. |
+
+## Change
+
+| ID | Rule |
+|---|---|
+| **CHG-1** | A released item changes only under a Change Request. |
+| **CHG-2** | The path can be raised above the rule-based minimum, never lowered. |
+| **CHG-3** | Increased scope or reclassification to major returns the change to Gate 1. |
+| **CHG-4** | The combined minor gate applies every Gate 2 and Gate 3 check. |
+| **CHG-5** | A design change cannot be released without a notified body decision and effectivity. |
+
+## AI work
+
+| ID | Rule |
+|---|---|
+| **AIW-1** | Agents submit proposals only. A named person accepts content into a draft. |
+| **AIW-2** | Agents cannot enter results or evidence, clear links, close deviations, sign, approve or release. |
+| **AIW-3** | A context snapshot is frozen before issue and limited to what the requester may see. |
+| **AIW-4** | An outdated suggestion cannot be accepted until a person reassesses it. |
+| **AIW-5** | Hazard and impact context is issued only after a human first assessment. |
+| **AIW-6** | Unsourced suggestions cannot be accepted in bulk. |
+
+## Audit
+
+| ID | Rule |
+|---|---|
+| **AUD-1** | A controlled action and its audit entry commit together or not at all. |
+| **AUD-2** | The application cannot change or delete audit entries. |
+| **AUD-3** | Sealed audit entries can be checked against a digest held outside the database. |
+| **AUD-4** | An exported file can be checked against the hash recorded in its audit package. |
