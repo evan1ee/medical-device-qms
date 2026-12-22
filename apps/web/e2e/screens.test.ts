@@ -577,6 +577,25 @@ test('Quality approves a template, and a document is written with it, with lists
   const signatures = await pdf(ada, 'Open its signature page');
   for (const x of ['Eva Engineer', 'Approved for Risk', 'Quinn Quality', 'DOC-001']) expect(signatures).toContain(x);
   await shot(ada, 'document-released');
+
+  // A new risk control makes the report outdated until someone decides that it needs no update.
+  const added = await create(ada, 'Risk controls', 'risk control', { 'Control': 'Warning label', 'Assessment of new hazards': 'A label adds none' }, { 'Product': `${product} Example holder`, 'New hazards': 'Introduces none' });
+  const change = await submit(ada, 'New risk control', [added]);
+  await sign(eva, change, 'eva', 'Approved for Engineering'); await sign(eva, change, 'eva', 'Approved for Risk'); await sign(quinn, change, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+  await nav(ada, 'Overview');
+  await ada.getByText('1 record it shows has changed').waitFor();
+  await nav(ada, 'Documents');
+  await ada.locator('td .badge.outdated').waitFor();
+  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  await ada.getByRole('cell', { name: 'New', exact: true }).waitFor();
+  await shot(ada, 'document-outdated');
+  await ada.getByText('No update is needed', { exact: true }).click();
+  await ada.getByLabel('Why no update is needed').fill('The label will be in the next planned report');
+  await ada.getByRole('button', { name: 'Record decision' }).click();
+  await ada.getByText('Ada Author decided on').waitFor();
+  expect(await ada.locator('.badge.outdated').count()).toBe(0);
   expect(errors).toEqual([]);
 });
 

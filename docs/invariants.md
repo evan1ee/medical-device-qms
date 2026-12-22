@@ -84,6 +84,8 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **DOC-2** | A document shows only stored files that are proven to be complete PNG or JPG pictures. |
 | **DOC-3** | A document uses one exact template revision, and that revision must be in force at release. |
 | **DOC-4** | A document is released only if every record it shows or names is in force after that release. |
+| **DOC-5** | A released document whose shown data changed is marked as outdated until an updated revision is released or a person decides that no update is needed. It stays valid meanwhile. |
+| **DOC-6** | A decision that no update is needed has a reason and covers exactly the data the person saw. It never changes, and any later change marks the document again. |
 
 ## Change
 

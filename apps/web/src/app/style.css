@@ -31,7 +31,7 @@ button, .button { font: inherit; font-weight: 600; background: var(--main); colo
 button.quiet { background: none; color: var(--main); }
 button:disabled { opacity: .6; cursor: wait; }
 .badge { font-size: .8125rem; font-weight: 600; border: 1px solid currentColor; border-radius: 4px; padding: .05rem .45rem; white-space: nowrap; color: var(--soft); }
-.badge.released, .badge.current, .badge.approved { color: var(--good); } .badge.in_review, .badge.awaiting_release { color: var(--main); } .badge.suspect, .badge.cancelled { color: var(--bad); }
+.badge.released, .badge.current, .badge.approved { color: var(--good); } .badge.in_review, .badge.awaiting_release { color: var(--main); } .badge.suspect, .badge.outdated, .badge.cancelled { color: var(--bad); }
 .error { color: var(--bad); font-weight: 600; margin: 0 0 .75rem; } .ok { color: var(--good); margin: 0 0 .75rem; }
 .problems { border-left: 4px solid var(--warn); }
 details { margin: .75rem 0 0; } summary { cursor: pointer; color: var(--main); } details[open] > summary { margin-bottom: .75rem; }

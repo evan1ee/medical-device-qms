@@ -1,6 +1,6 @@
 # ADR-022: How linked tables and frozen PDFs work
 
-**Status:** Proposed, built, waiting for the owner's review · **Date:** 2026-12-22 · Fills in [ADR-021](ADR-021-documents-and-controlled-files.md), decisions 6, 7, 9 and 10
+**Status:** Accepted, built · **Date:** 2026-12-22 · Fills in [ADR-021](ADR-021-documents-and-controlled-files.md), decisions 6, 7, 9 and 10
 
 ## Context
 

@@ -148,6 +148,20 @@
       "when": 1797947282888,
       "tag": "0020_frozen_document_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797949158469,
+      "tag": "0021_update_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797949159079,
+      "tag": "0022_update_decision_rules",
+      "breakpoints": true
     }
   ]
 }

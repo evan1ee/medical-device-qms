@@ -3,12 +3,13 @@ import { notFound } from 'next/navigation';
 import { Badge } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, lower, titleOf } from '../../../../lib/kinds.ts';
-import type { Listed } from '../../../../lib/types.ts';
+import type { Listed, Outdated } from '../../../../lib/types.ts';
 
 export default async function Records({ params, searchParams }: { params: Promise<{ kind: string }>; searchParams: Promise<{ find?: string | string[] }> }) {
   const kind = kindBySlug((await params).kind);
   if (!kind) notFound();
   const find = String((await searchParams).find ?? '').trim(), all = await get<Listed[]>(kind.slug), imported = all.some((r) => r.oldNumber !== null);
+  const outdated = new Set(kind.type === 'documents.document' ? (await get<Outdated[]>('documents/outdated')).map((d) => d.itemId) : []);
   const title = (r: Listed) => titleOf(kind, (r.open ?? r.released)!.content);
   const rows = all.filter((r) => [r.item.key, r.oldNumber ?? '', title(r)].some((t) => t.toLowerCase().includes(find.toLowerCase())));
   return (
@@ -22,7 +23,7 @@ export default async function Records({ params, searchParams }: { params: Promis
             <tbody>{rows.map((r) => { const { item, released, open } = r; return (
               <tr key={item.id}>
                 <td><Link href={`/items/${item.id}`}>{item.key}</Link></td>{imported && <td>{r.oldNumber}</td>}<td>{title(r)}</td>
-                <td>{released ? `Revision ${released.label}` : '–'}</td><td>{open ? <>Revision {open.label} <Badge code={open.status} /></> : '–'}</td>
+                <td>{released ? <>Revision {released.label}{outdated.has(item.id) && <> <Badge code="outdated" /></>}</> : '–'}</td><td>{open ? <>Revision {open.label} <Badge code={open.status} /></> : '–'}</td>
               </tr>); })}</tbody>
           </table>
         )}

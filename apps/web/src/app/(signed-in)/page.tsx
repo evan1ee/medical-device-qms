@@ -2,12 +2,12 @@ import Link from 'next/link';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
-import type { EvidenceLink, EvidenceSet, FileBlocks, Link as TraceLink, ListedRecord, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
+import type { EvidenceLink, EvidenceSet, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
@@ -31,6 +31,10 @@ export default async function Overview() {
       <section>
         <h2>Links that need a check</h2>
         {suspect.length + evidence.length === 0 ? <p className="soft">None.</p> : <ul>{suspect.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> depends on {l.upstreamKey}, which has changed</li>)}{evidence.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> relies on {l.recordKey}: {l.reasons.join('; ')}</li>)}</ul>}
+      </section>
+      <section>
+        <h2>Outdated documents</h2>
+        {outdated.length === 0 ? <p className="soft">None.</p> : <ul>{outdated.map((d) => <li key={d.itemId}><Link href={`/items/${d.itemId}`}>{d.key} {d.title}</Link>, revision {d.label}: {d.changes === 1 ? '1 record it shows has changed' : `${d.changes} records it shows have changed`}{d.openLabel && `. Revision ${d.openLabel} is in work`}</li>)}</ul>}
       </section>
       <section>
         <h2>Tests waiting for approval</h2>

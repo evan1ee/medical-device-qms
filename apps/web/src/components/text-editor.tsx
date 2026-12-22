@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseText, TextError, writeText, type PictureFile } from '../lib/text.ts';
 import type { TemplateBlock, TextBlock } from '../lib/types.ts';
 import { TextView } from './text.tsx';
@@ -12,8 +13,8 @@ function Area({ id, name, label, help, value, onChange, files }: { id: string; n
   const change = (edit: (selected: string) => string, wholeLines = false) => {
     const el = area.current!, end = wholeLines && value.indexOf('\n', el.selectionEnd) >= 0 ? value.indexOf('\n', el.selectionEnd) : wholeLines ? value.length : el.selectionEnd;
     const start = wholeLines ? value.lastIndexOf('\n', el.selectionStart - 1) + 1 : el.selectionStart, text = edit(value.slice(start, end));
-    onChange(value.slice(0, start) + text + value.slice(end));
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start, start + text.length); });
+    flushSync(() => onChange(value.slice(0, start) + text + value.slice(end))); // At once, so that text typed next cannot meet an old selection.
+    el.focus(); el.setSelectionRange(start, start + text.length);
   };
   const lines = (mark: (i: number) => string) => () => change((s) => s.split('\n').map((l, i) => `${mark(i)}${l.replace(/^(?:[-•]|\d{1,3}[.)])\s+/u, '')}`).join('\n'), true);
   const around = (mark: string) => () => change((s) => (s.trim() ? s.split('\n').map((l) => l.replace(/^(\s*)(.*?)(\s*)$/, (_, a: string, m: string, b: string) => (m ? `${a}${mark}${m}${mark}${b}` : l))).join('\n') : `${mark}text${mark}`));

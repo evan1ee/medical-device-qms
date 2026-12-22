@@ -1,6 +1,6 @@
 # ADR-021: How documents, templates and controlled files work
 
-**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
+**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
 
 ## Context
 
@@ -75,3 +75,15 @@ These follow from the decisions above. The owner accepted them.
 - **A person takes over a new template revision.** Texts keep their places. A text whose place is gone stays visible and blocks release (DOC-1).
 - **Pictures** may have up to 60 megapixels and need a caption.
 - **Fixed wording** cannot name records or show pictures, because it is the same for every product.
+
+## Details added while building part 3
+
+These follow from decision 8. The owner has not reviewed them yet.
+
+- **Only what the document shows counts.** The system compares the product, the tables and the revisions of records named in the text with today's released records. Drafts don't count. A change that is not visible in the document, such as a new description that no table shows, does not mark it.
+- **The mark is worked out each time,** not stored. It appears on the Overview, in the list of documents and on the document's page, which shows each difference beside the released text. The stored PDF is not changed and carries no mark.
+- **A decision keeps the data the person saw.** If the records changed after the page was opened, the decision is refused. It ends when the records change again, even back to earlier wording, because that is a new revision.
+- **If the records return exactly to what the document shows,** such as after a new record is withdrawn, the mark disappears by itself.
+- **A new design of a table's columns** in the software is not a change of the data.
+- **A newer template** does not mark a document as outdated. It is taken over with the next revision.
+- **A test whose evidence is in doubt** is listed under "Links that need a check", as before, and does not mark the document.

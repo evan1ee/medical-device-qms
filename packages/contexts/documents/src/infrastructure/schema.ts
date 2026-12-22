@@ -1,5 +1,6 @@
 import { index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { DocumentText } from '../domain/document.ts';
+import type { ShownState } from '../domain/changes.ts';
 import type { ShownData } from '../domain/shown.ts';
 import type { TemplateBlock } from '../domain/template.ts';
 
@@ -41,3 +42,13 @@ export const pinnedRevisions = documentsSchema.table('pinned_revisions', {
   frozenId: uuid('frozen_id').notNull().references(() => frozenDocuments.id),
   revisionId: uuid('revision_id').notNull(),
 }, (t) => [primaryKey({ columns: [t.frozenId, t.revisionId] }), index('pinned_revisions_revision').on(t.revisionId)]);
+
+/** A person decided that a released document needs no update, for exactly the data in `state` (DOC-6). */
+export const updateDecisions = documentsSchema.table('update_decisions', {
+  id: uuid().primaryKey(),
+  revisionId: uuid('revision_id').notNull(),
+  state: jsonb().$type<ShownState>().notNull(),
+  reason: text().notNull(),
+  decidedBy: uuid('decided_by').notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('update_decisions_revision').on(t.revisionId)]);

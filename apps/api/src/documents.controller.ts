@@ -13,6 +13,7 @@ const prose = <R extends z.ZodType>(runs: R) => [z.strictObject({ type: z.litera
 const fixed = z.array(z.discriminatedUnion('type', [...prose(styled)])).max(500);
 const text = z.array(z.discriminatedUnion('type', [...prose(run), z.strictObject({ type: z.literal('picture'), fileId: id, caption: line })])).max(500);
 
+const decision = z.strictObject({ basedOn: z.string().max(200), reason: main });
 const template = z.strictObject({ name: main, purpose: optional, blocks: z.array(z.discriminatedUnion('type', [
   z.strictObject({ id: id.nullable(), type: z.literal('heading'), text: line, level: z.union([z.literal(1), z.literal(2)]) }),
   z.strictObject({ id: id.nullable(), type: z.literal('fixed'), content: fixed }),
@@ -40,6 +41,9 @@ export class DocumentsController extends RecordRoutes {
   @Post('documents') createDocument(@CurrentSession() u: Session, @Body({ schema: document }) b: z.infer<typeof document>) { return this.s.documents.create(u.actor, b); }
   @Put('documents/drafts/:id') @HttpCode(204) editDocument(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: documentEdit }) b: z.infer<typeof documentEdit>) { return this.s.documents.edit(u.actor, r, b.content, b.basedOn, b.reason); }
   /** One revision as it reads. */
+  @Get('documents/outdated') outdated() { return this.s.uow.read((db) => this.s.documents.outdated(db)); }
+  @Get('documents/revisions/:id/updates') updates(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.documents.updates(db, r)); }
+  @Post('documents/revisions/:id/updates/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.noUpdateNeeded(tx, r, b)); }
   @Get('documents/revisions/:id/outline') outline(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.documents.outline(db, r)); }
 
   /** PDFs. A document that waits for signatures is opened only through its package. */

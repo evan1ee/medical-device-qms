@@ -147,6 +147,70 @@ describe('REL-4, DOC-4: a released document pins exactly what it shows', () => {
   });
 });
 
+describe('DOC-5, DOC-6: outdated documents', () => {
+  const list = async () => (await read((db) => documents.outdated(db))).map((d) => d.key), updates = (id: string) => read((db) => documents.updates(db, id));
+  const decide = (id: string, basedOn: string, reason = 'Only wording') => run((tx) => documents.noUpdateNeeded(tx, id, { basedOn, reason }));
+  async function released(...content: TextBlock[]) { const s = await setup(), d = await s.write(...(content.length ? content : [p({ text: 'All' })])), id = await w.pack([d.revisionId]); await submit(id); await signAll(id); await w.release(id); return { ...s, d }; }
+  const changeHazard = async (itemId: string, rationale: string) => {
+    const next = await w.revise(itemId);
+    await run(async (tx) => risk.hazards.edit(tx, next, { ...(await risk.hazards.load(tx.db, next)), rationale }, (await w.items.revision(tx.db, next)).contentHash));
+    return async () => { await w.releaseAll(await w.pack([next], 'change', change)); };
+  };
+
+  test('DOC-5: released changes mark the document, drafts do not, and the document stays valid', async () => {
+    const s = await released();
+    expect(await updates(s.d.revisionId)).toMatchObject({ outdated: false, changes: [] });
+    const release = await changeHazard(s.spare.itemId, 'Passive device'), extra = await s.newHazard({ name: 'Noise' });
+    expect(await list()).not.toContain(s.d.key);
+    await release();
+    expect(await list()).toContain(s.d.key);
+    expect((await updates(s.d.revisionId)).changes).toEqual([{ place: 'Hazards', record: s.spare.key, kind: 'changed', details: [expect.objectContaining({ name: 'Number' }), { name: 'Applies to the product', before: 'No. No energy source', after: 'No. Passive device' }] }]);
+    await w.releaseAll(await w.pack([extra.revisionId])); // A record that fits the rule counts too.
+    expect((await updates(s.d.revisionId)).changes.map((c) => [c.record, c.kind])).toEqual([[s.spare.key, 'changed'], [extra.key, 'added']]);
+    expect(await w.status(s.d.revisionId)).toBe('released');
+    expect((await documents.pdf(s.d.revisionId)).bytes.length).toBeGreaterThan(1000);
+
+    // An updated revision ends it.
+    const next = await w.revise(s.d.itemId), id = await w.pack([next], 'change', change);
+    expect((await read((db) => documents.outdated(db))).find((d) => d.key === s.d.key)?.openLabel).toBe('B');
+    await submit(id); await signAll(id); await w.release(id);
+    expect(await list()).not.toContain(s.d.key);
+    await expect(updates(s.d.revisionId)).rejects.toThrow(/only a released document/);
+  });
+
+  test('DOC-6: a decision needs a reason, covers only what the person saw, and is permanent', async () => {
+    const s = await released();
+    await expect(decide(s.d.revisionId, (await updates(s.d.revisionId)).basedOn)).rejects.toThrow(/not outdated/);
+    await (await changeHazard(s.spare.itemId, 'Second text'))();
+    const seen = (await updates(s.d.revisionId)).basedOn;
+    await expect(decide(s.d.revisionId, seen, '  ')).rejects.toMatchObject({ rule: 'DOC-6' });
+    await (await changeHazard(s.spare.itemId, 'Third text'))();
+    await expect(decide(s.d.revisionId, seen)).rejects.toThrow(/changed again after you opened/);
+    await decide(s.d.revisionId, (await updates(s.d.revisionId)).basedOn);
+    expect(await list()).not.toContain(s.d.key);
+    expect(await updates(s.d.revisionId)).toMatchObject({ outdated: false, changes: [{ record: s.spare.key }], decisions: [{ reason: 'Only wording' }] }); // Still visible.
+
+    await (await changeHazard(s.spare.itemId, 'Fourth text'))();
+    expect(await list()).toContain(s.d.key);
+    await (await changeHazard(s.spare.itemId, 'Third text'))(); // Same words, but a new revision that nobody judged.
+    expect(await list()).toContain(s.d.key);
+    await expect(w.db.owner.query('update documents.update_decisions set reason = $1', ['x'])).rejects.toThrow(/permanent/);
+    await expect(w.db.owner.query(`insert into documents.update_decisions (id, revision_id, state, reason, decided_by) values (gen_random_uuid(), $1, '{}', 'x', gen_random_uuid())`, [s.spare.revisionId])).rejects.toThrow(/DOC-6/);
+  });
+
+  test('DOC-5: a record named only in the text counts, also when it is withdrawn', async () => {
+    const other = await w.draft('sample.requirement');
+    await w.releaseAll(await w.pack([other.revisionId]));
+    const s = await released(p({ text: 'See ' }, { record: other.key }));
+    await w.releaseAll(await w.pack([await w.revise(other.itemId)], 'change', change));
+    expect((await updates(s.d.revisionId)).changes).toEqual([{ place: 'Text', record: other.key, kind: 'changed', details: [{ name: 'Named in the text', before: 'revision A', after: 'revision B' }] }]);
+    const id = await w.pack([], 'change', change);
+    await run((tx) => w.packages.addWithdrawal(tx, id, other.itemId, 'Not needed'));
+    await w.releaseAll(id);
+    expect((await updates(s.d.revisionId)).changes[0]!.details[0]!.after).toBe('no longer in force');
+  });
+});
+
 describe('PDF files', () => {
   test('a draft copy is marked on every page and keeps no private details of a photo', async () => {
     const s = await setup(), secret = Buffer.from('tEXtGPS 48.1371 N'), png = samplePng(40, 30), { crc32 } = await import('node:zlib'), part = Buffer.alloc(secret.length + 8);

@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { samplePng } from '@qms/testing';
-import { documentPage, documentProblems, isEmpty, outline, readPicture, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
+import { changesBetween, documentPage, documentProblems, isEmpty, outline, readPicture, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
 
 const p = (text: string): TextBlock & { type: 'paragraph' } => ({ type: 'paragraph', runs: [{ text, bold: false, italic: false }] });
 const template: Template = { name: 'Report', purpose: '', blocks: [
@@ -91,5 +91,29 @@ describe('private details of a photo are left out of the PDF copy', () => {
     const png = samplePng(4, 3), body = Buffer.concat([Buffer.from('tEXt'), Buffer.from(secret)]), part = Buffer.alloc(body.length + 8);
     part.writeUInt32BE(secret.length, 0); body.copy(part, 4); part.writeUInt32BE(crc32(body), body.length + 4);
     expect(Buffer.from(withoutPrivateDetails(Buffer.concat([png.subarray(0, 33), part, png.subarray(33), Buffer.from(secret)])))).toEqual(png);
+  });
+});
+
+describe('DOC-5: only a change of the shown data makes a document outdated', () => {
+  const table = (rows: string[][], titles = ['Number', 'Name', 'Rule']) => ({ product: 'P', names: {}, tables: { t: { name: 'Hazards', wide: false, columns: titles.map((title) => ({ title, width: 10 })), rows } } });
+  const a = ['HZ-001\nrevision A', 'Heat', 'x'], b = ['HZ-002\nrevision A', 'Noise', 'y'];
+  test('added, removed and changed records are told apart, whatever their order', () => {
+    expect(changesBetween(table([a, b]), table([b, a]))).toEqual([]);
+    expect(changesBetween(table([a]), table([b, ['HZ-001\nrevision B', 'Heat', 'z']]))).toEqual([
+      { place: 'Hazards', record: 'HZ-001', kind: 'changed', details: [{ name: 'Number', before: a[0], after: 'HZ-001\nrevision B' }, { name: 'Rule', before: 'x', after: 'z' }] },
+      { place: 'Hazards', record: 'HZ-002', kind: 'added', details: [] }]);
+    expect(changesBetween(table([a, b]), table([b])).map((c) => [c.record, c.kind])).toEqual([['HZ-001', 'removed']]);
+  });
+  test('a record with several rows names the row, and its new revision only once', () => {
+    const plan = (revision: string, ...rules: string[]) => table(rules.map((r, i) => [`RP-001\nrevision ${revision}`, `Severity ${i + 1}`, r]));
+    expect(changesBetween(plan('A', '1', '2'), plan('B', '1', '3', '4'))[0]!.details.map((d) => [d.name, d.after])).toEqual([['Number', 'RP-001\nrevision B'], ['Severity 2: Rule', '3'], ['Number', 'RP-001\nrevision B'], ['Name', 'Severity 3'], ['Severity 3: Rule', '4']]);
+  });
+  test('redesigned columns are no change, but a new revision still is', () => {
+    expect(changesBetween(table([a]), table([['HZ-001\nrevision A', 'Other text']], ['Number', 'Text']))).toEqual([]);
+    expect(changesBetween(table([a]), table([['HZ-001\nrevision B', 'Other text']], ['Number', 'Text']))).toHaveLength(1);
+  });
+  test('the product and records named in the text count', () => {
+    const state = (product: string, names: Record<string, string>) => ({ product, tables: {}, names });
+    expect(changesBetween(state('P', { 'DI-001': 'revision A' }), state('Q', {})).map((c) => c.details[0]!.after)).toEqual(['Q', 'no longer in force']);
   });
 });

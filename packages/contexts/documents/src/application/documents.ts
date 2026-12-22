@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import { checkFiles, contentHash, ControlledContent, DomainError, ensure, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, type UnitOfWork } from '@qms/kernel';
+import { checkFiles, contentHash, ControlledContent, DomainError, ensure, filesById, findByNumber, found, releasesOf, revisionLabel, sha256Of, type Actor, type ApprovalClass, type Db, type DocumentTable, type EvidenceFiles, type FileStore, type ItemService, type PackageService, type RecordService, type ShownRevision, type Tx, userId, type UnitOfWork } from '@qms/kernel';
+import { changesBetween, stateOf, type Change, type ShownState } from '../domain/changes.ts';
 import { allPictures, allRecords, documentProblems, outline, type Document, type DocumentText } from '../domain/document.ts';
 import { documentPage, signaturePage, type Page } from '../domain/layout.ts';
 import { maxPixels, readPicture, withoutPrivateDetails, type PictureInfo } from '../domain/picture.ts';
 import type { ShownData } from '../domain/shown.ts';
 import { placesOf, tablesOf, templateProblems, type Template, type TemplateBlock } from '../domain/template.ts';
 import { isEmpty } from '../domain/text.ts';
-import { documents, frozenDocuments, pinnedRevisions, templates } from '../infrastructure/schema.ts';
+import { documents, frozenDocuments, pinnedRevisions, templates, updateDecisions } from '../infrastructure/schema.ts';
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> & { id: string | null } : never;
 /** New parts of a template have no identifier yet. */
@@ -20,6 +21,8 @@ export interface PdfPrinter { print(page: Page): Promise<Uint8Array> }
 type Frozen = typeof frozenDocuments.$inferSelect;
 type Live = { shown: ShownData; pins: ShownRevision[]; problems: string[]; hash: string };
 type Prepared = Pick<Frozen, 'id' | 'sha256' | 'size' | 'shownHash'> & { contentHash: string };
+/** Rows already read in the same transaction, so that several documents of a product need them only once. */
+type KnownRows = Map<string, Awaited<ReturnType<DocumentTable['rows']>>>;
 type Pdf = { name: string; bytes: Uint8Array };
 type Dependencies = {
   items: ItemService; records: RecordService; packages: PackageService; uow: UnitOfWork; files: Pick<EvidenceFiles, 'download'>; tables: DocumentTable[];
@@ -123,13 +126,15 @@ export class Documents {
   /** The tables Quality can put into a template. */
   tables(): { id: string; name: string }[] { return this.#d.tables.map(({ id, name }) => ({ id, name })); }
   /** What the document shows once its package is released, and every exact revision this comes from. */
-  async #live(db: Db, revisionId: string, packageId: string | null): Promise<Live> {
+  async #live(db: Db, revisionId: string, packageId: string | null, { releasedOnly = false, known = new Map() }: { releasedOnly?: boolean; known?: KnownRows | undefined } = {}): Promise<Live> {
     const doc = await this.documents.load(db, revisionId), revision = await this.#items.revision(db, revisionId), pins = new Map<string, ShownRevision>(), problems = new Set<string>();
     const pin = (s: ShownRevision) => { pins.set(s.revisionId, s); if (!s.inForce) problems.add(`${s.key} is neither released nor in this package`); };
     const product = await this.#items.shownWith(db, doc.productItemId, packageId), shown: ShownData = { product: '', tables: {}, names: {}, history: [] };
     if (product) { pin(product); shown.product = `${product.key} ${await this.#d.productName(db, product.revisionId)}, revision ${product.label}`; }
     for (const b of tablesOf(await this.templates.load(db, doc.templateRevisionId))) {
-      const { name, wide, columns, whenEmpty, rows } = this.#table(b.table), all = await rows(db, { productItemId: doc.productItemId, packageId });
+      const { name, wide, columns, whenEmpty, rows } = this.#table(b.table), of = `${b.table} ${doc.productItemId} ${packageId}`, found = known.get(of) ?? await rows(db, { productItemId: doc.productItemId, packageId });
+      known.set(of, found);
+      const all = releasedOnly ? found.filter((r) => r.shows.every((s) => s.inForce)) : found;
       if (all.length === 0 && whenEmpty) problems.add(whenEmpty);
       for (const r of all) { r.shows.forEach(pin); r.problems?.forEach((p) => problems.add(p)); }
       shown.tables[b.id] = { name, wide, columns, rows: all.map((r) => r.cells) };
@@ -138,7 +143,7 @@ export class Documents {
       const named = await findByNumber(db, key);
       if (named?.kind === 'item') {
         const s = await this.#items.shownWith(db, named.id, packageId);
-        if (s) { pin(s); shown.names[key] = `revision ${s.label}`; } else problems.add(`the text names ${key}, which is no longer in force`);
+        if (s && (s.inForce || !releasedOnly)) { pin(s); shown.names[key] = `revision ${s.label}`; } else problems.add(`the text names ${key}, which is no longer in force`);
       } else if (named) {
         const version = (await this.#d.records.record(db, named.id)).cancelledAt ? undefined : await this.#d.records.lastComplete(db, named.id);
         if (version) shown.names[key] = `version ${version.number}`; else problems.add(`the text names ${key}, which is not signed`);
@@ -152,6 +157,42 @@ export class Documents {
     const { problems, hash } = await this.#live(db, revisionId, await this.#packageOf(db, revisionId));
     if ((await this.#items.revision(db, revisionId)).status !== 'in_review') return problems;
     return (await this.#frozen(db, revisionId))?.shownHash === hash ? problems : [...problems, 'records it shows changed after its PDF was made; return the package and submit it again (REL-4)'];
+  }
+
+  // --- Outdated documents (ADR-021, decision 8) ---
+  /** What a reader would find today. Records that were never released do not count yet. */
+  async #today(db: Db, revisionId: string, known?: KnownRows): Promise<ShownState> { return stateOf((await this.#live(db, revisionId, null, { releasedOnly: true, known })).shown); }
+  async #updates(db: Db, revisionId: string, known?: KnownRows) {
+    const frozen = found(await this.#frozen(db, revisionId), 'PDF'), today = await this.#today(db, revisionId, known), changes: Change[] = changesBetween(stateOf(frozen.shown), today);
+    const decisions = await db.select().from(updateDecisions).where(eq(updateDecisions.revisionId, revisionId)).orderBy(desc(updateDecisions.decidedAt)), last = decisions[0];
+    return { today, changes, decisions, outdated: changes.length > 0 && !(last && changesBetween(last.state, today).length === 0) };
+  }
+  /** How a released document differs from the records of today, and what was decided about it. `basedOn` identifies what the person sees. */
+  async updates(db: Db, revisionId: string) {
+    ensure((await this.#items.revision(db, revisionId)).status === 'released', 'only a released document can be outdated');
+    const { today, decisions, ...rest } = await this.#updates(db, revisionId);
+    return { ...rest, basedOn: contentHash(today), decisions: decisions.map(({ id, reason, decidedBy, decidedAt }) => ({ id, reason, decidedBy, decidedAt })) };
+  }
+  /** Released documents whose data changed and that nobody has dealt with (DOC-5). */
+  async outdated(db: Db): Promise<{ itemId: string; revisionId: string; key: string; label: string; title: string; changes: number; openLabel: string | null }[]> {
+    const known: KnownRows = new Map(), all = [];
+    for (const { item, released, open } of await this.documents.list(db)) {
+      if (!released) continue;
+      const { outdated, changes } = await this.#updates(db, released.id, known);
+      if (outdated) all.push({ itemId: item.id, revisionId: released.id, key: item.key, label: released.label, title: (released.content as unknown as Document).title, changes: changes.length, openLabel: open?.label ?? null });
+    }
+    return all;
+  }
+  /** Any author can decide this, as for a changed link. It covers only the data the person saw; a later change marks the document again (DOC-6). */
+  async noUpdateNeeded(tx: Tx, revisionId: string, { basedOn, reason }: { basedOn: string; reason: string }): Promise<void> {
+    const decidedBy = userId(tx), revision = await this.#items.revision(tx.db, revisionId);
+    ensure(reason.trim(), 'a reason is required', 'DOC-6');
+    ensure(revision.status === 'released', 'only a released document can be outdated');
+    const { today, outdated, changes } = await this.#updates(tx.db, revisionId);
+    ensure(contentHash(today) === basedOn, 'the records changed again after you opened this page; read the changes again', 'DOC-6');
+    ensure(outdated, 'this document is not outdated');
+    await tx.db.insert(updateDecisions).values({ id: randomUUID(), revisionId, state: today, reason, decidedBy });
+    await tx.audit({ action: 'no update needed', objectType: 'item', objectId: revision.itemId, after: { revisionId, stateHash: basedOn, changes }, reason });
   }
 
   // --- PDFs (ADR-022) ---

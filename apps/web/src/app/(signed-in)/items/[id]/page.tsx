@@ -3,11 +3,12 @@ import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Fields, Reason, type MappingChoices } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
 import { DocumentView } from '../../../../components/text.tsx';
+import { DocumentUpdates } from '../../../../components/updates.tsx';
 import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating, Outline } from '../../../../lib/types.ts';
+import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating, Outline, Person, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
 /** The two belong together: the PDF cannot contain signatures that were given after it was made. */
@@ -38,6 +39,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     mapping = { ratings, plan: plan?.released ? { id: plan.released.id, name: `${plan.item.key}, revision ${plan.released.label}`, content: plan.released.content } : undefined };
   }
   const outlines = new Map(item.type === 'documents.document' ? await Promise.all([open, released].filter((r) => r !== undefined).map(async (r) => [r.id, await get<Outline>(`documents/revisions/${r.id}/outline`)] as const)) : []);
+  const [updates, people] = item.type === 'documents.document' && released ? await Promise.all([get<Updates>(`documents/revisions/${released.id}/updates`), get<Person[]>('users')]) : [];
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
   const linksOf = (revisionId?: string) => links.upstream.filter((l) => l.dependentRevisionId === revisionId);
 
@@ -63,13 +65,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       )}
       {released && (
         <section>
-          <h2>Revision {released.label} <Badge code="released" /></h2>
+          <h2>Revision {released.label} <Badge code="released" />{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
           <SourceView source={released.source} />
           <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
           {!open && !item.heldByPackageId && <div className="after"><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: item.id }} /></div>}
         </section>
       )}
 
+      {released && updates && <DocumentUpdates revisionId={released.id} label={released.label} updates={updates} people={people!} draft={open?.label} />}
       {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2>
         {r!.status === 'draft' ? <p><a href={`/pdfs/drafts/${r!.id}`} target="_blank">Open as PDF, marked as draft</a></p> : r!.status === 'in_review' ? <p>Its PDF waits for signatures. Open it from <Link href={`/packages/${outlines.get(r!.id)!.frozen!.packageId}`}>its package</Link>.</p> : <ReleasedPdf revisionId={r!.id} />}
         <DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}

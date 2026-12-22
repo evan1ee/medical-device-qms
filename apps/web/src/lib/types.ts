@@ -66,6 +66,12 @@ export type TextBlock = { type: 'paragraph'; runs: Run[] } | { type: 'list'; num
 export type Place = { id: string; type: 'text'; label: string; help: string; required: boolean };
 export type TemplateBlock = { id: string; type: 'heading'; text: string; level: 1 | 2 } | { id: string; type: 'fixed'; content: TextBlock[] } | { id: string; type: 'table'; table: string } | Place;
 export type DocumentText = { blockId: string; label: string; content: TextBlock[] };
+export type Outdated = { itemId: string; revisionId: string; key: string; label: string; title: string; changes: number; openLabel: string | null };
+/** How a released document differs from the records of today. */
+export type Updates = {
+  outdated: boolean; basedOn: string; decisions: { id: string; reason: string; decidedBy: string; decidedAt: string }[];
+  changes: { place: string; record: string; kind: 'added' | 'removed' | 'changed'; details: { name: string; before: string; after: string }[] }[];
+};
 export type Outline = {
   /** The PDF fixed at submission. Null for a draft. */
   frozen: { packageId: string; sha256: string } | null;

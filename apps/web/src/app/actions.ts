@@ -132,6 +132,7 @@ const evidence = (d: Data) => { const [recordId, evidenceHash] = text(d, 'eviden
 export async function addEvidence(_: FormState, d: Data) { return attempt(async () => { await api('POST', 'evidence-links', { dependentRevisionId: text(d, 'revisionId'), ...evidence(d) }); }); }
 export async function assessEvidence(_: FormState, d: Data) { return attempt(() => api('POST', `evidence-links/${text(d, 'linkId')}/assessments`, { evidenceHash: text(d, 'evidenceHash'), rationale: text(d, 'rationale') })); }
 export async function removeEvidence(_: FormState, d: Data) { return attempt(() => api('POST', `evidence-links/${text(d, 'linkId')}/removal`, { reason: text(d, 'reason') })); }
+export async function noUpdateNeeded(_: FormState, d: Data) { return attempt(() => api('POST', `documents/revisions/${text(d, 'revisionId')}/updates/decisions`, { basedOn: text(d, 'basedOn'), reason: text(d, 'reason') })); }
 export async function considerRisks(_: FormState, d: Data) { return attempt(async () => { await api('POST', `risk-evaluations/drafts/${text(d, 'revisionId')}/consideration`, { rationale: text(d, 'rationale') }); }); }
 
 /** Rows of a form table, one array per column. Rows without a value in the first column are left out. */
