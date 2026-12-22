@@ -4,9 +4,9 @@ import { ensure, found } from '../domain/errors.ts';
 import type { Json } from '../domain/hash.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 import type { ItemService } from './items.ts';
-import type { ItemTypeHandler } from './ports.ts';
+import type { Fact, ItemTypeHandler } from './ports.ts';
 
-export type Content = { [field: string]: string | number | boolean | null };
+export type Content = { [field: string]: string | number | boolean | null | string[] | number[] };
 /** A field that names another item without a trace link, such as the product a requirement belongs to. */
 export type Reference = { field: string; type: string; label: string };
 
@@ -24,34 +24,43 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #references: Reference[];
   readonly #problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
 
+  readonly #normalize: (content: C) => C;
+  readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
+
   constructor(items: ItemService, options: {
     type: string; prefix: string; approvalClass: ItemTypeHandler['approvalClass']; table: PgTable; references?: Reference[];
     problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
+    /** Brings entered content into a consistent form before it is stored. */
+    normalize?: (content: C) => C;
+    facts?: (content: C, db: Db, revisionId: string) => Promise<Fact[]>;
   }) {
     this.type = options.type; this.approvalClass = options.approvalClass;
     this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
     this.#revisionId = this.#column('revisionId');
+    this.#normalize = options.normalize ?? ((content) => content);
+    const facts = options.facts;
+    if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
     items.register(this);
   }
 
   async create(tx: Tx, content: C): Promise<{ itemId: string; revisionId: string; key: string }> {
     await this.#checkReferences(tx.db, content);
     const key = await this.#items.nextKey(tx, this.#prefix);
-    return { key, ...(await this.#items.create(tx, { type: this.type, key }, (revisionId) => this.#insert(tx, revisionId, content))) };
+    return { key, ...(await this.#items.create(tx, { type: this.type, key }, (revisionId) => this.#insert(tx, revisionId, this.#normalize(content)))) };
   }
   /** `basedOn` is the hash of the content the editor saw, so nobody silently overwrites someone else's edit. */
   async edit(tx: Tx, revisionId: string, content: C, basedOn: string, reason?: string): Promise<void> {
     const item = await this.#items.item(tx.db, (await this.#items.revision(tx.db, revisionId)).itemId);
     ensure(item.type === this.type, `${item.key} is a different kind of record`);
     await this.#checkReferences(tx.db, content);
-    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set(content as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
+    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set(this.#normalize(content) as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
   }
   list(db: Db) { return this.#items.list(db, this.type); }
 
-  async loadContent(db: Db, revisionId: string): Promise<Json> { return this.#load(db, revisionId); }
-  async copyContent(tx: Tx, from: string, to: string): Promise<void> { await this.#insert(tx, to, await this.#load(tx.db, from)); }
+  async loadContent(db: Db, revisionId: string): Promise<Json> { return this.load(db, revisionId); }
+  async copyContent(tx: Tx, from: string, to: string): Promise<void> { await this.#insert(tx, to, await this.load(tx.db, from)); }
   async releaseProblems(db: Db, revisionId: string): Promise<string[]> {
-    const content = await this.#load(db, revisionId), problems = [...(await this.#problems(content, db, revisionId))];
+    const content = await this.load(db, revisionId), problems = [...(await this.#problems(content, db, revisionId))];
     for (const r of this.#references) {
       const target = content[r.field];
       if (typeof target === 'string' && !(await this.#items.inForceWith(db, target, revisionId))) problems.push(`its ${r.label} ${(await this.#items.item(db, target)).key} is neither released nor in this package`);
@@ -64,7 +73,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     return [...new Set(ids)];
   }
 
-  async #load(db: Db, revisionId: string): Promise<C> {
+  async load(db: Db, revisionId: string): Promise<C> {
     const [row] = await db.select().from(this.#table).where(eq(this.#revisionId, revisionId));
     const { revisionId: _, ...content } = found(row, 'content') as Content;
     return content as C;

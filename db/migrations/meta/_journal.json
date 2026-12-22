@@ -29,6 +29,20 @@
       "when": 1797928074143,
       "tag": "0003_design_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797928804574,
+      "tag": "0004_risk_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797928805174,
+      "tag": "0005_risk_rules",
+      "breakpoints": true
     }
   ]
 }

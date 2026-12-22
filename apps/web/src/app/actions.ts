@@ -45,7 +45,15 @@ export async function signOut() {
 function contentFrom(kind: Kind, d: Data): Content {
   return Object.fromEntries(kind.fields.map((f) => {
     const value = text(d, f.name).trim();
-    return [f.name, value === '' && (f.input === 'number' || f.input === 'parts') ? null : f.input === 'number' ? value.replace(',', '.') : value];
+    switch (f.input) {
+      case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
+      case 'record': return [f.name, value || null];
+      case 'rating': return [f.name, value === '' ? null : Number(value)];
+      case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
+      case 'probabilities': return [f.name, d.getAll(f.name).map(Number)]; // One entry per table cell, in order.
+      case 'acceptability': return [f.name, d.getAll(f.name).map(String)];
+      default: return [f.name, value];
+    }
   }));
 }
 const kindOf = (d: Data) => { const kind = kindBySlug(text(d, 'kind')); if (!kind) throw new Refusal('Unknown kind of record.'); return kind; };
@@ -60,7 +68,10 @@ export async function revise(_: FormState, d: Data) { return attempt(async () =>
 export async function discard(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/discard`, { reason: text(d, 'reason') })); }
 
 const seen = (d: Data) => { const [upstreamRevisionId, upstreamHash] = text(d, 'upstream').split('|'); return { upstreamRevisionId, upstreamHash, rationale: text(d, 'rationale') }; };
-export async function addLink(_: FormState, d: Data) { return attempt(async () => { await api('POST', 'links', { type: text(d, 'type'), dependentRevisionId: text(d, 'revisionId'), ...seen(d) }); }); }
+export async function addLink(_: FormState, d: Data) { return attempt(async () => {
+    const [type, upstreamRevisionId, upstreamHash] = text(d, 'upstream').split('|');
+    await api('POST', 'links', { type, dependentRevisionId: text(d, 'revisionId'), upstreamRevisionId, upstreamHash, rationale: text(d, 'rationale') });
+  }); }
 export async function assessLink(_: FormState, d: Data) { return attempt(() => api('POST', `links/${text(d, 'linkId')}/assessments`, seen(d))); }
 export async function removeLink(_: FormState, d: Data) { return attempt(() => api('POST', `links/${text(d, 'linkId')}/removal`, { reason: text(d, 'reason') })); }
 

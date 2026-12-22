@@ -1,12 +1,12 @@
 import 'server-only';
 import { get } from './api.ts';
+import { lookupFields, type LookupName } from './kinds.ts';
 import type { Listed } from './types.ts';
 
 export type Option = { value: string; text: string };
-export type Lookups = { products: Option[]; parts: Option[] };
+export type Lookups = Record<LookupName, Option[]>;
 
-const options = (rows: Listed[], field: string) => rows.map(({ item, open, released }) => ({ value: item.id, text: `${item.key} ${(open ?? released)?.content[field] ?? ''}` }));
 export async function lookups(): Promise<Lookups> {
-  const [products, parts] = await Promise.all([get<Listed[]>('products'), get<Listed[]>('parts')]);
-  return { products: options(products, 'name'), parts: options(parts, 'partNumber') };
+  const read = async ([name, field]: [string, string]) => [name, (await get<Listed[]>(name)).map(({ item, open, released }) => ({ value: item.id, text: `${item.key} ${(open ?? released)?.content[field] ?? ''}` }))];
+  return Object.fromEntries(await Promise.all(Object.entries(lookupFields).map(read))) as Lookups;
 }

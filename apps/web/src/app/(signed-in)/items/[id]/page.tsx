@@ -4,7 +4,7 @@ import { Badge, ContentView, Fields, Reason } from '../../../../components/conte
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kindByType, label, time } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, History, Link as TraceLink, Listed } from '../../../../lib/types.ts';
+import type { AuditEntry, Content, History, Link as TraceLink, Listed } from '../../../../lib/types.ts';
 import { addLink, assessLink, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,8 +13,17 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const kind = kindByType(item.type);
   const open = revisions.find((r) => ['draft', 'in_review'].includes(r.status)), released = revisions.find((r) => r.status === 'released');
   const current = open ?? released ?? revisions[0]!, draft = open?.status === 'draft' ? open : undefined;
-  const upstreamKind = kind?.link ? kindBySlug(kind.link.to) : undefined;
-  const candidates = draft && upstreamKind ? await get<Listed[]>(upstreamKind.slug) : [];
+  const targets = kind?.links ?? [];
+  const candidates = draft ? await Promise.all(targets.map((t) => get<Listed[]>(t.to))) : [];
+  const lines = item.type === 'risk.fmea' ? (await get<Listed[]>('fmea-lines')).filter((l) => (l.open ?? l.released)!.content.fmeaItemId === item.id) : [];
+  // Ratings are chosen from the Risk Plan revision this line is judged under, or else from the product's plan.
+  let scales: Content | undefined;
+  if (draft && item.type === 'risk.fmea_line') {
+    const [plans, fmeas] = await Promise.all([get<Listed[]>('risk-plans'), get<Listed[]>('fmeas')]);
+    const fmea = fmeas.find((x) => x.item.id === draft.content.fmeaItemId), link = links.upstream.find((l) => l.dependentRevisionId === draft.id && l.type === 'evaluated_under');
+    const plan = plans.find((x) => (link ? x.item.id === link.upstreamItemId : (x.released ?? x.open)!.content.productItemId === (fmea?.open ?? fmea?.released)?.content.productItemId));
+    scales = ([plan?.released, plan?.open].find((r) => r && r.id === link?.lastAssessment?.revisionId) ?? plan?.released ?? plan?.open)?.content;
+  }
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
   const linksOf = (revisionId?: string) => links.upstream.filter((l) => l.dependentRevisionId === revisionId);
 
@@ -31,26 +40,35 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
           {draft && kind ? (
             // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
-            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ kind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} /></ActionForm>
-          ) : <ContentView type={item.type} content={open.content} previous={released?.content} names={names} />}
+            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ kind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} /></ActionForm>
+          ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
+          {draft && draft.facts.length > 0 && <dl className="after">{draft.facts.map((x) => <div key={x.label} className="fact"><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>}
           {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" quiet hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
         </section>
       )}
       {released && (
         <section>
           <h2>Revision {released.label} <Badge code="released" /></h2>
-          <ContentView type={item.type} content={released.content} names={names} />
+          <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
           {!open && !item.heldByPackageId && <div className="after"><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: item.id }} /></div>}
         </section>
       )}
 
-      {kind?.link && [open, released].filter((r) => r !== undefined).map((r) => (
+      {lines.length > 0 && (
+        <section className="scroll">
+          <h2>Lines</h2>
+          <table><thead><tr><th>Number</th><th>Function or step</th><th>Hazardous situation</th><th>Harm</th><th>Residual risk</th></tr></thead>
+            <tbody>{lines.map((l) => { const r = (l.open ?? l.released)!; return <tr key={l.item.id}><td><Link href={`/items/${l.item.id}`}>{l.item.key}</Link></td><td>{String(r.content.functionOrStep)}</td><td>{String(r.content.hazardousSituation)}</td><td>{String(r.content.harm)}</td><td>{r.content.classification === 'quality_only' ? 'Quality only' : r.facts.at(-1)?.value.split('\n')[0]}</td></tr>; })}</tbody></table>
+        </section>
+      )}
+
+      {targets.length > 0 && [open, released].filter((r) => r !== undefined).map((r) => (
         <section key={r.id}>
-          <h2>{upstreamKind!.many} for revision {r.label}</h2>
+          <h2>Links of revision {r.label}</h2>
           {linksOf(r.id).length === 0 && <p className="soft">None linked.</p>}
           {linksOf(r.id).map((l) => (
             <div key={l.id} className="field">
-              <span><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</span>
+              <span>{label(l.type)} <Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</span>
               {r.status !== 'in_review' && (
                 <details open={l.state === 'suspect'}>
                   <summary>Check this link</summary>
@@ -70,10 +88,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {r === draft && (
             <details open={linksOf(r.id).length === 0}>
               <summary>Add a link</summary>
-              <ActionForm action={addLink} submit="Add link" hidden={{ type: kind.link!.type, revisionId: r.id }}>
-                <div className="field"><label htmlFor="upstream">{kind.link!.label}</label><select id="upstream" name="upstream" required>
+              <ActionForm action={addLink} submit="Add link" hidden={{ revisionId: r.id }}>
+                <div className="field"><label htmlFor="upstream">Link to</label><select id="upstream" name="upstream" required>
                   <option value="">Choose…</option>
-                  {candidates.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {String(u.content[upstreamKind!.title]).slice(0, 80)}</option>] : [])))}
+                  {targets.map((t, i) => <optgroup key={t.to} label={t.label}>{candidates[i]!.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${t.type}|${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {String(u.content[kindBySlug(t.to)!.title]).slice(0, 80)}</option>] : [])))}</optgroup>)}
                 </select></div>
                 <Reason id="rationale" name="rationale" text="Why it is right" />
               </ActionForm>
@@ -86,7 +104,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       <section>
         <h2>History</h2>
-        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><ContentView type={item.type} content={r.content} names={names} /></details>)}
+        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
         <details>
           <summary>Audit trail ({audit.length})</summary>
           <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Reason</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{time(a.at)}</td><td>{a.actorName}</td><td>{label(a.action)}</td><td>{a.reason}</td></tr>)}</tbody></table></div>

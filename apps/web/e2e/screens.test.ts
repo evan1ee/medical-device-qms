@@ -64,16 +64,28 @@ async function create(page: Page, list: string, one: string, fields: Record<stri
   await page.getByRole('link', { name: `New ${one}` }).click();
   await page.getByRole('heading', { name: `New ${one}` }).waitFor();
   for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: false }).first().fill(value);
-  for (const [label, text] of Object.entries(choose)) await page.getByLabel(label).selectOption({ label: text });
+  for (const [label, text] of Object.entries(choose)) await page.getByLabel(label, { exact: false }).first().selectOption({ label: text });
   await page.getByRole('button', { name: 'Create draft' }).click();
   await page.waitForURL(/\/items\//);
   return (await page.getByRole('heading', { level: 1 }).innerText()).split(' ')[0]!;
 }
+let ada: Page, eva: Page, quinn: Page, product: string;
+async function sign(page: Page, url: string, name: string, meaning: string) {
+  await page.goto(url);
+  await page.getByLabel('Meaning').selectOption({ label: meaning });
+  await page.getByLabel('Username').fill(name);
+  await page.getByLabel('Password').fill('wrong');
+  await page.getByRole('button', { name: 'Sign', exact: true }).click();
+  await page.locator('p[role=alert]').waitFor(); // SIG-3: a wrong password never signs.
+  await page.getByLabel('Password').fill(password(name));
+  await page.getByRole('button', { name: 'Sign', exact: true }).click();
+  await page.getByRole('cell', { name: meaning.replace('Approved for ', 'Approved, ').toLowerCase().replace('approved', 'Approved') }).waitFor();
+}
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); };
 
 test('a first design baseline is written, reviewed, signed and released through the screens', async () => {
-  const ada = await signIn('ada');
-  const product = await create(ada, 'Products', 'product', { 'Name': 'Example holder' });
+  ada = await signIn('ada');
+  product = await create(ada, 'Products', 'product', { 'Name': 'Example holder' });
   const need = await create(ada, 'User needs', 'user need', { 'Need': 'The holder must not fall off.', 'Source': 'Interview 3' }, { 'Product': `${product} Example holder` });
   const input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'The holder stays attached.', 'Acceptance criterion': 'Holding force', 'Lower limit': '25,0' }, { 'Product': `${product} Example holder` });
   // Finish the draft, then link it to its need.
@@ -81,7 +93,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByLabel('Unit').fill('N');
   await ada.getByRole('button', { name: 'Save draft' }).click();
   await ada.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
-  await ada.getByLabel('User need', { exact: true }).selectOption({ index: 1 });
+  await ada.getByLabel('Link to').selectOption({ index: 1 });
   await ada.getByLabel('Why it is right').fill('Covers normal use');
   await ada.getByRole('button', { name: 'Add link' }).click();
   await ada.getByText('Matches a draft').waitFor();
@@ -107,21 +119,10 @@ test('a first design baseline is written, reviewed, signed and released through 
   const url = ada.url();
   expect(await ada.locator('#meaning option').allInnerTexts()).toEqual(['Reviewed, not an approval', 'Authored']); // Ada is no approver.
 
-  const sign = async (page: Page, name: string, meaning: string) => {
-    await page.goto(url);
-    await page.getByLabel('Meaning').selectOption({ label: meaning });
-    await page.getByLabel('Username').fill(name);
-    await page.getByLabel('Password').fill('wrong');
-    await page.getByRole('button', { name: 'Sign', exact: true }).click();
-    await page.locator('p[role=alert]').waitFor(); // SIG-3: a wrong password never signs.
-    await page.getByLabel('Password').fill(password(name));
-    await page.getByRole('button', { name: 'Sign', exact: true }).click();
-    await page.getByRole('cell', { name: meaning.replace('Approved for ', 'Approved, ').toLowerCase().replace('approved', 'Approved') }).waitFor();
-  };
-  const eva = await signIn('eva'), quinn = await signIn('quinn');
-  await sign(eva, 'eva', 'Approved for Engineering');
+  [eva, quinn] = [await signIn('eva'), await signIn('quinn')];
+  await sign(eva, url, 'eva', 'Approved for Engineering');
   await shot(eva, 'signing');
-  await sign(quinn, 'quinn', 'Approved for Quality');
+  await sign(quinn, url, 'quinn', 'Approved for Quality');
   await quinn.getByRole('button', { name: 'Release' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await shot(quinn, 'released');
@@ -159,10 +160,81 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.goto(change);
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
+  expect(errors).toEqual([]);
+});
 
+/** Puts drafts into a new package and submits it. */
+async function submit(page: Page, title: string, keys: string[]): Promise<string> {
+  await nav(page, 'Packages');
+  await page.getByRole('link', { name: 'New package' }).click();
+  await page.getByLabel('Title').fill(title);
+  await page.getByRole('button', { name: 'Create package' }).click();
+  for (const key of keys) {
+    const select = page.getByLabel('Draft to release');
+    await select.selectOption((await select.locator('option', { hasText: key }).getAttribute('value'))!);
+    await page.getByRole('button', { name: 'Add draft' }).click();
+    await page.getByRole('heading', { level: 3, name: new RegExp(key) }).waitFor();
+  }
+  await page.getByRole('button', { name: 'Submit for review' }).click();
+  await page.getByText('Waiting for approvals.').waitFor();
+  return page.url();
+}
+
+test('a Risk Plan is released first, then a risk is rated on its scales, reduced and released', async () => {
+  const holder = `${product} Example holder`, levels = ['Low', 'Medium', 'High'].join('\n');
+  const plan = await create(ada, 'Risk Plans', 'Risk Plan', { 'Scope': 'Example holder', 'Severity of harm': levels, 'Probability of the hazardous situation': levels, 'Probability that the situation leads to harm': levels, 'Resulting probability of harm': levels }, { 'Product': holder });
+  const cells = (name: string) => ada.getByRole('group', { name }).getByRole('combobox');
+  for (let i = 0; i < 9; i++) {
+    const [row, column] = [Math.floor(i / 3), i % 3];
+    await cells('How the two probabilities combine').nth(i).selectOption(String(Math.max(1, Math.min(row, column) + 1)));
+    await cells('What is acceptable').nth(i).selectOption(row + column < 2 ? 'acceptable' : 'not_acceptable');
+  }
+  await ada.getByRole('button', { name: 'Save draft' }).click();
+  await ada.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
+  await ada.reload();
+  expect(await cells('What is acceptable').nth(8).inputValue()).toBe('not_acceptable');
+  await shot(ada, 'plan');
+  const first = await submit(ada, 'Risk Plan', [plan]);
+  await sign(eva, first, 'eva', 'Approved for Engineering'); await sign(eva, first, 'eva', 'Approved for Risk'); await sign(quinn, first, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+
+  const hazard = await create(ada, 'Hazards', 'hazard', { 'Hazard': 'Falling device' }, { 'Product': holder });
+  const fmea = await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Holder design', 'Scope': 'Clip' }, { 'Product': holder });
+  const control = await create(ada, 'Risk controls', 'risk control', { 'Control': 'Second clip', 'Assessment of new hazards': 'Same material and shape' }, { 'Product': holder, 'New hazards': 'Introduces none' });
+  const line = await create(ada, 'FMEA lines', 'FMEA line', { 'Function or step': 'Hold the device', 'Failure or use error': 'Clip breaks', 'Cause': 'Overload', 'Hazardous situation': 'Device falls on the patient', 'Harm': 'Bruise' }, { 'FMEA': `${fmea} Holder design` });
+  for (const key of [plan, control]) {
+    const select = ada.getByLabel('Link to');
+    if (!(await select.isVisible())) await ada.getByText('Add a link').click();
+    await select.selectOption((await select.locator('option', { hasText: key }).getAttribute('value'))!);
+    await ada.locator('form', { has: select }).getByLabel('Why it is right').fill('Applies to this line');
+    await ada.getByRole('button', { name: 'Add link' }).click();
+    await ada.getByRole('link', { name: key, exact: true }).waitFor();
+  }
+  await ada.getByLabel('Hazard', { exact: true }).selectOption({ label: `${hazard} Falling device` });
+  for (const [label, level] of [['Initial risk: severity of the harm', '2'], ['Initial risk: probability of the hazardous situation', '3'], ['Initial risk: probability that it leads to harm', '3'], ['Residual risk: severity of the harm', '2'], ['Residual risk: probability of the hazardous situation', '1'], ['Residual risk: probability that it leads to harm', '3']] as const) await ada.getByLabel(label).selectOption(level);
+  await ada.getByLabel('Why the risk is not reduced further').fill('A stronger clip would press on the skin');
+  await ada.getByRole('button', { name: 'Save draft' }).click();
+  await ada.locator('.fact', { hasText: 'Residual risk' }).getByText(/^Acceptable/).waitFor();
+  expect(await ada.locator('.fact', { hasText: 'Initial risk' }).innerText()).toContain('Not acceptable');
+  await shot(ada, 'line');
+  const second = await submit(ada, 'Risk baseline', [hazard, fmea, control, line]);
+  await sign(eva, second, 'eva', 'Approved for Engineering'); await sign(eva, second, 'eva', 'Approved for Risk'); await sign(quinn, second, 'quinn', 'Approved for Quality');
+  await shot(quinn, 'risk-package');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+  await nav(quinn, 'FMEAs');
+  await quinn.getByRole('link', { name: fmea }).click();
+  await quinn.getByRole('cell', { name: 'Acceptable', exact: true }).waitFor();
+  expect(errors).toEqual([]);
+});
+
+test('nothing is readable after signing out', async () => {
+  await nav(quinn, 'Packages');
+  const url = quinn.url();
   await quinn.getByRole('button', { name: 'Sign out' }).click();
   await quinn.getByRole('button', { name: 'Sign in' }).waitFor();
   await quinn.goto(url);
-  await quinn.waitForURL(/sign-in/); // Nothing is readable after signing out.
+  await quinn.waitForURL(/sign-in/);
   expect(errors).toEqual([]);
 });

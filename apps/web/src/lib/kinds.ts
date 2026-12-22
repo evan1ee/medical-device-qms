@@ -1,29 +1,73 @@
-export type Field = { name: string; label: string; help?: string; input: 'text' | 'long' | 'number' | 'products' | 'parts'; required?: boolean };
-export type Kind = { slug: string; type: string; one: string; many: string; title: string; fields: Field[]; link?: { to: string; type: string; label: string } };
+type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
+export type Field = Base & (
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' }
+  | { input: 'record'; from: LookupName }
+  | { input: 'choice'; options: [value: string, text: string][] }
+  | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
+/** Record types that other records name. The value is the field shown in the list. */
+export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
+export type LookupName = keyof typeof lookupFields;
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[] };
 
-const product: Field = { name: 'productItemId', label: 'Product', input: 'products', required: true };
+const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
+const rating = (when: 'initial' | 'residual', text: string): Field[] => [
+  { name: `${when}Severity`, label: `${text} risk: severity of the harm`, input: 'rating', scale: 'severityLevels', later: true },
+  { name: `${when}Situation`, label: `${text} risk: probability of the hazardous situation`, input: 'rating', scale: 'situationLevels', later: true },
+  { name: `${when}Harm`, label: `${text} risk: probability that it leads to harm`, input: 'rating', scale: 'harmLevels', later: true }];
+const oneLine = 'One level per line, from lowest to highest. Describe each so two people would choose the same one.';
 
 /** How each record type is shown. The rules live in the API. */
 export const kinds: Kind[] = [
-  { slug: 'products', type: 'product.product', one: 'Product', many: 'Products', title: 'name', fields: [
+  { slug: 'products', type: 'product.product', group: 'Product', one: 'Product', many: 'Products', title: 'name', fields: [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' }] },
-  { slug: 'parts', type: 'product.part', one: 'Part', many: 'Parts', title: 'partNumber', fields: [
+  { slug: 'parts', type: 'product.part', group: 'Product', one: 'Part', many: 'Parts', title: 'partNumber', fields: [
     product, { name: 'partNumber', label: 'Part number', input: 'text', required: true }, { name: 'name', label: 'Name', input: 'text' }] },
-  { slug: 'user-needs', type: 'design.user_need', one: 'User need', many: 'User needs', title: 'statement', fields: [
+  { slug: 'user-needs', type: 'design.user_need', group: 'Design', one: 'User need', many: 'User needs', title: 'statement', fields: [
     product, { name: 'statement', label: 'Need', input: 'long', required: true }, { name: 'source', label: 'Source', input: 'text', help: 'Where the need comes from, such as an interview or study.' }] },
-  { slug: 'design-inputs', type: 'design.input', one: 'Design input', many: 'Design inputs', title: 'statement', link: { to: 'user-needs', type: 'derived_from', label: 'User need' }, fields: [
-    product, { name: 'statement', label: 'Requirement', input: 'long', required: true },
-    { name: 'otherSource', label: 'Other source', input: 'text', help: 'For example a standard and clause. Not needed if a user need is linked.' },
-    { name: 'acceptanceCriterion', label: 'Acceptance criterion', input: 'long', help: 'What is measured or inspected, and how you know it passes.' },
-    { name: 'lowerLimit', label: 'Lower limit', input: 'number' }, { name: 'upperLimit', label: 'Upper limit', input: 'number' }, { name: 'unit', label: 'Unit', input: 'text' }] },
-  { slug: 'design-outputs', type: 'design.output', one: 'Design output', many: 'Design outputs', title: 'title', link: { to: 'design-inputs', type: 'fulfills', label: 'Design input' }, fields: [
-    product, { name: 'partItemId', label: 'Part', input: 'parts' }, { name: 'title', label: 'Title', input: 'text', required: true },
+  { slug: 'design-inputs', type: 'design.input', group: 'Design', one: 'Design input', many: 'Design inputs', title: 'statement',
+    links: [{ to: 'user-needs', type: 'derived_from', label: 'User need' }, { to: 'risk-controls', type: 'derived_from', label: 'Risk control' }], fields: [
+      product, { name: 'statement', label: 'Requirement', input: 'long', required: true },
+      { name: 'otherSource', label: 'Other source', input: 'text', help: 'For example a standard and clause. Not needed if a user need or risk control is linked.' },
+      { name: 'acceptanceCriterion', label: 'Acceptance criterion', input: 'long', help: 'What is measured or inspected, and how you know it passes.' },
+      { name: 'lowerLimit', label: 'Lower limit', input: 'number' }, { name: 'upperLimit', label: 'Upper limit', input: 'number' }, { name: 'unit', label: 'Unit', input: 'text' }] },
+  { slug: 'design-outputs', type: 'design.output', group: 'Design', one: 'Design output', many: 'Design outputs', title: 'title', links: [{ to: 'design-inputs', type: 'fulfills', label: 'Design input' }], fields: [
+    product, { name: 'partItemId', label: 'Part', input: 'record', from: 'parts' }, { name: 'title', label: 'Title', input: 'text', required: true },
     { name: 'documentNumber', label: 'Drawing or document number', input: 'text' }, { name: 'documentRevision', label: 'Exact document revision', input: 'text' },
     { name: 'documentLocation', label: 'Location', input: 'text', help: 'The folder where this exact revision is kept.' }] },
+  { slug: 'risk-plans', type: 'risk.plan', group: 'Risk', one: 'Risk Plan', many: 'Risk Plans', title: 'scope', fields: [
+    product, { name: 'scope', label: 'Scope', input: 'long', required: true }, { name: 'reviewNeeds', label: 'Review needs', input: 'long', help: 'When and by whom risks are reviewed.' },
+    { name: 'severityLevels', label: 'Severity of harm', input: 'levels', help: oneLine }, { name: 'situationLevels', label: 'Probability of the hazardous situation', input: 'levels', help: oneLine },
+    { name: 'harmLevels', label: 'Probability that the situation leads to harm', input: 'levels', help: oneLine }, { name: 'probabilityLevels', label: 'Resulting probability of harm', input: 'levels', help: oneLine },
+    { name: 'combination', label: 'How the two probabilities combine', input: 'probabilities', later: true, help: 'Changing the number of levels clears this table.' },
+    { name: 'acceptability', label: 'What is acceptable', input: 'acceptability', later: true, help: 'Changing the number of levels clears this table.' }] },
+  { slug: 'hazards', type: 'risk.hazard', group: 'Risk', one: 'Hazard', many: 'Hazards', title: 'name', fields: [
+    product, { name: 'name', label: 'Hazard', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' },
+    { name: 'applicability', label: 'Applies to this product', input: 'choice', options: [['applies', 'Yes'], ['not_applicable', 'No']] },
+    { name: 'rationale', label: 'Reason', input: 'long', help: 'Needed if the hazard does not apply.' }] },
+  { slug: 'fmeas', type: 'risk.fmea', group: 'Risk', one: 'FMEA', many: 'FMEAs', title: 'name', fields: [
+    product, { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'type', label: 'Type', input: 'choice', options: [['design', 'Design'], ['process', 'Process'], ['use', 'Use']] },
+    { name: 'scope', label: 'Scope', input: 'long' }] },
+  { slug: 'fmea-lines', type: 'risk.fmea_line', group: 'Risk', one: 'FMEA line', many: 'FMEA lines', title: 'functionOrStep',
+    links: [{ to: 'risk-plans', type: 'evaluated_under', label: 'Risk Plan' }, { to: 'risk-controls', type: 'reduced_by', label: 'Risk control' }], fields: [
+      { name: 'fmeaItemId', label: 'FMEA', input: 'record', from: 'fmeas', required: true }, { name: 'functionOrStep', label: 'Function or step', input: 'text', required: true },
+      { name: 'triggerType', label: 'What starts it', input: 'choice', options: [['failure', 'A failure'], ['use_error', 'A use error'], ['normal_use', 'Normal use, no failure']] },
+      { name: 'trigger', label: 'Failure or use error', input: 'text' }, { name: 'cause', label: 'Cause', input: 'text' },
+      { name: 'hazardousSituation', label: 'Hazardous situation', input: 'long' }, { name: 'harm', label: 'Harm', input: 'text' },
+      { name: 'classification', label: 'Concerns', input: 'choice', options: [['safety', 'Safety'], ['quality_only', 'Quality only']] },
+      { name: 'classificationRationale', label: 'Reason if quality only', input: 'text' }, { name: 'hazardItemId', label: 'Hazard', input: 'record', from: 'hazards', help: 'Every safety line names one.' },
+      ...rating('initial', 'Initial'), ...rating('residual', 'Residual'),
+      { name: 'furtherReduction', label: 'Why the risk is not reduced further', input: 'long', later: true, help: 'Needed for every safety line, even if the risk is acceptable.' },
+      { name: 'benefitRisk', label: 'Benefit-risk justification', input: 'long', later: true, help: 'Needed if the residual risk is not acceptable.' }] },
+  { slug: 'risk-controls', type: 'risk.control', group: 'Risk', one: 'Risk control', many: 'Risk controls', title: 'description', fields: [
+    product, { name: 'description', label: 'Control', input: 'long', required: true },
+    { name: 'type', label: 'Type', input: 'choice', options: [['design', 'Safe by design'], ['protective', 'Protective measure'], ['information', 'Information for safety']] },
+    { name: 'newHazards', label: 'New hazards', input: 'choice', options: [['', 'Not assessed yet'], ['none', 'Introduces none'], ['found', 'Introduces some']] },
+    { name: 'newHazardsAssessment', label: 'Assessment of new hazards', input: 'long', help: 'Why there are none, or which ones there are and where they are covered.' }] },
 ];
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
 
 const words: Record<string, string> = { in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
 export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
+export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;

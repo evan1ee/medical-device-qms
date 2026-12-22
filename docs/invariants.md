@@ -48,7 +48,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 
 | ID | Rule |
 |---|---|
-| **RSK-1** | A risk is evaluated only against a released Risk Plan, whose revision is recorded. |
+| **RSK-1** | A risk is evaluated only against a released Risk Plan, whose revision is recorded. A changed plan may be released together with lines rated again under it; a first plan may not. |
 | **RSK-2** | Every listed hazard has a safety line or an approved not-applicable rationale before the evaluation is released. |
 | **RSK-3** | Detection and RPN never determine safety acceptability. |
 | **RSK-4** | Control implementation and effectiveness are concluded separately by a person. |

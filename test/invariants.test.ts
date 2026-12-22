@@ -7,7 +7,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 /** Rules that belong to a later roadmap step. Remove each entry when its step adds the tests. */
 const later: Record<string, string[]> = {
-  'step 2': ['REL-5', 'TST-1', 'TST-2', 'TST-3', 'TST-4', 'RSK-1', 'RSK-2', 'RSK-3', 'RSK-4', 'RSK-5', 'RSK-6', 'RSK-7', 'IND-3'],
+  'step 2': ['REL-5', 'TST-1', 'TST-2', 'TST-3', 'TST-4', 'RSK-2', 'RSK-4', 'RSK-6', 'IND-3'],
   'step 3': ['REL-4'],
   'step 4': ['CHG-2', 'CHG-3', 'CHG-4', 'CHG-5'],
   'step 5': ['AIW-1', 'AIW-2', 'AIW-3', 'AIW-4', 'AIW-5', 'AIW-6'],

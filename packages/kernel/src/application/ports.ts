@@ -2,6 +2,8 @@ import type { ChangePath, Meaning, PackageKind } from '../domain/package.ts';
 import type { Json } from '../domain/hash.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
+export type Fact = { label: string; value: string };
+
 /** Implemented by each context for every item type it owns. The kernel never reads the content's meaning. */
 export interface ItemTypeHandler {
   readonly type: string;
@@ -13,6 +15,8 @@ export interface ItemTypeHandler {
   copyContent(tx: Tx, fromRevisionId: string, toRevisionId: string): Promise<void>;
   /** Returns readable problems that block release. */
   releaseProblems(db: Db, revisionId: string): Promise<string[]>;
+  /** Results calculated from the content and its links, shown to readers and signers. Never stored. */
+  facts?(db: Db, revisionId: string): Promise<Fact[]>;
   /** Revisions of this type whose content refers to the item. Stops an item in use from being withdrawn. */
   referrers?(db: Db, itemId: string): Promise<string[]>;
   /** Optional work in the release transaction. An error cancels the whole release. */

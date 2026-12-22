@@ -10,6 +10,7 @@ export default async function Traceability() {
   const newest = new Set([...inputs, ...outputs].map((r) => (r.open ?? r.released)!.id));
   const using = (itemId: string) => links.filter((l) => l.upstreamItemId === itemId && newest.has(l.dependentRevisionId));
   const linkedInputs = new Set(needs.flatMap((n) => using(n.item.id)).map((l) => l.dependentItemId));
+  const controlsOf = (i: Listed) => links.filter((l) => l.dependentRevisionId === (i.open ?? i.released)!.id && l.type === 'derived_from').map((l) => `Risk control ${l.upstreamKey}`).join(', ');
   const text = (r: Listed, field: string) => String((r.open ?? r.released)!.content[field]);
   const Outputs = ({ inputId }: { inputId: string }) => { const found = using(inputId); return found.length ? found.map((l) => <div key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> <Badge code={l.state} /></div>) : <span className="soft">No design output</span>; };
   const Input = ({ id, state }: { id: string; state?: string }) => { const r = inputs.find((i) => i.item.id === id)!; return <><Link href={`/items/${id}`}>{r.item.key}</Link> {state && <Badge code={state} />}<br />{text(r, 'statement')}</>; };
@@ -25,7 +26,7 @@ export default async function Traceability() {
               return found.length === 0 ? [<tr key={n.item.id}><td className="wrap">{need}</td><td className="soft">No design input</td><td /></tr>]
                 : found.map((l) => <tr key={l.id}><td className="wrap">{need}</td><td><Input id={l.dependentItemId} state={l.state} /></td><td><Outputs inputId={l.dependentItemId} /></td></tr>);
             })}
-            {inputs.filter((i) => !linkedInputs.has(i.item.id)).map((i) => <tr key={i.item.id}><td className="soft wrap">{text(i, 'otherSource') || 'No source'}</td><td><Input id={i.item.id} /></td><td><Outputs inputId={i.item.id} /></td></tr>)}
+            {inputs.filter((i) => !linkedInputs.has(i.item.id)).map((i) => <tr key={i.item.id}><td className="soft wrap">{controlsOf(i) || text(i, 'otherSource') || 'No source'}</td><td><Input id={i.item.id} /></td><td><Outputs inputId={i.item.id} /></td></tr>)}
           </tbody>
         </table>
         {needs.length + inputs.length === 0 && <p className="soft">Nothing to show yet.</p>}

@@ -3,7 +3,7 @@ export type UserNeed = { productItemId: string; statement: string; source: strin
 export type DesignInput = { productItemId: string; statement: string; otherSource: string; acceptanceCriterion: string; lowerLimit: string | null; upperLimit: string | null; unit: string };
 export type DesignOutput = { productItemId: string; partItemId: string | null; title: string; documentNumber: string; documentRevision: string; documentLocation: string };
 
-/** Links from a design input to its user needs, and from a design output to the inputs it fulfills. */
+/** Links from a design input to its user needs or risk controls, and from a design output to the inputs it fulfills. */
 export const DERIVED_FROM = 'derived_from', FULFILLS = 'fulfills';
 
 const missing = (value: string, name: string) => (value.trim() ? [] : [`${name} is missing`]);
@@ -11,9 +11,9 @@ const missing = (value: string, name: string) => (value.trim() ? [] : [`${name} 
 export const needProblems = (n: UserNeed): string[] => [...missing(n.statement, 'the statement'), ...missing(n.source, 'the source')];
 
 /** DES-1. Whether a criterion is truly measurable stays the reviewer's judgment. */
-export function inputProblems(i: DesignInput, linkedNeeds: number): string[] {
+export function inputProblems(i: DesignInput, linkedSources: number): string[] {
   const problems = missing(i.statement, 'the statement');
-  if (linkedNeeds === 0 && !i.otherSource.trim()) problems.push('it needs a linked user need or another source (DES-1)');
+  if (linkedSources === 0 && !i.otherSource.trim()) problems.push('it needs a linked user need, a linked risk control or another source (DES-1)');
   if (!i.acceptanceCriterion.trim()) problems.push('the acceptance criterion is missing (DES-1)');
   const hasLimit = i.lowerLimit !== null || i.upperLimit !== null;
   if (hasLimit && !i.unit.trim()) problems.push('a limit needs a unit (DES-1)');

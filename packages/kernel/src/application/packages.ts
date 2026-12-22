@@ -182,7 +182,7 @@ export class PackageService {
       const [previous] = entry.action === 'withdraw' ? [] : await db.select().from(itemRevisions)
         .where(and(eq(itemRevisions.itemId, item.id), lt(itemRevisions.number, revision.number), isNotNull(itemRevisions.releasedAt))).orderBy(desc(itemRevisions.number)).limit(1);
       result.push({
-        action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id),
+        action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id), facts: (await handler.facts?.(db, revision.id)) ?? [],
         previous: previous ? { label: revisionLabel(previous.number), content: await handler.loadContent(db, previous.id) } : null,
         links: links.filter((l) => l.dependentRevisionId === revision.id),
       });

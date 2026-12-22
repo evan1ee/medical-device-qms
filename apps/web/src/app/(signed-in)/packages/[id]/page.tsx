@@ -42,7 +42,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
             {p.status === 'open' && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
           </div>
           {e.reason && <p>Reason: {e.reason}</p>}
-          <ContentView type={e.type} content={e.content} previous={e.previous?.content} names={names} />
+          <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
           {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
         </section>
       ))}

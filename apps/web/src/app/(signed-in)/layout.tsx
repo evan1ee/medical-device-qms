@@ -11,10 +11,8 @@ export default async function SignedIn({ children }: { children: ReactNode }) {
     <>
       <header>
         <nav aria-label="Main">
-          <Link href="/">Overview</Link>
-          {kinds.map((k) => <Link key={k.slug} href={`/records/${k.slug}`}>{k.many}</Link>)}
-          <Link href="/trace">Traceability</Link>
-          <Link href="/packages">Packages</Link>
+          <div><Link href="/">Overview</Link><Link href="/packages">Packages</Link><Link href="/trace">Traceability</Link></div>
+          {(['Product', 'Design', 'Risk'] as const).map((group) => <div key={group}><b>{group}</b>{kinds.filter((k) => k.group === group).map((k) => <Link key={k.slug} href={`/records/${k.slug}`}>{k.many}</Link>)}</div>)}
         </nav>
         <form action={signOut}><span>{me.name}</span><button className="quiet">Sign out</button></form>
       </header>

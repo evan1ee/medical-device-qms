@@ -7,7 +7,7 @@ FMEA is the master risk record. A standard FMEA starts from failures, so this mo
 | Object | Purpose |
 |---|---|
 | **Risk Plan** | Scope, severity and probability scales, acceptability criteria, review needs |
-| **Hazard List** | Hazards considered for the product, each covered or justified as not applicable |
+| **Hazard** | One hazard considered for the product, covered by an FMEA line or justified as not applicable. Together they form the Hazard List |
 | **FMEA** | Collection of lines for a product, subsystem or process; type is design, process or use |
 | **FMEA Line** | One analyzed path to one harm; revised and linked individually |
 | **Risk Control** | One measure that reduces risk |
@@ -36,7 +36,8 @@ function or step → trigger → cause → hazardous situation → harm
 - Severity, occurrence, detection and RPN values from imported FMEAs are read-only history. They are not reused as ratings and never determine safety acceptability.
 - Each evaluation pins its Risk Plan revision. New criteria make existing evaluations suspect.
 - An acceptable rating is not enough to stop. Each safety line records why further risk reduction is not appropriate. *This reflects our reading of the MDR and needs regulatory confirmation (OD-9).*
-- Benefit-risk analysis is recorded where the Risk Plan requires it.
+- A line whose residual risk is not acceptable needs a benefit-risk justification before release.
+- A lower residual risk needs at least one linked control.
 
 ## Controls
 

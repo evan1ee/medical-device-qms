@@ -5,12 +5,12 @@ import { contentHash, type Json } from '../domain/hash.ts';
 import { revisionLabel } from '../domain/package.ts';
 import { itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
-import type { ItemTypeHandler } from './ports.ts';
+import type { Fact, ItemTypeHandler } from './ports.ts';
 
 export type Item = typeof items.$inferSelect;
 export type Revision = typeof itemRevisions.$inferSelect;
 
-export type ContentRevision = Revision & { label: string; content: Json };
+export type ContentRevision = Revision & { label: string; content: Json; facts: Fact[] };
 
 export class ItemService {
   readonly #handlers = new Map<string, ItemTypeHandler>();
@@ -46,7 +46,7 @@ export class ItemService {
     const byItem = new Map<string, { item: Item; released: ContentRevision | null; open: ContentRevision | null }>();
     for (const { item, revision } of rows) {
       const entry = byItem.get(item.id) ?? { item, released: null, open: null };
-      entry[revision.status === 'released' ? 'released' : 'open'] = { ...revision, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id) };
+      entry[revision.status === 'released' ? 'released' : 'open'] = await this.#full(db, handler, revision);
       byItem.set(item.id, entry);
     }
     return [...byItem.values()];
@@ -80,7 +80,7 @@ export class ItemService {
     const item = await this.item(db, itemId);
     const revisions = await db.select().from(itemRevisions).where(eq(itemRevisions.itemId, itemId)).orderBy(desc(itemRevisions.number));
     const full: ContentRevision[] = [];
-    for (const r of revisions) full.push({ ...r, label: revisionLabel(r.number), content: await this.handler(item.type).loadContent(db, r.id) });
+    for (const r of revisions) full.push(await this.#full(db, this.handler(item.type), r));
     return { item, revisions: full };
   }
 
@@ -159,6 +159,9 @@ export class ItemService {
     if (tx.actor.kind === 'user') await tx.db.insert(revisionAuthors).values({ revisionId, userId: userId(tx) }).onConflictDoNothing();
   }
 
+  async #full(db: Db, handler: ItemTypeHandler, r: Revision): Promise<ContentRevision> {
+    return { ...r, label: revisionLabel(r.number), content: await handler.loadContent(db, r.id), facts: (await handler.facts?.(db, r.id)) ?? [] };
+  }
   async #recordContent(tx: Tx, handler: ItemTypeHandler, revisionId: string) {
     const content = await handler.loadContent(tx.db, revisionId);
     await tx.db.update(itemRevisions).set({ contentHash: contentHash(content) }).where(eq(itemRevisions.id, revisionId));

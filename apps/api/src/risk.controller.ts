@@ -1,0 +1,49 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
+import { classifications, controlTypes, fmeaTypes, triggerTypes } from '@qms/risk';
+import { CurrentSession, type Session } from './http.ts';
+import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { Services } from './services.ts';
+
+const levels = z.array(z.string().trim().min(1).max(500)).max(10), rating = z.number().int().min(1).max(10).nullable();
+const plan = z.strictObject({
+  productItemId: id, scope: main, reviewNeeds: optional, severityLevels: levels, situationLevels: levels, harmLevels: levels, probabilityLevels: levels,
+  combination: z.array(z.number().int().min(0).max(10)).max(100), acceptability: z.array(z.enum(['', 'acceptable', 'not_acceptable'])).max(100),
+});
+const hazard = z.strictObject({ productItemId: id, name: main, description: optional, applicability: z.enum(['applies', 'not_applicable']), rationale: optional });
+const fmea = z.strictObject({ productItemId: id, name: main, type: z.enum(fmeaTypes), scope: optional });
+const control = z.strictObject({ productItemId: id, description: main, type: z.enum(controlTypes), newHazards: z.enum(['', 'none', 'found']), newHazardsAssessment: optional });
+const line = z.strictObject({
+  fmeaItemId: id, hazardItemId: id.nullable(), functionOrStep: main, triggerType: z.enum(triggerTypes), trigger: optional, cause: optional, hazardousSituation: optional, harm: optional,
+  classification: z.enum(classifications), classificationRationale: optional,
+  initialSeverity: rating, initialSituation: rating, initialHarm: rating, residualSeverity: rating, residualSituation: rating, residualHarm: rating, furtherReduction: optional, benefitRisk: optional,
+});
+const planEdit = edit(plan), hazardEdit = edit(hazard), fmeaEdit = edit(fmea), controlEdit = edit(control), lineEdit = edit(line);
+
+/** Risk Plan, hazards, FMEAs, FMEA lines and risk controls. */
+@ApiBearerAuth()
+@Controller()
+export class RiskController extends RecordRoutes {
+  constructor(@Inject(Services) s: Services) { super(s); }
+
+  @Get('risk-plans') plans() { return this.listOf(this.s.risk.plans); }
+  @Post('risk-plans') createPlan(@CurrentSession() u: Session, @Body({ schema: plan }) b: z.infer<typeof plan>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.createPlan(tx, b)); }
+  @Put('risk-plans/drafts/:id') @HttpCode(204) editPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: planEdit }) b: z.infer<typeof planEdit>) { return this.editDraft(u, this.s.risk.plans, r, b); }
+
+  @Get('hazards') hazards() { return this.listOf(this.s.risk.hazards); }
+  @Post('hazards') createHazard(@CurrentSession() u: Session, @Body({ schema: hazard }) b: z.infer<typeof hazard>) { return this.createOne(u, this.s.risk.hazards, b); }
+  @Put('hazards/drafts/:id') @HttpCode(204) editHazard(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: hazardEdit }) b: z.infer<typeof hazardEdit>) { return this.editDraft(u, this.s.risk.hazards, r, b); }
+
+  @Get('fmeas') fmeas() { return this.listOf(this.s.risk.fmeas); }
+  @Post('fmeas') createFmea(@CurrentSession() u: Session, @Body({ schema: fmea }) b: z.infer<typeof fmea>) { return this.createOne(u, this.s.risk.fmeas, b); }
+  @Put('fmeas/drafts/:id') @HttpCode(204) editFmea(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: fmeaEdit }) b: z.infer<typeof fmeaEdit>) { return this.editDraft(u, this.s.risk.fmeas, r, b); }
+
+  @Get('fmea-lines') lines() { return this.listOf(this.s.risk.lines); }
+  @Post('fmea-lines') createLine(@CurrentSession() u: Session, @Body({ schema: line }) b: z.infer<typeof line>) { return this.createOne(u, this.s.risk.lines, b); }
+  @Put('fmea-lines/drafts/:id') @HttpCode(204) editLine(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: lineEdit }) b: z.infer<typeof lineEdit>) { return this.editDraft(u, this.s.risk.lines, r, b); }
+
+  @Get('risk-controls') controls() { return this.listOf(this.s.risk.controls); }
+  @Post('risk-controls') createControl(@CurrentSession() u: Session, @Body({ schema: control }) b: z.infer<typeof control>) { return this.createOne(u, this.s.risk.controls, b); }
+  @Put('risk-controls/drafts/:id') @HttpCode(204) editControl(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: controlEdit }) b: z.infer<typeof controlEdit>) { return this.editDraft(u, this.s.risk.controls, r, b); }
+}
