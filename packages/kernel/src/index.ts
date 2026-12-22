@@ -7,6 +7,7 @@ export * from './domain/digest.ts';
 export * from './domain/import.ts';
 export * from './application/ports.ts';
 export * from './application/items.ts';
+export * from './application/numbers.ts';
 export * from './application/trace.ts';
 export * from './application/controlled-content.ts';
 export * from './application/records.ts';

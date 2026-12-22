@@ -9,6 +9,7 @@ Disposable experiments with invented data. **This is not production code** and m
 | **1. Signing** | Can local accounts support re-authentication for one signature? | Yes, on PostgreSQL 17. One confirmation gives one signature, even under parallel attempts |
 | **2. Agent handoff** | Can a real agent work through MCP with a token for one task? | Yes. A scripted client and Claude Code both completed it; file handoff uses the same checks |
 | **3. PDF** | Can a template with linked tables become a reliable PDF? | Yes. 210 rows over 15 pages, each present once, with repeated headers and page numbers |
+| **3b. Pictures and long tables** (for Step 3) | Can one PDF hold pictures, very long tables and landscape pages? | Yes. 2000 rows over 154 pages took about 3 seconds, each present once. Wide tables get landscape pages inside a portrait document |
 | **4. Audit digest** | Can a daily digest reveal changed audit entries? | Yes. Editing, deleting and backdating sealed entries were all detected |
 
 ## Findings to carry into Step 1 and later
@@ -20,13 +21,16 @@ Disposable experiments with invented data. **This is not production code** and m
 5. **Changes made before the daily seal are not detected.** This is the accepted limit in ADR-008, confirmed by a test.
 6. **The MCP library does not check host, origin or token.** The application must do so before passing on a request.
 7. **A failed sign-in limit must count before checking the password.** Counting afterwards would let parallel guesses exceed it.
+8. **The browser that makes the PDF does not report damaged pictures.** It leaves a gap. The program must check each picture itself.
+9. **A photo's private details, such as its location, can reach the PDF.** This happens when the browser does not have to turn the photo. They must be removed from the copy used for the PDF, while the original stays unchanged.
+10. **Photos make large PDFs.** Twenty photos of 12 megapixels gave 49 MB. Part 2 of Step 3 needs a limit or smaller copies.
 
 ## Not proved
 
 - Agent clients other than Claude Code, or a remote connection over HTTPS
 - Reliable resistance to hostile text: in one run the agent noticed and reported it, but the real protection is that no harmful operation exists
 - The production storage provider's write protection; the test used a local S3-compatible server
-- Images, attachments and Asian scripts in PDFs
+- Attachments and Asian scripts in PDFs
 - Whether account lockout allows someone to block a colleague deliberately (part of OD-13)
 
 ## Run

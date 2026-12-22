@@ -117,7 +117,7 @@ An import turns one Excel file into drafts, as decided in [ADR-018](../adr/ADR-0
 
 ## Documents
 
-A document is a template-based view of controlled data plus authored text. [ADR-021](../adr/ADR-021-documents-and-controlled-files.md) gives the details; it is not built yet.
+A document is a template-based view of controlled data plus authored text. [ADR-021](../adr/ADR-021-documents-and-controlled-files.md) gives the details, and the rules are DOC-1 to DOC-3 and REL-4. Templates and drafts are built. A document cannot be released until linked tables and its PDF are.
 
 - **Templates** are Controlled Items. A document revision records the template revision it used.
 - **Authored blocks:** paragraph, list, picture from a stored file, and reference to a record.

@@ -120,6 +120,20 @@
       "when": 1797943061650,
       "tag": "0016_file_block_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797946011871,
+      "tag": "0017_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797946056746,
+      "tag": "0018_document_rules",
+      "breakpoints": true
     }
   ]
 }

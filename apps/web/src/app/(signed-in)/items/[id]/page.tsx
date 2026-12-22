@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Fields, Reason, type MappingChoices } from '../../../../components/content.tsx';
 import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
+import { DocumentView } from '../../../../components/text.tsx';
 import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating } from '../../../../lib/types.ts';
+import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed, OldRating, Outline } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     const fmea = fmeas.find((x) => x.item.id === draft.content.fmeaItemId), plan = plans.find((x) => x.released && x.released.content.productItemId === (fmea?.open ?? fmea?.released)?.content.productItemId);
     mapping = { ratings, plan: plan?.released ? { id: plan.released.id, name: `${plan.item.key}, revision ${plan.released.label}`, content: plan.released.content } : undefined };
   }
+  const outlines = new Map(item.type === 'documents.document' ? await Promise.all([open, released].filter((r) => r !== undefined).map(async (r) => [r.id, await get<Outline>(`documents/revisions/${r.id}/outline`)] as const)) : []);
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
   const linksOf = (revisionId?: string) => links.upstream.filter((l) => l.dependentRevisionId === revisionId);
 
@@ -50,7 +52,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
           {draft && kind ? (
             // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
-            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ kind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} /></ActionForm>
+            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ kind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
           ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
           {draft && draft.facts.length > 0 && <dl className="after">{draft.facts.map((x) => <div key={x.label} className="fact"><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>}
           {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" quiet hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
@@ -64,6 +66,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {!open && !item.heldByPackageId && <div className="after"><ActionForm action={revise} submit="Start a new revision" quiet hidden={{ itemId: item.id }} /></div>}
         </section>
       )}
+
+      {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2><DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}
 
       {lines.length > 0 && (
         <section className="scroll">

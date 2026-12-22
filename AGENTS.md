@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 2, design, risk and testing.** Parts 1 to 3 and the import of part 4 are built. Loading real pilot data happens only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+**Current phase: Step 3, documents.** Part 1, templates and authored text, is built. Of Step 2, only loading real pilot data remains, and that happens only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

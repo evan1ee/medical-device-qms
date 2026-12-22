@@ -3,9 +3,12 @@ import { cookies } from 'next/headers';
 import { base, SESSION_COOKIE } from './api.ts';
 
 /** Passes a file through from the API, always as a download. */
-export async function download(path: string): Promise<Response> {
+export const download = (path: string) => pass(path, () => 'application/octet-stream');
+/** Passes a picture through. The API has proven that it is one; any other type becomes a download. */
+export const show = (path: string) => pass(path, (type) => (type === 'image/png' || type === 'image/jpeg' ? type : 'application/octet-stream'));
+async function pass(path: string, typeFor: (type: string | null) => string): Promise<Response> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const response = await fetch(`${base}/${path}`, { cache: 'no-store', headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (!response.ok) return new Response(response.status === 401 ? 'Sign in first.' : response.status === 409 ? ((await response.json()) as { message: string }).message : 'This file cannot be downloaded.', { status: response.status });
-  return new Response(response.body, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': response.headers.get('content-disposition') ?? 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+  return new Response(response.body, { headers: { 'content-type': typeFor(response.headers.get('content-type')), 'content-disposition': response.headers.get('content-disposition') ?? 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 }

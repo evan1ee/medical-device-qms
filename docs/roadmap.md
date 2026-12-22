@@ -30,7 +30,7 @@ Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-ex
 3. Outdated documents
 4. Controlled files, drawings with CAD files, and expiry dates
 
-Building starts when the project owner says so. The real document of Step 3 needs the pilot data; until then, an invented one is used.
+Part 1 is built. Until part 2 is, a document can be written but not released. The real document of Step 3 needs the pilot data; until then, an invented one is used.
 
 ### Choosing the pilot (OD-2)
 

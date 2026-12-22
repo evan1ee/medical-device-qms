@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
 import { kindBySlug, type Kind } from '../lib/kinds.ts';
+import { lookups } from '../lib/lookup.ts';
+import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
 import type { Content, Preview, Problem } from '../lib/types.ts';
 
 export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number };
@@ -43,15 +45,20 @@ export async function signOut() {
 }
 
 const files = (d: Data) => d.getAll('fileIds').map(String);
-function contentFrom(kind: Kind, d: Data): Content {
+const typedText = (source: string, pictures: PictureFile[]) => { try { return parseText(source, pictures); } catch (e) { if (e instanceof TextError) throw new Refusal(e.message.replace(/\.$/, '')); throw e; } };
+type TypedPart = { id: string | null; type: string; content?: string };
+async function contentFrom(kind: Kind, d: Data): Promise<Content> {
+  const pictures = kind.fields.some((f) => f.input === 'texts') ? pictureFiles((await lookups()).files) : [];
   return Object.fromEntries(kind.fields.map((f) => {
     const value = text(d, f.name).trim();
     switch (f.input) {
       case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
       case 'count': return [f.name, value === '' ? null : Number(value)];
       case 'files': return [f.name, files(d)];
-      case 'record': case 'plan revision': return [f.name, value || null];
+      case 'record': case 'plan revision': case 'template': return [f.name, value || null];
       case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
+      case 'texts': { const bodies = d.getAll('textBody').map(String); return [f.name, d.getAll('textPlace').map((blockId, i) => ({ blockId: String(blockId), content: typedText(bodies[i]!, pictures) }))]; }
+      case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
       case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
       case 'probabilities': return [f.name, d.getAll(f.name).map(Number)]; // One entry per table cell, in order.
@@ -63,10 +70,10 @@ function contentFrom(kind: Kind, d: Data): Content {
 const kindOf = (d: Data) => { const kind = kindBySlug(text(d, 'kind')); if (!kind) throw new Refusal('Unknown kind of record.'); return kind; };
 
 export async function createRecord(_: FormState, d: Data) {
-  return attempt(async () => { const kind = kindOf(d); return `/items/${(await api<{ itemId: string }>('POST', kind.slug, contentFrom(kind, d))).itemId}`; });
+  return attempt(async () => { const kind = kindOf(d); return `/items/${(await api<{ itemId: string }>('POST', kind.slug, await contentFrom(kind, d))).itemId}`; });
 }
 export async function saveDraft(_: FormState, d: Data) {
-  return attempt(async () => { const kind = kindOf(d); await api('PUT', `${kind.slug}/drafts/${text(d, 'revisionId')}`, { content: contentFrom(kind, d), basedOn: text(d, 'basedOn') }); });
+  return attempt(async () => { const kind = kindOf(d); await api('PUT', `${kind.slug}/drafts/${text(d, 'revisionId')}`, { content: await contentFrom(kind, d), basedOn: text(d, 'basedOn') }); });
 }
 export async function revise(_: FormState, d: Data) { return attempt(async () => { await api('POST', `items/${text(d, 'itemId')}/drafts`); }); }
 export async function discard(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/discard`, { reason: text(d, 'reason') })); }

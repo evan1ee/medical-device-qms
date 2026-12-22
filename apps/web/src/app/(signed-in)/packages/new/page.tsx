@@ -12,9 +12,10 @@ export default function NewPackage() {
             <option value="baseline">Baseline: first release of new records</option>
             <option value="change:minor">Minor change of released records</option>
             <option value="change:major">Major change of released records</option>
+            <option value="settings">Settings: document templates</option>
             <option value="administrative">Administrative correction, no change in meaning</option>
           </select></div>
-          <div className="field"><label htmlFor="changeRequestRef">Change Request reference</label><input id="changeRequestRef" name="changeRequestRef" aria-describedby="cr-help" /><small id="cr-help">Needed for everything except a baseline.</small></div>
+          <div className="field"><label htmlFor="changeRequestRef">Change Request reference</label><input id="changeRequestRef" name="changeRequestRef" aria-describedby="cr-help" /><small id="cr-help">Needed for every change of something already released.</small></div>
         </ActionForm>
       </section>
     </>

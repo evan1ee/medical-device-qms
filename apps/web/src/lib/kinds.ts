@@ -1,13 +1,13 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
 /** Record types that other records name. The value is the field shown in the list. */
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
-export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
 
 const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
 const rating = (when: 'initial' | 'residual', text: string): Field[] => [
@@ -78,6 +78,11 @@ export const kinds: Kind[] = [
     product, { name: 'title', label: 'Title', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'choice', options: [['verification', 'Verification: design inputs are met'], ['validation', 'Validation: user needs are met']] },
     { name: 'method', label: 'Method', input: 'long', help: 'Setup, equipment and steps. Limits come from the linked design inputs.' }, { name: 'sampleSize', label: 'Number of samples', input: 'count' },
     { name: 'sampleRationale', label: 'Why this number', input: 'long' }] },
+  { slug: 'documents', type: 'documents.document', group: 'Documents', one: 'Document', many: 'Documents', title: 'title', fields: [
+    product, { name: 'templateRevisionId', label: 'Template', input: 'template', required: true }, { name: 'title', label: 'Title', input: 'text', required: true },
+    { name: 'existingNumber', label: 'Existing number', input: 'text', help: 'If this document already has a number outside this system.' }, { name: 'texts', label: 'Texts', input: 'texts', later: true }] },
+  { slug: 'document-templates', type: 'documents.template', group: 'Documents', one: 'Template', many: 'Templates', title: 'name', fields: [
+    { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'long', help: 'When this template is used.' }, { name: 'blocks', label: 'Parts', input: 'template parts' }] },
 ];
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);

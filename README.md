@@ -2,7 +2,7 @@
 
 An AI-assisted quality management system for one medical device company. People supply intent and judgment, external AI agents prepare drafts, and the QMS controls review, approval, release and evidence.
 
-**Status:** Step 1, the kernel, is built. Step 2 has started: products, design, risk and test records and design reviews work through screens. Nothing is validated. The company's existing files remain the official quality records until this system is validated and approved for use.
+**Status:** The kernel and the records for products, design, risk and testing are built and work through screens. Step 3, documents, has started: templates and drafts of documents can be written. Nothing is validated. The company's existing files remain the official quality records until this system is validated and approved for use.
 
 ## Where to start
 

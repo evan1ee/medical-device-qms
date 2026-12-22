@@ -24,6 +24,6 @@
 | [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted; rule on numeric old ratings superseded by 019 |
 | [019](ADR-019-old-fmea-ratings.md) | Old FMEA ratings are history, explained by an approved mapping | Accepted |
 | [020](ADR-020-malware-scanning.md) | Uploaded files are checked for malware with ClamAV | Accepted |
-| [021](ADR-021-documents-and-controlled-files.md) | How documents, templates and controlled files work | Accepted; not built yet |
+| [021](ADR-021-documents-and-controlled-files.md) | How documents, templates and controlled files work | Accepted; part 1 built |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

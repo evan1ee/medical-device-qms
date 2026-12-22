@@ -1,5 +1,5 @@
 /** What the API returns, as far as the screens use it. */
-export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[];
+export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[];
 /** What one old FMEA rating corresponds to on the current scales. */
 export type MappingEntry = { rating: string; old: string; scale: string; level: number };
 export type OldRating = { rating: string; old: string; lines: number };
@@ -59,3 +59,15 @@ export type Review = {
 };
 export type ReviewAction = Review['actions'][number] & { reviewId: string; reviewKey: string; closed: { outcome: string; byName: string; at: string } | null };
 export type ReviewedRecord = { itemId: string; revisionId: string; key: string; label: string; type: string; content: Content; currentContent: Content; currentHash: string; changed: boolean; accepted: boolean; confirmation: { rationale: string; byName: string; at: string } | null };
+
+/** Authored text in parts, and what a template and a document consist of. */
+export type Run = { text: string; bold: boolean; italic: boolean } | { record: string };
+export type TextBlock = { type: 'paragraph'; runs: Run[] } | { type: 'list'; numbered: boolean; items: Run[][] } | { type: 'picture'; fileId: string; caption: string };
+export type Place = { id: string; type: 'text'; label: string; help: string; required: boolean };
+export type TemplateBlock = { id: string; type: 'heading'; text: string; level: 1 | 2 } | { id: string; type: 'fixed'; content: TextBlock[] } | Place;
+export type DocumentText = { blockId: string; label: string; content: TextBlock[] };
+export type Outline = {
+  template: { revisionId: string; name: string }; newer: { revisionId: string; label: string } | null;
+  parts: ({ type: 'heading'; level: 1 | 2; number: string; text: string } | { type: 'text'; content: TextBlock[] } | { type: 'missing'; label: string })[];
+  places: (Place & { content: TextBlock[] })[]; leftover: DocumentText[];
+};

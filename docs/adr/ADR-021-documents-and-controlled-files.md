@@ -1,6 +1,6 @@
 # ADR-021: How documents, templates and controlled files work
 
-**Status:** Accepted, not built yet · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
+**Status:** Accepted, part 1 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
 
 ## Context
 
@@ -42,7 +42,7 @@ ADR-003 decided on controlled templates, live linked tables and a frozen PDF. Th
 - The PDF is made before signing, so it cannot show the release date. The signature page shows it.
 - Nobody can check in the system that a CAD file matches its PDF. The author's statement is the only proof.
 - The upload, the scanner's limit and its memory must allow 100 MB, and the validation needs a test file of that size.
-- Pictures in PDFs were not covered by the first trials and must be tested early.
+- Pictures in PDFs were tried before building. The results are under [trial 3b](../../spikes/README.md).
 
 ## Alternatives considered and why they were rejected
 
@@ -60,9 +60,18 @@ ADR-003 decided on controlled templates, live linked tables and a frozen PDF. Th
 - **Existing numbers in the lead:** duplicates and typing mistakes. **Only new numbers:** old references are hard to follow.
 - **Expiry that blocks approvals:** an expired certificate does not make earlier work wrong. **No expiry:** it would be tracked outside the system.
 
-## Details still proposed
+## Details confirmed by the owner
 
 - **PDFs awaiting signature** can be opened only from their package until release, because they already have their final form.
 - **"No update needed"** is recorded like the assessment of a changed link: any author can do it, and it covers only that change.
 - **Controlled files** follow the base rule for approval, Engineering and Quality, plus the Risk Owner for risk files.
 - **Leaving out** equations, DOCX and XLSX export, as proposed in ADR-003.
+
+## Details added while building part 1
+
+These follow from the decisions above. The owner has not reviewed them yet.
+
+- **Text is typed with a few signs,** such as `**bold**` and `- ` for a list. Buttons add them, and the result is shown below while typing. The text is stored in parts, so another editor can replace this one without changing stored text. A visual editor like Word was not chosen: it needs a large additional library that would have to be validated.
+- **A person takes over a new template revision.** Texts keep their places. A text whose place is gone stays visible and blocks release (DOC-1).
+- **Pictures** may have up to 60 megapixels and need a caption.
+- **Fixed wording** cannot name records or show pictures, because it is the same for every product.

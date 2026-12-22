@@ -1,0 +1,49 @@
+import { Body, Controller, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Put, StreamableFile } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
+import { findByNumber } from '@qms/kernel';
+import { CurrentSession, type Session } from './http.ts';
+import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { Services } from './services.ts';
+
+const key = z.string().regex(/^[A-Z]{1,5}-\d{1,9}$/), line = z.string().max(5000).regex(/^[^\p{Cc}]*$/u, 'text cannot contain line breaks or control characters');
+const styled = z.strictObject({ text: line.min(1), bold: z.boolean(), italic: z.boolean() }), run = z.union([styled, z.strictObject({ record: key })]);
+/** Fixed wording is the same in every document, so it cannot name records or show pictures. */
+const prose = <R extends z.ZodType>(runs: R) => [z.strictObject({ type: z.literal('paragraph'), runs: z.array(runs).max(500) }), z.strictObject({ type: z.literal('list'), numbered: z.boolean(), items: z.array(z.array(runs).max(500)).min(1).max(300) })] as const;
+const fixed = z.array(z.discriminatedUnion('type', [...prose(styled)])).max(500);
+const text = z.array(z.discriminatedUnion('type', [...prose(run), z.strictObject({ type: z.literal('picture'), fileId: id, caption: line })])).max(500);
+
+const template = z.strictObject({ name: main, purpose: optional, blocks: z.array(z.discriminatedUnion('type', [
+  z.strictObject({ id: id.nullable(), type: z.literal('heading'), text: line, level: z.union([z.literal(1), z.literal(2)]) }),
+  z.strictObject({ id: id.nullable(), type: z.literal('fixed'), content: fixed }),
+  z.strictObject({ id: id.nullable(), type: z.literal('text'), label: line, help: line, required: z.boolean() }),
+])).max(200) });
+const document = z.strictObject({ productItemId: id, templateRevisionId: id, title: main, existingNumber: z.string().trim().max(100), texts: z.array(z.strictObject({ blockId: id, content: text })).max(200) });
+const templateEdit = edit(template), documentEdit = edit(document);
+
+/** Templates and documents. */
+@ApiBearerAuth()
+@Controller()
+export class DocumentsController extends RecordRoutes {
+  constructor(@Inject(Services) s: Services) { super(s); }
+
+  @Get('document-templates') templates() { return this.listOf(this.s.documents.templates); }
+  @Post('document-templates') createTemplate(@CurrentSession() u: Session, @Body({ schema: template }) b: z.infer<typeof template>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.createTemplate(tx, b)); }
+  @Put('document-templates/drafts/:id') @HttpCode(204) editTemplate(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: templateEdit }) b: z.infer<typeof templateEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.editTemplate(tx, r, b.content, b.basedOn, b.reason)); }
+
+  @Get('documents') async documents() { return (await this.listOf(this.s.documents.documents)).map((d) => ({ ...d, oldNumber: ((d.open ?? d.released)!.content as z.infer<typeof document>).existingNumber || null })); }
+  @Post('documents') createDocument(@CurrentSession() u: Session, @Body({ schema: document }) b: z.infer<typeof document>) { return this.s.documents.create(u.actor, b); }
+  @Put('documents/drafts/:id') @HttpCode(204) editDocument(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: documentEdit }) b: z.infer<typeof documentEdit>) { return this.s.documents.edit(u.actor, r, b.content, b.basedOn, b.reason); }
+  /** One revision as it reads. */
+  @Get('documents/revisions/:id/outline') outline(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.documents.outline(db, r)); }
+
+  /** The only files shown in the browser. They are proven to be pictures first; everything else is a download. */
+  @Get('pictures/:id') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')
+  async picture(@Param('id', { schema: id }) fileId: string) { const { info, bytes } = await this.s.documents.picture(fileId); return new StreamableFile(bytes, { type: info.type, disposition: 'inline' }); }
+
+  @Get('numbers/:key') async number(@Param('key', { schema: key }) number: string) {
+    const found = await this.s.uow.read((db) => findByNumber(db, number));
+    if (!found) throw new NotFoundException(`there is no record ${number}`);
+    return found;
+  }
+}

@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
-import type { Content, Fact, MappingEntry, OldRating, Value } from '../lib/types.ts';
+import { pictureFiles } from '../lib/text.ts';
+import type { Content, DocumentText, Fact, MappingEntry, OldRating, Outline, TemplateBlock, Value } from '../lib/types.ts';
+import { TemplateParts, TextEditor } from './text-editor.tsx';
+import { TemplateChanges, TextChanges } from './text.tsx';
 
 export const Badge = ({ code }: { code: string }) => <span className={`badge ${code}`}>{label(code)}</span>;
 
@@ -46,14 +49,17 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     const text = (v: string | undefined) => (f.input === 'probabilities' ? (v === '0' || !v ? 'Not decided' : v) : results[v ?? '']);
     return <Grid field={f} content={content} cell={(i) => (same && before[i] !== now[i] ? <span className="changed"><del>{text(before[i])}</del> → {text(now[i])}</span> : text(now[i]))} />;
   };
+  const written = (f: Field) => (f.input === 'texts'
+    ? <TextChanges now={content[f.name] as DocumentText[]} before={previous?.[f.name] as DocumentText[] | undefined} files={pictureFiles(names.files)} />
+    : <TemplateChanges now={content[f.name] as TemplateBlock[]} before={previous?.[f.name] as TemplateBlock[] | undefined} />);
   return (
     <dl>
-      {kind.fields.filter((f) => f.input !== 'plan revision').map((f) => { // The facts name the revision.
-        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability';
+      {kind.fields.filter((f) => f.input !== 'plan revision' && f.input !== 'template').map((f) => { // The facts name the revision.
+        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability', isWritten = f.input === 'texts' || f.input === 'template parts';
         return (
-          <div key={f.name} className={`${changed ? 'changed' : ''} ${isTable ? 'wide' : ''}`}>
+          <div key={f.name} className={`${changed ? 'changed' : ''} ${isTable || isWritten ? 'wide' : ''}`}>
             <dt>{f.label}{changed && ' (changed)'}</dt>
-            <dd>{isTable ? table(f) : <>{changed && <><del>{show(f, previous)}</del> → </>}{show(f, content)}</>}</dd>
+            <dd>{isTable ? table(f) : isWritten ? written(f) : <>{changed && <><del>{show(f, previous)}</del> → </>}{show(f, content)}</>}</dd>
           </div>
         );
       })}
@@ -63,7 +69,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
 }
 
 /** Form fields. `scales` is the content of the Risk Plan that ratings are chosen from. */
-export function Fields({ kind, content, names, scales, mapping }: { kind: Kind; content?: Content; names: Lookups; scales?: Content | undefined; mapping?: MappingChoices | undefined }) {
+export function Fields({ kind, content, names, scales, mapping, outline }: { kind: Kind; content?: Content; names: Lookups; scales?: Content | undefined; mapping?: MappingChoices | undefined; outline?: Outline | undefined }) {
   return kind.fields.filter((f) => content || !f.later).map((f) => {
     const stored = content?.[f.name], help = f.help ? `${f.name}-help` : undefined;
     const common = { id: f.name, name: f.name, required: f.required, 'aria-describedby': help };
@@ -79,11 +85,16 @@ export function Fields({ kind, content, names, scales, mapping }: { kind: Kind; 
       );
     }
     if (f.input === 'plan revision') return mapping?.plan ? <div key={f.name} className="field"><span>{f.label}: {mapping.plan.name}</span><input type="hidden" name={f.name} value={mapping.plan.id} />{stored !== mapping.plan.id && <p role="alert" className="error">The Risk Plan changed since this mapping was saved. Choose every level again.</p>}</div> : null;
+    if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} />;
+    if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
     if (f.input === 'files') return <FileChoice key={f.name} ids={list(stored)} names={names} />;
     if (f.input === 'long') control = <textarea {...common} defaultValue={String(stored ?? '')} rows={3} />;
     else if (f.input === 'levels') control = <textarea {...common} defaultValue={list(stored).join('\n')} rows={5} />;
     else if (f.input === 'choice') control = <select {...common} defaultValue={String(stored ?? f.options[0]![0])}>{f.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
+    else if (f.input === 'template') control = outline
+      ? <select {...common} defaultValue={outline.template.revisionId}><option value={outline.template.revisionId}>{outline.template.name}</option>{outline.newer && <option value={outline.newer.revisionId}>Take over revision {outline.newer.label}</option>}</select>
+      : <select {...common} defaultValue=""><option value="">{names.templates.length ? 'Choose…' : 'No template is released yet'}</option>{names.templates.map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'record') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">{f.required ? 'Choose…' : 'None'}</option>{names[f.from].map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'rating') {
       const levels = list(scales?.[f.scale]), current = stored === null || stored === undefined ? '' : String(stored);
@@ -97,6 +108,18 @@ export function Fields({ kind, content, names, scales, mapping }: { kind: Kind; 
     } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : f.input === 'count' ? 'numeric' : undefined} />;
     return <div key={f.name} className="field"><label htmlFor={f.name}>{f.label}{f.required && ' *'}</label>{control}{f.help && <small id={help}>{f.help}</small>}</div>;
   });
+}
+/** One text area for each place in the template, and for texts that lost their place. */
+function Texts({ outline, names }: { outline: Outline; names: Lookups }) {
+  const files = pictureFiles(names.files);
+  return (
+    <fieldset>
+      <legend>Texts</legend>
+      <p className="soft">Every line is a paragraph. Start a line with "- " or "1. " for a list. Name a record in square brackets, such as [DI-012].</p>
+      {outline.places.map((p) => <TextEditor key={p.id} place={p.id} label={p.label} help={p.help} required={p.required} content={p.content} files={files} />)}
+      {outline.leftover.map((t) => <TextEditor key={t.blockId} place={t.blockId} label={`${t.label} (no longer in the template)`} help="Move this text to another place, then empty this field." required={false} content={t.content} files={files} />)}
+    </fieldset>
+  );
 }
 /** One choice for each different old rating. The value carries the exact old text, which a text field could change. */
 function Mapping({ field, choices: { ratings, plan }, entries }: { field: Field; choices: MappingChoices; entries: MappingEntry[] }) {

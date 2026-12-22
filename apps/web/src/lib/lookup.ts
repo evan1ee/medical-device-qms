@@ -4,12 +4,14 @@ import { lookupFields, type LookupName } from './kinds.ts';
 import type { EvidenceFile, FileBlocks, Listed } from './types.ts';
 
 export type Option = { value: string; text: string };
-export type Lookups = Record<LookupName | 'files', Option[]>;
+export type Lookups = Record<LookupName | 'files' | 'templates', Option[]>;
 
 export async function lookups(): Promise<Lookups> {
   const read = async ([name, field]: [string, string]) => [name, (await get<Listed[]>(name)).map(({ item, open, released }) => ({ value: item.id, text: `${item.key} ${(open ?? released)?.content[field] ?? ''}` }))];
   const files = async () => ['files', await listFiles()];
-  return Object.fromEntries(await Promise.all([...Object.entries(lookupFields).map(read), files()])) as Lookups;
+  /** Only released revisions, because a document is written with one of them. */
+  const templates = async () => ['templates', (await get<Listed[]>('document-templates')).flatMap(({ item, released }) => (released ? [{ value: released.id, text: `${item.key}, revision ${released.label}: ${released.content.name}` }] : []))];
+  return Object.fromEntries(await Promise.all([...Object.entries(lookupFields).map(read), files(), templates()])) as Lookups;
 }
 async function listFiles(): Promise<Option[]> {
   const [files, { blocks }] = await Promise.all([get<EvidenceFile[]>('evidence-files'), get<FileBlocks>('file-blocks')]), blocked = new Set(blocks.filter((b) => !b.lifted).map((b) => b.file.id));

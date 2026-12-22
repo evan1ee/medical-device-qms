@@ -20,6 +20,7 @@
     "@nestjs/swagger": "12.1.3",
     "@qms/access": "0.0.0",
     "@qms/design": "0.0.0",
+    "@qms/documents": "0.0.0",
     "@qms/kernel": "0.0.0",
     "@qms/product": "0.0.0",
     "@qms/risk": "0.0.0",

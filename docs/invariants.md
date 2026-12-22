@@ -76,6 +76,14 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **FIL-3** | A file found infected later is blocked, not changed. While blocked it cannot be downloaded, and nothing that relies on it can be signed, approved or released. |
 | **FIL-4** | Only a Quality approver lifts a block, with a reason. It covers only that file and that finding. Blocks are never deleted. |
 
+## Documents
+
+| ID | Rule |
+|---|---|
+| **DOC-1** | Authored text is never lost. A text whose place the template no longer has blocks release until a person moves or deletes it. |
+| **DOC-2** | A document shows only stored files that are proven to be complete PNG or JPG pictures. |
+| **DOC-3** | A document uses one exact template revision, and that revision must be in force at release. |
+
 ## Change
 
 | ID | Rule |

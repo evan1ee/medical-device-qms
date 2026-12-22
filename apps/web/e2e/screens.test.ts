@@ -454,6 +454,104 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   expect(errors).toEqual([]);
 });
 
+type Area = { focus(): void; setSelectionRange(start: number, end: number): void; value: string };
+test('Quality approves a template, and a document is written with it, with lists, a record and a picture', async () => {
+  await nav(ada, 'Templates');
+  await ada.getByRole('link', { name: 'New template' }).click();
+  await ada.getByLabel('Name', { exact: false }).first().fill('Risk management report');
+  await ada.getByRole('button', { name: 'Add heading' }).click();
+  await ada.getByRole('group', { name: 'Part 1', exact: true }).getByLabel('Heading', { exact: true }).fill('Scope');
+  await ada.getByRole('button', { name: 'Add place for text' }).click();
+  await ada.getByRole('group', { name: 'Part 2', exact: true }).getByLabel('What authors write here').fill('Scope of the report');
+  await ada.getByRole('button', { name: 'Add fixed wording' }).click();
+  await ada.getByRole('group', { name: 'Part 3', exact: true }).getByLabel('Fixed wording', { exact: true }).fill('This report follows the **Risk Plan**.');
+  await ada.getByRole('button', { name: 'Move part 3 up' }).click();
+  await shot(ada, 'template');
+  await ada.getByRole('button', { name: 'Create draft' }).click();
+  await ada.waitForURL(/\/items\//);
+  await nav(ada, 'Packages');
+  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByLabel('Title').fill('Report template');
+  await ada.getByLabel('Kind').selectOption('settings');
+  await ada.getByRole('button', { name: 'Create package' }).click();
+  const select = ada.getByLabel('Draft to release');
+  await select.selectOption((await select.locator('option', { hasText: 'TPL-001' }).getAttribute('value'))!);
+  await ada.getByRole('button', { name: 'Add draft' }).click();
+  await ada.getByRole('heading', { level: 3, name: /TPL-001/ }).waitFor();
+  await ada.getByRole('button', { name: 'Submit for review' }).click();
+  await ada.getByText('Waiting for approvals.').waitFor();
+  await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+
+  await nav(ada, 'Evidence files');
+  const photo = await (async () => { const page = await browser.newPage({ viewport: { width: 300, height: 160 } }); await page.setContent('<body style="background:#2a7a94;margin:0"><div style="margin:40px;width:120px;height:80px;background:#e6a23c">'); const bytes = await page.screenshot({ type: 'jpeg' }); await page.close(); return bytes; })();
+  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Holder.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await ada.getByLabel('What it is').fill('Photo of the holder'); await ada.getByLabel('Where it comes from').fill('Workshop');
+  await ada.getByRole('button', { name: 'Upload' }).click();
+  const picture = (await ada.getByRole('row', { name: /Holder\.jpg/ }).innerText()).split(/\s/)[0]!;
+
+  const key = await create(ada, 'Documents', 'document', { 'Title': 'Report of the holder', 'Existing number': 'RMR-7' }, { 'Product': `${product} Example holder`, 'Template': 'TPL-001, revision A: Risk management report' });
+  expect(key).toBe('DOC-001');
+  await ada.getByText('Not written yet: Scope of the report').waitFor();
+  const area = ada.getByLabel('Scope of the report *', { exact: true });
+  await area.fill('This covers [DI-001] and all parts.');
+  await area.evaluate((el) => { const e = el as unknown as Area; e.focus(); e.setSelectionRange(29, 34); });
+  await ada.getByRole('button', { name: 'Italic', exact: true }).click();
+  expect(await area.inputValue()).toBe('This covers [DI-001] and all *parts*.');
+  await area.fill(`${await area.inputValue()}\n- clamp\n- screw`);
+  await area.evaluate((el) => { const e = el as unknown as Area; e.focus(); e.setSelectionRange(e.value.length, e.value.length); });
+  await ada.getByLabel('Insert a picture into Scope of the report').selectOption(picture);
+  await area.fill((await area.inputValue()).replace('Caption', 'The holder from the front'));
+  expect(await ada.locator('.reads').getByRole('link', { name: 'DI-001' }).getAttribute('target')).toBe('_blank'); // Unsaved text stays open.
+  await save(ada);
+  const view = ada.locator('.document');
+  await view.getByRole('heading', { name: '1 Scope' }).waitFor();
+  expect(await view.getByRole('listitem').allInnerTexts()).toEqual(['clamp', 'screw']);
+  expect(await view.locator('em').innerText()).toBe('parts');
+  expect(await view.locator('strong').innerText()).toBe('Risk Plan');
+  await view.getByRole('img', { name: 'The holder from the front' }).scrollIntoViewIfNeeded();
+  await expect.poll(() => view.getByRole('img').evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth)).toBe(300);
+  await shot(ada, 'document');
+  await area.fill('See [DI-999].');
+  await ada.getByRole('button', { name: 'Save draft' }).click();
+  await ada.locator('p[role=alert]', { hasText: 'There is no record DI-999' }).waitFor();
+  expect(await area.inputValue()).toBe('See [DI-999].'); // Nothing typed is lost.
+  await view.getByRole('link', { name: 'DI-001' }).click();
+  await ada.getByRole('heading', { level: 1, name: /^DI-001/ }).waitFor();
+  await nav(ada, 'Documents');
+  await ada.getByRole('cell', { name: 'RMR-7' }).waitFor();
+
+  // A new template revision shows what changed, and the document takes it over without losing its text.
+  await nav(ada, 'Templates');
+  await ada.getByRole('link', { name: 'TPL-001' }).click();
+  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await ada.getByRole('group', { name: 'Part 2', exact: true }).getByLabel('Fixed wording', { exact: true }).fill('This report follows the current **Risk Plan**.');
+  await save(ada);
+  await nav(ada, 'Packages');
+  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByLabel('Title').fill('Report template, wording');
+  await ada.getByLabel('Kind').selectOption('settings'); await ada.getByLabel('Change Request reference').fill('CR-9');
+  await ada.getByRole('button', { name: 'Create package' }).click();
+  await select.selectOption((await select.locator('option', { hasText: 'TPL-001' }).getAttribute('value'))!);
+  await ada.getByRole('button', { name: 'Add draft' }).click();
+  await ada.getByRole('heading', { level: 3, name: /TPL-001/ }).waitFor();
+  expect([await ada.locator('del.line').count(), await ada.locator('ins.line').count()]).toEqual([1, 1]);
+  await shot(ada, 'template-change');
+  await ada.getByRole('button', { name: 'Submit for review' }).click();
+  await ada.getByText('Waiting for approvals.').waitFor();
+  await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+  await nav(ada, 'Documents');
+  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  await ada.getByLabel('Template', { exact: false }).first().selectOption({ label: 'Take over revision B' });
+  await save(ada);
+  await view.getByText('follows the current').waitFor();
+  expect(await view.getByRole('listitem').allInnerTexts()).toEqual(['clamp', 'screw']);
+  expect(errors).toEqual([]);
+});
+
 test('nothing is readable after signing out', async () => {
   await nav(quinn, 'Packages');
   const url = quinn.url();
