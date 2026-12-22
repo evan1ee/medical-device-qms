@@ -25,6 +25,21 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
 | **OD-11** | Device characteristics | Sterile and patient-contacting; not implantable. See [Product scope](product.md) |
 
+## Questions for the Regulatory Lead (OD-1)
+
+The owner did not know the answers on 2026-12-22. They are in the certificate and in the file of [tolerance change 1](roadmap.md#choosing-the-pilot-od-2). Don't enter certificate or file numbers here.
+
+1. Is the marketed product certified under the MDR or the older MDD? What is its risk class?
+2. If MDD: are the conditions for the transition period met, and has the MDR certificate been applied for?
+3. When was the tolerance change decided, and under which rules?
+4. Did the change file record whether the notified body had to be told, and why?
+
+Searched on 2026-12-22, to be confirmed against the current legal text:
+
+- A class IIa or non-implantable class IIb device with an MDD certificate can be sold until 31 December 2028 at the latest, if the conditions of MDR Article 120 are met ([Commission guidance](https://health.ec.europa.eu/document/download/0f868301-8580-48e8-afa1-79aae839188e_en)).
+- [MDCG 2020-3 Rev. 1](https://health.ec.europa.eu/system/files/2023-09/mdcg_2020-3_en_1.pdf) has flowcharts for deciding whether a change is significant. How they treat this tolerance change was not checked.
+- A revision of the MDR is being negotiated and is not law yet.
+
 ## Regulatory points to confirm
 
 These came from general knowledge and were not checked against the current texts:
