@@ -2,10 +2,9 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nest
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentSession, type Session } from './http.ts';
-import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { decimal, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
 
-const decimal = z.string().regex(/^-?\d{1,12}(\.\d{1,9})?$/, 'write a number such as 25.5').nullable();
 const product = z.strictObject({ name: main, description: optional });
 const part = z.strictObject({ productItemId: id, partNumber: main, name: optional });
 const need = z.strictObject({ productItemId: id, statement: main, source: optional });

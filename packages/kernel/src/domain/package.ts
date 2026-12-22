@@ -1,11 +1,14 @@
 import { ensure } from './errors.ts';
+import type { RecordMeaning } from './record.ts';
 
 export type RevisionStatus = 'draft' | 'in_review' | 'released' | 'superseded' | 'withdrawn' | 'discarded';
 export type PackageStatus = 'open' | 'in_review' | 'approved' | 'released' | 'cancelled';
 export type PackageKind = 'baseline' | 'administrative' | 'settings' | 'change';
 export type ChangePath = 'minor' | 'major';
 export type EntryAction = 'release' | 'withdraw';
-export type Meaning = 'authored' | 'reviewed' | 'approved';
+/** Meanings used on a package. */
+export type PackageMeaning = 'authored' | 'reviewed' | 'approved';
+export type Meaning = PackageMeaning | RecordMeaning;
 
 const transitions: Record<PackageStatus, PackageStatus[]> = {
   open: ['in_review', 'cancelled'],

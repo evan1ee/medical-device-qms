@@ -1,4 +1,5 @@
-import { index, numeric, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
+import { date, index, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { Participant, ReviewAction, Reviewed } from '../domain/review.ts';
 
 export const design = pgSchema('design');
 
@@ -31,3 +32,29 @@ export const designOutputs = design.table('design_outputs', {
   documentRevision: text('document_revision').notNull(),
   documentLocation: text('document_location').notNull(),
 }, (t) => [index('design_outputs_product').on(t.productItemId), index('design_outputs_part').on(t.partItemId)]);
+
+export const reviews = design.table('reviews', {
+  versionId: uuid('version_id').primaryKey(),
+  productItemId: uuid('product_item_id').notNull(),
+  title: text().notNull(),
+  heldOn: date('held_on', { mode: 'string' }),
+  scope: text().notNull(),
+  /** Exact revisions that were reviewed. */
+  reviewed: jsonb().$type<Reviewed[]>().notNull(),
+  participants: jsonb().$type<Participant[]>().notNull(),
+  /** People without an account. They cannot sign. */
+  guests: text().notNull(),
+  decisions: text().notNull(),
+  actions: jsonb().$type<ReviewAction[]>().notNull(),
+  fileIds: uuid('file_ids').array().notNull(),
+}, (t) => [index('reviews_product').on(t.productItemId)]);
+
+/** Actions are closed after the review is signed, so closing them does not change the signed content. */
+export const closedActions = design.table('closed_actions', {
+  reviewId: uuid('review_id').notNull(),
+  actionId: uuid('action_id').notNull(),
+  outcome: text().notNull(),
+  closedBy: uuid('closed_by').notNull(),
+  closedByName: text('closed_by_name').notNull(),
+  closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.reviewId, t.actionId] })]);

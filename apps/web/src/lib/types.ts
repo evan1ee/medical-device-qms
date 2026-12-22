@@ -11,8 +11,29 @@ export type LinkState = 'current' | 'awaiting_release' | 'suspect';
 export type Link = { id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string; upstreamItemId: string; upstreamKey: string; state: LinkState; rationale: string | null; lastAssessment: Seen | null; upstreamReleased: Seen | null; upstreamOpen: Seen | null };
 export type AuditEntry = { id: string; at: string; actorName: string; action: string; reason: string | null };
 export type PackageSummary = { id: string; number: number; kind: string; path: string | null; title: string; status: string; changeRequestRef: string | null; createdBy: string };
-export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[] };
+export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[]; evidence: EvidenceLink[] };
 export type Signature = { id: string; signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: string; counts: boolean };
 export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
 export type Me = { id: string; name: string; approvalFunctions: string[] };
 export type Person = { id: string; name: string; active: boolean };
+
+export type EvidenceFile = { id: string; key: string; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string };
+export type QualityRecord = { id: string; type: string; key: string; createdBy: string; createdAt: string; cancelledAt: string | null; cancelReason: string | null };
+export type Version<C = unknown> = { id: string; number: number; status: 'open' | 'complete'; contentHash: string; correctionReason: string | null; completedAt: string | null; content: C; facts: Fact[]; signatures: Signature[] };
+export type ListedRecord<C = unknown> = { record: QualityRecord; latest: Version<C> };
+export type EvidenceLink = { id: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; recordId: string; recordKey: string; currentHash: string; state: 'current' | 'suspect'; reasons: string[]; rationale: string | null };
+export type RecordView = { record: QualityRecord; versions: Version[]; meaning: string; problems: string[]; evidence: null | { approved: boolean; evidenceHash: string; problems: string[]; limits: string[]; usedBy: EvidenceLink[] } };
+export type EvidenceSet = { id: string; key: string; title: string; status: string; manifestHash: string; returnReason: string | null };
+type Shown = { record: QualityRecord; version: Version };
+export type EvidenceSetView = EvidenceSet & { entries: (Shown & { related: Shown[]; unchanged: boolean })[]; performers: string[]; requiredApprovals: string[]; signatures: Signature[] };
+export type Test = {
+  protocolItemId: string; protocolLabel: string; outputItemId: string; outputLabel: string; testerId: string; testedOn: string | null; samples: string; notes: string; fileIds: string[]; changedFailures: string[];
+  checks: { itemId: string; key: string; statement: string; criterion: string; lower: string | null; upper: string | null; unit: string }[];
+  equipment: { name: string; calibrationDue: string | null; note: string }[]; results: { sample: string; entries: { value: string | null; observation: string; result: string }[] }[];
+};
+export type Deviation = { testId: string; description: string; assessment: string; disposition: string; fileIds: string[] };
+export type Review = {
+  productItemId: string; title: string; heldOn: string | null; scope: string; guests: string; decisions: string; fileIds: string[]; reviewed: { itemId: string; revisionId: string; key: string; label: string }[];
+  participants: { userId: string; role: string }[]; actions: { id: string; text: string; ownerId: string; dueOn: string | null; blocking: boolean }[];
+};
+export type ReviewAction = Review['actions'][number] & { reviewId: string; reviewKey: string; closed: { outcome: string; byName: string; at: string } | null };

@@ -19,7 +19,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 
 | ID | Rule |
 |---|---|
-| **SIG-1** | A signature covers one exact package or evidence set, and one meaning. |
+| **SIG-1** | A signature covers one exact package, evidence set or quality record version, and one meaning. |
 | **SIG-2** | Any change to signed content stops its signatures from counting. |
 | **SIG-3** | Every signature requires fresh re-authentication, usable once. |
 | **SIG-4** | The [IND and DEL rules](domain/roles-and-permissions.md) are checked at signing and again at release. |
@@ -51,7 +51,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **RSK-1** | A risk is evaluated only against a released Risk Plan, whose revision is recorded. A changed plan may be released together with lines rated again under it; a first plan may not. |
 | **RSK-2** | Every listed hazard has a safety line or an approved not-applicable rationale before the evaluation is released. |
 | **RSK-3** | Detection and RPN never determine safety acceptability. |
-| **RSK-4** | Control implementation and effectiveness are concluded separately by a person. |
+| **RSK-4** | Control implementation and effectiveness are concluded separately by a person. The overall evaluation needs both for every control a safety line uses. |
 | **RSK-5** | Every control has an assessment of new hazards. |
 | **RSK-6** | Overall residual risk is a human conclusion, never a calculated one. |
 | **RSK-7** | Every safety line has a rationale on further risk reduction. |

@@ -20,5 +20,6 @@
 | [014](ADR-014-kernel-implementation.md) | How the kernel enforces its rules | Accepted; quality lead to confirm permissions |
 | [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
 | [016](ADR-016-risk-records.md) | How risk records are structured and released | Accepted |
+| [017](ADR-017-tests-evidence-and-reviews.md) | How tests, evidence, control conclusions and design reviews work | Accepted; details to confirm |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

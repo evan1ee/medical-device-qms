@@ -1,5 +1,6 @@
 import type { ChangePath, Meaning, PackageKind } from '../domain/package.ts';
 import type { Json } from '../domain/hash.ts';
+import type { RecordMeaning } from '../domain/record.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
 export type Fact = { label: string; value: string };
@@ -24,9 +25,40 @@ export interface ItemTypeHandler {
 }
 
 export type ApprovalFacts = {
-  kind: PackageKind; path: ChangePath | null; approvalClasses: string[]; authors: string[];
+  /** For evidence, the authors are the people who produced it (IND-3). */
+  kind: PackageKind | 'evidence'; path: ChangePath | null; approvalClasses: string[]; authors: string[];
 };
 export type Approval = { userId: string; approvalFunction: string };
+
+/** Implemented by each context for every type of quality record it owns. */
+export interface RecordTypeHandler {
+  readonly type: string;
+  /** What a signature on this record means. */
+  readonly meaning: RecordMeaning;
+  loadContent(db: Db, versionId: string): Promise<Json>;
+  copyContent(tx: Tx, fromVersionId: string, toVersionId: string): Promise<void>;
+  /** Throws if this person may not write in the record. */
+  mayWrite?(db: Db, versionId: string, userId: string): Promise<void>;
+  /** Throws if the open record may not be cancelled. */
+  mayCancel?(db: Db, versionId: string): Promise<void>;
+  /** Readable problems that stop the record from being signed. */
+  completionProblems(db: Db, versionId: string): Promise<string[]>;
+  /** Throws if this person may not sign. */
+  signer(db: Db, versionId: string, userId: string): Promise<{ actingFor: { id: string; name: string } | null }>;
+  /** Whether these signatures complete the record. */
+  isComplete(db: Db, versionId: string, signers: string[]): Promise<boolean>;
+  facts?(db: Db, versionId: string): Promise<Fact[]>;
+  /** Present only if the record is approved as evidence. */
+  evidence?: {
+    /** Records that belong to this one and are judged with it. */
+    related(db: Db, recordId: string): Promise<string[]>;
+    /** Problems that stop approval. */
+    problems(db: Db, recordId: string): Promise<string[]>;
+    performers(db: Db, recordId: string): Promise<string[]>;
+    /** Reasons why approved evidence still cannot support a conclusion. */
+    limits(db: Db, recordId: string): Promise<string[]>;
+  };
+}
 
 /** An approval already recorded, as checked again at release. */
 export type GivenApproval = Approval & { actingForUserId: string | null; signedAt: Date };
@@ -46,7 +78,8 @@ export interface ApprovalPolicy {
   mayReturn(db: Db, userId: string): Promise<boolean>;
 }
 
-export type SigningIntent = { packageId: string; manifestHash: string; meaning: Meaning; approvalFunction: string | null };
+/** `subjectId` is the package, record version or evidence set being signed. */
+export type SigningIntent = { subjectId: string; manifestHash: string; meaning: Meaning; approvalFunction: string | null };
 
 /** Implemented by the Access context. Uses up one confirmation, or throws (SIG-3). */
 export interface IdentityConfirmations {

@@ -16,10 +16,10 @@ Each step ends with something demonstrable. No dates are given, because staffing
 
 1. Sign-in, packages, signing, product references, user needs, design inputs and outputs
 2. Risk Plan, hazards, FMEA lines and controls
-3. Protocols, test records, deviations and evidence upload, then control conclusions and the overall residual risk evaluation
+3. Protocols, test records, deviations and evidence upload, then control conclusions, the overall residual risk evaluation and design reviews
 4. Excel import and loading the pilot subsystem
 
-Parts 1 and 2 are built. Parts 1 to 3 use invented data. Loading real data needs OD-2 and OD-3.
+Parts 1 to 3 are built. Parts 1 to 3 use invented data. Loading real data needs OD-2 and OD-3.
 
 After go-live, the first real change is run on the marketed product. The product in development then tests design control from a clean start.
 

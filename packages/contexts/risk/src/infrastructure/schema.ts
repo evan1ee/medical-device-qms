@@ -1,5 +1,5 @@
 import { index, integer, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
-import type { Acceptability, Classification, ControlType, FmeaType, NewHazards, TriggerType } from '../domain/types.ts';
+import type { Acceptability, Aspect, Classification, ControlType, FmeaType, NewHazards, TriggerType } from '../domain/types.ts';
 
 export const risk = pgSchema('risk');
 
@@ -66,3 +66,19 @@ export const fmeaLines = risk.table('fmea_lines', {
   furtherReduction: text('further_reduction').notNull(),
   benefitRisk: text('benefit_risk').notNull(),
 }, (t) => [index('fmea_lines_fmea').on(t.fmeaItemId), index('fmea_lines_hazard').on(t.hazardItemId)]);
+
+/** One conclusion about one control (RSK-4). The control and the evidence are links. */
+export const controlConclusions = risk.table('control_conclusions', {
+  revisionId: uuid('revision_id').primaryKey(),
+  aspect: text().$type<Aspect>().notNull(),
+  result: text().$type<'' | 'yes' | 'no'>().notNull(),
+  rationale: text().notNull(),
+  fileIds: uuid('file_ids').array().notNull(),
+});
+
+export const riskEvaluations = risk.table('risk_evaluations', {
+  revisionId: uuid('revision_id').primaryKey(),
+  productItemId: uuid('product_item_id').notNull(),
+  result: text().$type<Acceptability>().notNull(),
+  rationale: text().notNull(),
+}, (t) => [index('risk_evaluations_product').on(t.productItemId)]);

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { classifications, controlTypes, fmeaTypes, triggerTypes } from '@qms/risk';
+import { aspects, classifications, controlTypes, fmeaTypes, triggerTypes } from '@qms/risk';
 import { CurrentSession, type Session } from './http.ts';
 import { edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
@@ -19,9 +19,13 @@ const line = z.strictObject({
   classification: z.enum(classifications), classificationRationale: optional,
   initialSeverity: rating, initialSituation: rating, initialHarm: rating, residualSeverity: rating, residualSituation: rating, residualHarm: rating, furtherReduction: optional, benefitRisk: optional,
 });
+const conclusion = z.strictObject({ aspect: z.enum(aspects), result: z.enum(['', 'yes', 'no']), rationale: optional, fileIds: z.array(id).max(50) });
+const evaluation = z.strictObject({ productItemId: id, result: z.enum(['', 'acceptable', 'not_acceptable']), rationale: optional });
+const consideration = z.strictObject({ rationale: main });
+const conclusionEdit = edit(conclusion), evaluationEdit = edit(evaluation);
 const planEdit = edit(plan), hazardEdit = edit(hazard), fmeaEdit = edit(fmea), controlEdit = edit(control), lineEdit = edit(line);
 
-/** Risk Plan, hazards, FMEAs, FMEA lines and risk controls. */
+/** Risk Plan, hazards, FMEAs, FMEA lines, risk controls and the conclusions about them. */
 @ApiBearerAuth()
 @Controller()
 export class RiskController extends RecordRoutes {
@@ -46,4 +50,14 @@ export class RiskController extends RecordRoutes {
   @Get('risk-controls') controls() { return this.listOf(this.s.risk.controls); }
   @Post('risk-controls') createControl(@CurrentSession() u: Session, @Body({ schema: control }) b: z.infer<typeof control>) { return this.createOne(u, this.s.risk.controls, b); }
   @Put('risk-controls/drafts/:id') @HttpCode(204) editControl(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: controlEdit }) b: z.infer<typeof controlEdit>) { return this.editDraft(u, this.s.risk.controls, r, b); }
+
+  @Get('control-conclusions') conclusions() { return this.listOf(this.s.risk.conclusions); }
+  @Post('control-conclusions') createConclusion(@CurrentSession() u: Session, @Body({ schema: conclusion }) b: z.infer<typeof conclusion>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.createConclusion(tx, b)); }
+  @Put('control-conclusions/drafts/:id') @HttpCode(204) editConclusion(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: conclusionEdit }) b: z.infer<typeof conclusionEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.editConclusion(tx, r, b.content, b.basedOn, b.reason)); }
+
+  @Get('risk-evaluations') evaluations() { return this.listOf(this.s.risk.evaluations); }
+  @Post('risk-evaluations') createEvaluation(@CurrentSession() u: Session, @Body({ schema: evaluation }) b: z.infer<typeof evaluation>) { return this.s.uow.run(u.actor, (tx) => this.s.risk.createEvaluation(tx, b)); }
+  @Put('risk-evaluations/drafts/:id') @HttpCode(204) editEvaluation(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: evaluationEdit }) b: z.infer<typeof evaluationEdit>) { return this.editDraft(u, this.s.risk.evaluations, r, b); }
+  /** A person states that they considered every current risk record. */
+  @Post('risk-evaluations/drafts/:id/consideration') async consider(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: consideration }) b: z.infer<typeof consideration>) { return { considered: await this.s.uow.run(u.actor, (tx) => this.s.risk.consider(tx, r, b.rationale)) }; }
 }

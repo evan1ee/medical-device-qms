@@ -6,7 +6,7 @@ import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 import type { ItemService } from './items.ts';
 import type { Fact, ItemTypeHandler } from './ports.ts';
 
-export type Content = { [field: string]: string | number | boolean | null | string[] | number[] };
+export type Content = { [field: string]: Json };
 /** A field that names another item without a trace link, such as the product a requirement belongs to. */
 export type Reference = { field: string; type: string; label: string };
 

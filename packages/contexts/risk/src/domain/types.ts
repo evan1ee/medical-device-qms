@@ -2,6 +2,8 @@ export const fmeaTypes = ['design', 'process', 'use'] as const;
 export const triggerTypes = ['failure', 'use_error', 'normal_use'] as const;
 export const classifications = ['safety', 'quality_only'] as const;
 export const controlTypes = ['design', 'protective', 'information'] as const;
+export const aspects = ['implemented', 'effective'] as const;
+export type Aspect = (typeof aspects)[number];
 export type FmeaType = (typeof fmeaTypes)[number];
 export type TriggerType = (typeof triggerTypes)[number];
 export type Classification = (typeof classifications)[number];
@@ -24,5 +26,8 @@ export type FmeaLine = {
   residualSeverity: number | null; residualSituation: number | null; residualHarm: number | null;
   furtherReduction: string; benefitRisk: string;
 };
+
+export type ControlConclusion = { aspect: Aspect; result: '' | 'yes' | 'no'; rationale: string; fileIds: string[] };
+export type RiskEvaluation = { productItemId: string; result: Acceptability; rationale: string };
 
 export const missing = (value: string, name: string) => (value.trim() ? [] : [`${name} is missing`]);

@@ -10,6 +10,7 @@
     }
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
     "@nestjs/common": "12.7.4",
     "@nestjs/core": "12.7.4",
     "@nestjs/platform-express": "12.7.4",
@@ -19,6 +20,7 @@
     "@qms/kernel": "0.0.0",
     "@qms/product": "0.0.0",
     "@qms/risk": "0.0.0",
+    "@qms/verification": "0.0.0",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",

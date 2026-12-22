@@ -6,6 +6,7 @@ import type { Services } from './services.ts';
 export const id = z.uuid();
 // Drafts may be incomplete. What is missing is reported before release, so only the identifying field is required here.
 export const main = z.string().trim().min(1).max(5000), optional = z.string().trim().max(5000);
+export const decimal = z.string().regex(/^-?\d{1,12}(\.\d{1,9})?$/, 'write a number such as 25.5').nullable();
 export const edit = <T extends z.ZodType>(content: T) => z.strictObject({ content, basedOn: z.string().max(100), reason: z.string().max(2000).optional() });
 
 /** What every controller for controlled records shares. */

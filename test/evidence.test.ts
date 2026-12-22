@@ -1,0 +1,311 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { Design, DesignReviews, type DesignInput, type ReviewEntries } from '@qms/design';
+import { EvidenceFiles, type Actor, type FileStore, type Tx } from '@qms/kernel';
+import { ProductDefinition } from '@qms/product';
+import { RiskManagement, type FmeaLine } from '@qms/risk';
+import { Verification, type DeviationEntries, type Entry, type TestEntries } from '@qms/verification';
+import { examplePlan } from '../packages/contexts/risk/test/example-plan.ts';
+import { createWorld, type World } from './support.ts';
+
+let w: World, product: ProductDefinition, design: Design, verification: Verification, risk: RiskManagement, reviews: DesignReviews;
+let s: Awaited<ReturnType<typeof setup>>;
+beforeAll(async () => {
+  w = await createWorld();
+  product = new ProductDefinition(w.items); design = new Design(w.items, w.trace); risk = new RiskManagement(w.items, w.trace, w.evidence); reviews = new DesignReviews(w.items, w.records, w.packages);
+  verification = new Verification({ items: w.items, trace: w.trace, records: w.records, evidence: w.evidence, policy: w.approvers, requirements: (db, type, id) => design.requirement(db, type, id) });
+});
+beforeEach(async () => { s = await setup(); });
+afterAll(() => w?.db.close());
+
+const run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = w.who.author) => w.uow.run(actor, work);
+const read: World['uow']['read'] = (work) => w.uow.read(work);
+const link = (type: string, from: string, to: string) => run((tx) => w.trace.link(tx, { type, dependentRevisionId: from, upstreamRevisionId: to, rationale: 'checked' }));
+const latest = (recordId: string) => read((db) => w.records.latest(db, recordId));
+const sign = async (recordId: string, actor: Actor) => { const v = await latest(recordId); await run((tx) => w.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation: 'x' }), actor); };
+
+/** A released product, input and output, and a protocol with two samples. */
+async function setup() {
+  const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' })), productItemId = p.itemId;
+  const need: DesignInput = { productItemId, statement: 'Stays attached', otherSource: 'Standard', acceptanceCriterion: 'Holding force', lowerLimit: '25', upperLimit: null, unit: 'N' };
+  const input = await run((tx) => design.inputs.create(tx, need));
+  const output = await run((tx) => design.outputs.create(tx, { productItemId, partItemId: null, title: 'Clip', documentNumber: 'D-1', documentRevision: 'A', documentLocation: 'Folder' }));
+  await w.releaseAll(await w.pack([p.revisionId, input.revisionId, output.revisionId]));
+  const protocol = await run((tx) => verification.protocols.create(tx, { productItemId, title: 'Pull test', purpose: 'verification', method: 'Pull', sampleSize: 2, sampleRationale: 'Example' }));
+  const checks = await link('checks', protocol.revisionId, input.revisionId);
+  await w.releaseAll(await w.pack([protocol.revisionId]));
+  return { productItemId, need, input, output, protocol, checks };
+}
+const entries = (values: Partial<Entry>[] = [{}, {}], over: Partial<TestEntries> = {}): TestEntries => ({
+  testedOn: '2026-03-02', samples: 'Lot 1, samples 1 and 2', equipment: [{ name: 'Gauge 7', calibrationDue: '2026-12-31', note: '' }], notes: '', fileIds: [],
+  results: values.map((v, i) => ({ sample: String(i + 1), entries: [{ value: '30', observation: '', result: 'pass', ...v }] })), ...over });
+const start = (tester: Actor = w.who.author) => run((tx) => verification.startTest(tx, { protocolItemId: s.protocol.itemId, outputRevisionId: s.output.revisionId }), tester);
+const record = async (recordId: string, e: TestEntries, tester: Actor = w.who.author, reason?: string) => { const v = await latest(recordId); await run((tx) => verification.recordTest(tx, v.id, e, v.contentHash, reason), tester); };
+const fail: Partial<Entry>[] = [{}, { value: '12', result: 'fail' }];
+async function finished(e = entries(), tester: Actor = w.who.author) { const t = await start(tester); await record(t.recordId, e, tester); await sign(t.recordId, tester); return t; }
+const submit = (...recordIds: string[]) => run((tx) => w.evidence.submit(tx, { title: 'Tests', recordIds }));
+const approve = async (setId: string, actor: Actor, approvalFunction: string) => { const { manifestHash } = await read((db) => w.evidence.set(db, setId)); await run((tx) => w.evidence.approve(tx, { setId, manifestHash, approvalFunction, confirmation: 'x' }), actor); };
+const approveAll = async (...recordIds: string[]) => { const id = await submit(...recordIds); await approve(id, w.who.eng, 'engineering'); await approve(id, w.who.qual, 'quality'); return id; };
+const isApproved = (id: string) => read((db) => w.evidence.approved(db, id));
+const deviation = async (testId: string, over: Partial<DeviationEntries> = {}) => run((tx) => verification.openDeviation(tx, { testId, description: 'Clip broke', assessment: 'Wrong setup', disposition: 'retest', fileIds: [], ...over }));
+
+describe('tests', () => {
+  test('TST-1: a test starts only from a released protocol that fits the current requirement', async () => {
+    const draft = await run((tx) => verification.protocols.create(tx, { productItemId: s.productItemId, title: 'Other', purpose: 'verification', method: 'x', sampleSize: 1, sampleRationale: 'x' }));
+    await expect(run((tx) => verification.startTest(tx, { protocolItemId: draft.itemId, outputRevisionId: s.output.revisionId }))).rejects.toMatchObject({ rule: 'TST-1' });
+    // A protocol assessed in advance against a draft requirement tests exactly that draft.
+    const next = await w.revise(s.input.itemId);
+    await w.assess(s.checks, next);
+    const t = await start();
+    expect((await read((db) => w.records.history(db, t.recordId))).versions[0]!.content).toMatchObject({ checks: [{ revisionId: next }] });
+  });
+  test('TST-1: a protocol outdated by a released requirement cannot be used', async () => {
+    const next = await w.revise(s.input.itemId);
+    await run(async (tx) => design.inputs.edit(tx, next, { ...s.need, lowerLimit: '28' }, (await w.items.revision(tx.db, next)).contentHash));
+    await w.assess(s.checks, next);
+    await run(async (tx) => design.inputs.edit(tx, next, { ...s.need, lowerLimit: '29' }, (await w.items.revision(tx.db, next)).contentHash));
+    await expect(start()).rejects.toMatchObject({ rule: 'TST-1' });
+  });
+  test('TST-2: the test keeps the exact protocol, requirement, item, equipment and files', async () => {
+    const t = await finished(), content = (await read((db) => w.records.history(db, t.recordId))).versions[0]!.content;
+    expect(content).toMatchObject({ protocolRevisionId: s.protocol.revisionId, outputRevisionId: s.output.revisionId, checks: [{ key: s.input.key, lower: '25', unit: 'N' }], equipment: [{ name: 'Gauge 7' }], fileIds: [] });
+    await expect(record((await start()).recordId, entries(undefined, { fileIds: [randomUUID()] }))).rejects.toThrow(/does not exist/);
+    const other = await start();
+    await expect(sign(other.recordId, w.who.author)).rejects.toThrow(/result is missing/);
+  });
+  test('TST-4: a pass outside the limit cannot be recorded', async () => {
+    await expect(record((await start()).recordId, entries([{ value: '24.99' }, {}]))).rejects.toMatchObject({ rule: 'TST-4' });
+  });
+  test('only the tester records, signs and corrects a test', async () => {
+    const t = await start();
+    await expect(record(t.recordId, entries(), w.who.writer)).rejects.toMatchObject({ kind: 'forbidden' });
+    await record(t.recordId, entries());
+    await expect(sign(t.recordId, w.who.writer)).rejects.toMatchObject({ kind: 'forbidden' });
+    await sign(t.recordId, w.who.author);
+    await expect(run((tx) => w.records.correct(tx, t.recordId, 'typo'), w.who.writer)).rejects.toMatchObject({ kind: 'forbidden' });
+  });
+});
+
+describe('TST-3: a failure stays visible until a closed deviation and a retest resolve it', () => {
+  test('changing a recorded failure before signing needs a reason, and approvers see it', async () => {
+    const t = await start();
+    await record(t.recordId, entries(fail));
+    await expect(record(t.recordId, entries())).rejects.toMatchObject({ rule: 'TST-3' });
+    await expect(run((tx) => w.records.cancel(tx, t.recordId, 'not needed'))).rejects.toMatchObject({ rule: 'TST-3' });
+    await record(t.recordId, entries(), w.who.author, 'Read the wrong line');
+    expect((await read((db) => w.records.history(db, t.recordId))).versions[0]!.content).toMatchObject({ changedFailures: [expect.stringMatching(/fail changed to pass\. Reason: Read the wrong line/)] });
+  });
+  test('a signed failure cannot be corrected into a pass', async () => {
+    const t = await finished(entries(fail));
+    await run((tx) => w.records.correct(tx, t.recordId, 'typo'));
+    await expect(record(t.recordId, entries(), w.who.author, 'typo')).rejects.toMatchObject({ rule: 'TST-3' });
+  });
+  test('the whole path: failure, deviation, independent closure, retest', async () => {
+    const t = await finished(entries(fail), w.who.qual); // The Quality approver ran this test.
+    await expect(submit(t.recordId)).rejects.toThrow(/needs a closed deviation \(TST-3\)/);
+    await expect(start()).rejects.toMatchObject({ rule: 'TST-3' });
+    const d = await deviation(t.recordId);
+    await expect(start()).rejects.toMatchObject({ rule: 'TST-3' });
+    await expect(sign(d.recordId, w.who.qual)).rejects.toMatchObject({ rule: 'TST-3' });
+    await expect(sign(d.recordId, w.who.eng)).rejects.toThrow(/only a Quality approver/);
+    await run((tx) => w.approvers.delegate(tx, { approvalFunction: 'quality', fromUserId: w.who.qual.id, toUserId: w.who.third.id, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 60_000), reason: 'absent' }), w.who.qual);
+    await sign(d.recordId, w.who.third);
+    expect((await read((db) => w.records.history(db, d.recordId))).versions[0]!.signatures[0]).toMatchObject({ meaning: 'closed', actingForName: w.who.qual.name });
+    const again = await finished();
+    expect((await read((db) => w.records.history(db, again.recordId))).versions[0]!.content).toMatchObject({ retestOfId: t.recordId });
+    await expect(run((tx) => verification.openDeviation(tx, { testId: d.recordId, description: 'x', assessment: 'x', disposition: 'retest', fileIds: [] }))).rejects.toThrow(/not a test/);
+  });
+  test('a failed test cannot support a conclusion, even when its record is approved', async () => {
+    const t = await finished(entries(fail)); const d = await deviation(t.recordId); await sign(d.recordId, w.who.qual);
+    await approveAll(t.recordId);
+    const c = await run((tx) => risk.createConclusion(tx, { aspect: 'effective', result: 'yes', rationale: 'x', fileIds: [] }));
+    await expect(run(async (tx) => w.evidence.rely(tx, { dependentRevisionId: c.revisionId, recordId: t.recordId, evidenceHash: await w.evidence.evidenceHash(tx.db, t.recordId), rationale: 'x' }))).rejects.toMatchObject({ rule: 'TST-3' });
+  });
+});
+
+test('equipment out of calibration needs a deviation before approval', async () => {
+  const t = await finished(entries(undefined, { equipment: [{ name: 'Gauge 7', calibrationDue: '2026-03-01', note: '' }] }));
+  await expect(submit(t.recordId)).rejects.toThrow(/calibration/);
+  await sign((await deviation(t.recordId, { disposition: 'results_valid', assessment: 'Checked afterwards, within tolerance' })).recordId, w.who.qual);
+  await approveAll(t.recordId);
+  expect(await isApproved(t.recordId)).toBe(true);
+});
+
+describe('approval of evidence', () => {
+  test('IND-3: a tester approves only next to someone who did not run the test; IND-4: never alone', async () => {
+    const own = await finished(entries(), w.who.eng), id = await submit(own.recordId);
+    await approve(id, w.who.eng, 'engineering');
+    expect(await isApproved(own.recordId)).toBe(false);
+    await approve(id, w.who.qual, 'quality');
+    expect(await isApproved(own.recordId)).toBe(true);
+    const both = [await finished(entries(), w.who.eng), await finished(entries(), w.who.qual)], set = await submit(...both.map((t) => t.recordId));
+    await approve(set, w.who.eng, 'engineering');
+    await expect(approve(set, w.who.qual, 'quality')).rejects.toThrow(/IND-3/);
+  });
+  test('SIG-1, SIG-2: the signature covers what was shown, and a change while waiting stops it', async () => {
+    const t = await finished(), id = await submit(t.recordId);
+    await expect(run((tx) => w.evidence.approve(tx, { setId: id, manifestHash: 'v1:other', approvalFunction: 'quality', confirmation: 'x' }), w.who.qual)).rejects.toMatchObject({ rule: 'SIG-1' });
+    await run((tx) => w.records.correct(tx, t.recordId, 'typo'));
+    await expect(approve(id, w.who.qual, 'quality')).rejects.toMatchObject({ rule: 'SIG-2' });
+    await run((tx) => w.evidence.returnSet(tx, id, 'corrected'));
+    await sign(t.recordId, w.who.author);
+    await approveAll(t.recordId);
+  });
+  test('the database refuses approval by one person and changes to signed records', async () => {
+    const t = await finished(), id = await submit(t.recordId);
+    await approve(id, w.who.qual, 'quality');
+    await expect(w.db.owner.query(`update kernel.evidence_sets set status = 'approved' where id = $1`, [id])).rejects.toThrow(/IND-4/);
+    await expect(w.db.owner.query(`update verification.tests set notes = 'x' where version_id = $1`, [t.versionId])).rejects.toThrow(/REL-5/);
+    await expect(w.db.owner.query(`delete from kernel.records where id = $1`, [t.recordId])).rejects.toThrow(/REL-5/);
+    const open = await start();
+    await expect(w.db.owner.query(`update kernel.record_versions set status = 'complete', completed_at = now() where id = $1`, [open.versionId])).rejects.toThrow(/SIG-1/);
+    await expect(w.db.app.query(`update verification.tests set notes = 'x' where version_id = $1`, [open.versionId])).rejects.toThrow(/AUD-1/);
+  });
+});
+
+describe('risk conclusions', () => {
+  const productRisk = async () => {
+    const plan = await run((tx) => risk.createPlan(tx, examplePlan(s.productItemId)));
+    await w.releaseAll(await w.pack([plan.revisionId]));
+    const hazard = await run((tx) => risk.hazards.create(tx, { productItemId: s.productItemId, name: 'Falling', description: '', applicability: 'applies', rationale: '' }));
+    const fmea = await run((tx) => risk.fmeas.create(tx, { productItemId: s.productItemId, name: 'Holder', type: 'design', scope: 'Clip' }));
+    const control = await run((tx) => risk.controls.create(tx, { productItemId: s.productItemId, description: 'Second clip', type: 'design', newHazards: 'none', newHazardsAssessment: 'Same material' }));
+    const content: FmeaLine = { fmeaItemId: fmea.itemId, hazardItemId: hazard.itemId, functionOrStep: 'Hold', triggerType: 'failure', trigger: 'Breaks', cause: 'Overload', hazardousSituation: 'Falls', harm: 'Bruise', classification: 'safety', classificationRationale: '', initialSeverity: 4, initialSituation: 4, initialHarm: 4, residualSeverity: 4, residualSituation: 1, residualHarm: 2, furtherReduction: 'No', benefitRisk: '' };
+    const line = await run((tx) => risk.lines.create(tx, content));
+    await link('evaluated_under', line.revisionId, plan.revisionId); await link('reduced_by', line.revisionId, control.revisionId);
+    await w.releaseAll(await w.pack([hazard.revisionId, fmea.revisionId, control.revisionId, line.revisionId]));
+    return { plan, hazard, fmea, control, line };
+  };
+  const rely = (revisionId: string, recordId: string) => run(async (tx) => w.evidence.rely(tx, { dependentRevisionId: revisionId, recordId, evidenceHash: await w.evidence.evidenceHash(tx.db, recordId), rationale: 'Shows the force' }));
+  const conclude = async (aspect: 'implemented' | 'effective', control: string, testId: string) => {
+    const c = await run((tx) => risk.createConclusion(tx, { aspect, result: 'yes', rationale: 'Shown', fileIds: [] }));
+    await link('concludes_on', c.revisionId, control); await rely(c.revisionId, testId);
+    return c;
+  };
+
+  test('RSK-2, RSK-4, RSK-6: the overall evaluation waits for proven controls and for a person', async () => {
+    const r = await productRisk(), t = await finished();
+    const evaluation = await run((tx) => risk.createEvaluation(tx, { productItemId: s.productItemId, result: '', rationale: '' }));
+    const problems = async () => (await read((db) => risk.evaluations.releaseProblems(db, evaluation.revisionId))).join('; ');
+    expect(await problems()).toMatch(/RSK-6.*no valid conclusion that it is implemented.*effective/s);
+    await expect(conclude('effective', r.control.revisionId, t.recordId)).rejects.toThrow(/not approved as evidence/);
+    await approveAll(t.recordId);
+    const drafts = await run((tx) => tx.db.execute<{ id: string }>(`select r.id from kernel.item_revisions r join kernel.items i on i.id = r.item_id where i.type = 'risk.control_conclusion' and r.status = 'draft'` as never));
+    for (const d of drafts.rows) await run((tx) => w.items.discard(tx, d.id, 'test'));
+    const both = [await conclude('implemented', r.control.revisionId, t.recordId), await conclude('effective', r.control.revisionId, t.recordId)];
+    const twice = await conclude('effective', r.control.revisionId, t.recordId);
+    expect((await read((db) => risk.conclusions.releaseProblems(db, twice.revisionId))).join()).toMatch(/already concludes/);
+    await run((tx) => w.items.discard(tx, twice.revisionId, 'test'));
+    const pack = await w.pack(both.map((c) => c.revisionId));
+    expect((await w.view(pack)).requiredApprovals).toEqual(['engineering', 'quality', 'risk']);
+    await w.releaseAll(pack);
+
+    await run(async (tx) => risk.evaluations.edit(tx, evaluation.revisionId, { productItemId: s.productItemId, result: 'acceptable', rationale: 'Benefits outweigh' }, (await w.items.revision(tx.db, evaluation.revisionId)).contentHash));
+    expect(await problems()).toMatch(/consider all current risks again/);
+    expect(await run((tx) => risk.consider(tx, evaluation.revisionId, 'Read them all'))).toBe(5);
+    expect(await problems()).toBe('');
+    await w.releaseAll(await w.pack([evaluation.revisionId]));
+
+    // A later change to a line cannot be released before the evaluation is looked at again (TRC-5).
+    const next = await w.revise(r.line.itemId);
+    await run(async (tx) => { const c = await risk.lines.load(tx.db, next); await risk.lines.edit(tx, next, { ...c, harm: 'Cut' }, (await w.items.revision(tx.db, next)).contentHash); });
+    await expect(w.submit(await w.pack([next], 'change', { path: 'minor', changeRequestRef: 'CR-1' }))).rejects.toThrow(/RE-\d+ depends on .* \(TRC-5\)/);
+  });
+
+  test('REL-5: a correction keeps the original and makes the conclusions that rely on it suspect', async () => {
+    const r = await productRisk(), t = await finished();
+    await approveAll(t.recordId);
+    const c = await conclude('effective', r.control.revisionId, t.recordId);
+    const state = async () => (await read((db) => w.evidence.links(db, { dependentRevisionIds: [c.revisionId] })))[0]!;
+    expect((await state()).state).toBe('current');
+    await expect(run((tx) => w.records.correct(tx, t.recordId, ' '))).rejects.toMatchObject({ rule: 'REL-5' });
+    await run((tx) => w.records.correct(tx, t.recordId, 'Wrong lot number'));
+    await record(t.recordId, entries(undefined, { samples: 'Lot 2' }));
+    await sign(t.recordId, w.who.author);
+    expect(await state()).toMatchObject({ state: 'suspect' });
+    await expect(w.submit(await w.pack([c.revisionId]))).rejects.toThrow(/REL-5/);
+    const versions = (await read((db) => w.records.history(db, t.recordId))).versions;
+    expect(versions.map((v) => (v.content as { samples: string }).samples)).toEqual(['Lot 2', 'Lot 1, samples 1 and 2']);
+    await approveAll(t.recordId);
+    expect(await state()).toMatchObject({ state: 'suspect', reasons: ['it changed after it was last assessed'] });
+    await run(async (tx) => w.evidence.assess(tx, { linkId: (await w.evidence.links(tx.db, { dependentRevisionIds: [c.revisionId] }))[0]!.id, evidenceHash: await w.evidence.evidenceHash(tx.db, t.recordId), rationale: 'Same result' }));
+    expect((await state()).state).toBe('current');
+    // A later deviation or failure also counts, although the test itself did not change.
+    const d = await deviation(t.recordId, { disposition: 'results_valid' });
+    expect(await state()).toMatchObject({ state: 'suspect' });
+    await sign(d.recordId, w.who.qual);
+    expect(await isApproved(t.recordId)).toBe(false);
+  });
+  test('REL-5: a later failure of the same test makes the conclusion suspect', async () => {
+    const r = await productRisk(), t = await finished();
+    await approveAll(t.recordId);
+    const c = await conclude('effective', r.control.revisionId, t.recordId);
+    await finished(entries(fail));
+    expect((await read((db) => w.evidence.links(db, { dependentRevisionIds: [c.revisionId] })))[0]).toMatchObject({ state: 'suspect', reasons: [expect.stringMatching(/failed later/)] });
+  });
+});
+
+describe('design reviews', () => {
+  const review = (participants: Actor[], reviewed: string[], over: Partial<ReviewEntries> = {}): ReviewEntries => ({
+    productItemId: s.productItemId, title: 'Review 1', heldOn: '2026-03-02', scope: 'Clip', reviewedRevisionIds: reviewed, participants: participants.map((p) => ({ userId: (p as { id: string }).id, role: 'Reviewer' })), guests: '', decisions: 'Go on', actions: [], fileIds: [], ...over });
+  const create = (e: ReviewEntries) => run((tx) => reviews.create(tx, e));
+
+  test('every participant signs, and one of them wrote none of the reviewed records', async () => {
+    const alone = await create(review([w.who.author], [s.input.revisionId]));
+    await expect(sign(alone.recordId, w.who.author)).rejects.toThrow(/must not have written/);
+    const r = await create(review([w.who.author, w.who.eng], [s.input.revisionId]));
+    await expect(sign(r.recordId, w.who.qual)).rejects.toMatchObject({ kind: 'forbidden' });
+    await sign(r.recordId, w.who.author);
+    expect((await latest(r.recordId)).status).toBe('open');
+    // An edit after the first signature stops it from counting (SIG-2).
+    const v = await latest(r.recordId);
+    await run((tx) => reviews.edit(tx, v.id, review([w.who.author, w.who.eng], [s.input.revisionId], { decisions: 'Changed' }), v.contentHash));
+    await sign(r.recordId, w.who.eng);
+    expect((await latest(r.recordId)).status).toBe('open');
+    await sign(r.recordId, w.who.author);
+    expect((await latest(r.recordId)).status).toBe('complete');
+  });
+  test('only open blocking actions hold back the reviewed records', async () => {
+    const next = await w.revise(s.output.itemId), action = (blocking: boolean) => ({ id: null, text: blocking ? 'Add radius' : 'Tidy title', ownerId: w.who.author.id, dueOn: null, blocking });
+    const e = review([w.who.eng], [next], { actions: [action(true), action(false)] }), r = await create(e);
+    await sign(r.recordId, w.who.eng);
+    const id = await w.pack([next], 'change', { path: 'minor', changeRequestRef: 'CR-1' });
+    await expect(w.submit(id)).rejects.toThrow(/open blocking action: Add radius/);
+    // An unsigned correction cannot remove the block.
+    await run((tx) => w.records.correct(tx, r.recordId, 'typo'));
+    const v = await latest(r.recordId);
+    await run((tx) => reviews.edit(tx, v.id, { ...e, actions: [] }, v.contentHash));
+    await expect(w.submit(id)).rejects.toThrow(/open blocking action/);
+    const [blocking] = (await read((db) => reviews.actions(db))).filter((a) => a.reviewId === r.recordId && a.blocking);
+    await run((tx) => reviews.closeAction(tx, r.recordId, blocking!.id, 'Radius added'));
+    expect((await w.view(id)).problems.join()).not.toMatch(/blocking/);
+  });
+  test('a correction keeps the content that was reviewed', async () => {
+    const next = await w.revise(s.output.itemId), e = review([w.who.eng], [next]), r = await create(e), hash = async () => ((await read((db) => w.records.history(db, r.recordId))).versions[0]!.content as { reviewed: { hash: string }[] }).reviewed[0]!.hash;
+    await sign(r.recordId, w.who.eng);
+    const before = await hash();
+    await run(async (tx) => { const c = await design.outputs.load(tx.db, next); await design.outputs.edit(tx, next, { ...c, title: 'New clip' }, (await w.items.revision(tx.db, next)).contentHash); });
+    await run((tx) => w.records.correct(tx, r.recordId, 'typo'));
+    const v = await latest(r.recordId);
+    await run((tx) => reviews.edit(tx, v.id, { ...e, guests: 'A visitor' }, v.contentHash));
+    expect(await hash()).toBe(before);
+  });
+});
+
+describe('evidence files', () => {
+  const store = (): FileStore & { files: Map<string, Uint8Array> } => { const files = new Map<string, Uint8Array>(); return { files, put: async (k, b) => { files.set(k, b); }, get: async (k) => files.get(k)! }; };
+  const meta = { name: 'report.pdf', description: 'Sterilization report', origin: 'Test laboratory' };
+  test('an original is kept unchanged, and a damaged copy is never handed out', async () => {
+    const disk = store(), files = new EvidenceFiles(w.uow, disk), bytes = Buffer.from('original');
+    const f = await files.upload(w.who.author, meta, bytes);
+    expect(Buffer.from((await files.download(f.id)).bytes).toString()).toBe('original');
+    disk.files.set(f.id, Buffer.from('changed'));
+    await expect(files.download(f.id)).rejects.toThrow(/no longer matches/);
+    await expect(w.db.owner.query(`update kernel.evidence_files set sha256 = 'x' where id = $1`, [f.id])).rejects.toThrow(/permanent/);
+    const next = await files.upload(w.who.author, { ...meta, replacesFileId: f.id, replacementReason: 'Signed copy' }, bytes);
+    expect((await read((db) => files.file(db, next.id))).replacesFileId).toBe(f.id);
+    await expect(files.upload(w.who.author, { ...meta, replacesFileId: f.id }, bytes)).rejects.toThrow(/reason/);
+    await expect(files.upload(w.who.author, meta, new Uint8Array())).rejects.toThrow(/empty/);
+  });
+  test('without storage, uploads are refused with a clear message', async () => { await expect(new EvidenceFiles(w.uow, undefined).upload(w.who.author, meta, Buffer.from('x'))).rejects.toThrow(/not set up/); });
+});

@@ -11,6 +11,7 @@ FMEA is the master risk record. A standard FMEA starts from failures, so this mo
 | **FMEA** | Collection of lines for a product, subsystem or process; type is design, process or use |
 | **FMEA Line** | One analyzed path to one harm; revised and linked individually |
 | **Risk Control** | One measure that reduces risk |
+| **Control Conclusion** | One human conclusion that one control is implemented, or effective |
 | **Overall Residual Risk Evaluation** | Human judgment on the product as a whole |
 
 All are Controlled Items.
@@ -48,6 +49,10 @@ Each control needs two separate human conclusions:
 
 One test may support both, but passing a design input's verification does not establish either automatically. Each control is also assessed for new hazards it introduces.
 
+Each conclusion links to its control and its evidence. If either changes, the conclusion becomes suspect.
+
 ## Overall residual risk
 
 It is evaluated separately from individual lines. The system shows inputs and missing items, but never calculates the conclusion.
+
+A product has one evaluation. It is linked to every current hazard, safety line and conclusion, so a later change to one of them must be checked against it. See [ADR-017](../adr/ADR-017-tests-evidence-and-reviews.md).

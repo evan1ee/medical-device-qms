@@ -27,6 +27,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];
+    if (f.input === 'files') return <Files ids={list(value)} names={names} />;
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
@@ -70,6 +71,7 @@ export function Fields({ kind, content, names, scales }: { kind: Kind; content?:
         </fieldset>
       );
     }
+    if (f.input === 'files') return <FileChoice key={f.name} ids={list(stored)} names={names} />;
     if (f.input === 'long') control = <textarea {...common} defaultValue={String(stored ?? '')} rows={3} />;
     else if (f.input === 'levels') control = <textarea {...common} defaultValue={list(stored).join('\n')} rows={5} />;
     else if (f.input === 'choice') control = <select {...common} defaultValue={String(stored ?? f.options[0]![0])}>{f.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
@@ -83,8 +85,24 @@ export function Fields({ kind, content, names, scales }: { kind: Kind; content?:
           {current && Number(current) > levels.length && <option value={current}>{current}, not on the current scale</option>}
         </select>
       );
-    } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : undefined} />;
+    } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : f.input === 'count' ? 'numeric' : undefined} />;
     return <div key={f.name} className="field"><label htmlFor={f.name}>{f.label}{f.required && ' *'}</label>{control}{f.help && <small id={help}>{f.help}</small>}</div>;
   });
 }
+/** Evidence files are always downloaded, never opened in the page. */
+export const Files = ({ ids, names }: { ids: string[]; names: Lookups }) => (ids.length ? <>{ids.map((id) => <div key={id}><a href={`/files/${id}`} download>{names.files.find((f) => f.value === id)?.text ?? id}</a></div>)}</> : <em>none</em>);
+export function FileChoice({ ids, names }: { ids: string[]; names: Lookups }) {
+  return (
+    <fieldset>
+      <legend>Evidence files</legend>
+      {names.files.length === 0 ? <small>None uploaded yet. Upload them under Evidence files first.</small> : <div className="choices">{names.files.map((f) => <label key={f.value}><input type="checkbox" name="fileIds" value={f.value} defaultChecked={ids.includes(f.value)} /> {f.text}</label>)}</div>}
+    </fieldset>
+  );
+}
 export const Reason = ({ text = 'Reason', name = 'reason', id }: { text?: string; name?: string; id: string }) => <div className="field"><label htmlFor={id}>{text} *</label><input id={id} name={name} required /></div>;
+export const Credentials = () => (
+  <>
+    <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="off" required /></div>
+    <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="off" required /></div>
+  </>
+);

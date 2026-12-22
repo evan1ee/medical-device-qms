@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { inject } from 'vitest';
 import { Approvers, firstSetup, type RosterEntry } from '@qms/access';
-import { ItemService, PackageService, TraceService, UnitOfWork, type Actor, type IdentityConfirmations, type ItemTypeHandler, type Json, type PackageKind, type ChangePath } from '@qms/kernel';
+import { EvidenceService, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type Actor, type IdentityConfirmations, type ItemTypeHandler, type Json, type PackageKind, type ChangePath } from '@qms/kernel';
 import { testDatabase } from '@qms/testing';
 
 /** Two small sample contexts with their own tables stand in for Design and Risk. */
@@ -38,7 +38,9 @@ export async function createWorld() {
   const trace = new TraceService(items);
   const approvers = new Approvers(items);
   const identity: IdentityConfirmations = { async consume() {} }; // Re-authentication itself is tested with the Access context.
-  const packages = new PackageService(items, trace, approvers, identity);
+  const records = new RecordService(identity);
+  const evidence = new EvidenceService(items, records, approvers, identity);
+  const packages = new PackageService(items, trace, approvers, identity, evidence);
   const requirement = new SampleHandler('sample.requirement', 'sample_a.content', 'standard');
   const risk = new SampleHandler('sample.risk', 'sample_b.content', 'risk');
   const protocol = new SampleHandler('sample.protocol', 'sample_a.content', 'protocol');
@@ -85,5 +87,5 @@ export async function createWorld() {
     },
     async released(type?: string, text?: string) { const d = await api.draft(type, text); await api.releaseAll(await api.pack([d.revisionId])); return d; },
   };
-  return { db, uow, items, trace, packages, approvers, who, handlers: { requirement, risk, protocol }, ...api, uuid: randomUUID };
+  return { db, uow, items, trace, records, evidence, packages, approvers, who, handlers: { requirement, risk, protocol }, ...api, uuid: randomUUID };
 }

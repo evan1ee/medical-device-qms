@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
 import { ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { revisionLabel } from '../domain/package.ts';
-import { itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
+import { evidenceAssessments, evidenceLinks, itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { Fact, ItemTypeHandler } from './ports.ts';
 
@@ -11,6 +12,13 @@ export type Item = typeof items.$inferSelect;
 export type Revision = typeof itemRevisions.$inferSelect;
 
 export type ContentRevision = Revision & { label: string; content: Json; facts: Fact[] };
+
+/** The next free number, such as UN-007. Safe because controlled writes run one at a time (ADR-014). */
+export async function nextKey(tx: Tx, table: PgTable, prefix: string): Promise<string> {
+  const pattern = `^${prefix}-(\\d{1,9})$`;
+  const { rows } = await tx.db.execute<{ n: number }>(sql`select coalesce(max(substring(key from ${pattern})::int), 0) + 1 as n from ${table} where key ~ ${pattern}`);
+  return `${prefix}-${String(rows[0]!.n).padStart(3, '0')}`;
+}
 
 export class ItemService {
   readonly #handlers = new Map<string, ItemTypeHandler>();
@@ -51,11 +59,8 @@ export class ItemService {
     }
     return [...byItem.values()];
   }
-  /** The next free number, such as UN-007. Safe because controlled writes run one at a time (ADR-014). */
   async nextKey(tx: Tx, prefix: string): Promise<string> {
-    const pattern = `^${prefix}-(\\d{1,9})$`;
-    const { rows } = await tx.db.execute<{ n: number }>(sql`select coalesce(max(substring(key from ${pattern})::int), 0) + 1 as n from ${items} where key ~ ${pattern}`);
-    return `${prefix}-${String(rows[0]!.n).padStart(3, '0')}`;
+    return nextKey(tx, items, prefix);
   }
   /** Whether an item will be in force once the package holding `revisionId` is released. */
   async inForceWith(db: Db, itemId: string, revisionId: string): Promise<boolean> {
@@ -116,6 +121,12 @@ export class ItemService {
       await tx.db.execute(sql`insert into kernel.link_assessments (link_id, upstream_revision_id, upstream_hash, rationale, assessed_by, assessed_at)
         select ${id}, upstream_revision_id, upstream_hash, rationale, assessed_by, assessed_at from ${linkAssessments} where link_id = ${link.id} order by id`);
     }
+    for (const link of await tx.db.select().from(evidenceLinks).where(eq(evidenceLinks.dependentRevisionId, released.id))) {
+      const id = randomUUID();
+      await tx.db.insert(evidenceLinks).values({ ...link, id, dependentRevisionId: revisionId });
+      await tx.db.execute(sql`insert into kernel.evidence_assessments (link_id, evidence_hash, rationale, assessed_by, assessed_at)
+        select ${id}, evidence_hash, rationale, assessed_by, assessed_at from ${evidenceAssessments} where link_id = ${link.id} order by id`);
+    }
     // Copying is not authorship. The first edit makes someone an author.
     await tx.db.update(itemRevisions).set({ contentHash: contentHash(await handler.loadContent(tx.db, revisionId)) }).where(eq(itemRevisions.id, revisionId));
     await tx.audit({ action: 'draft opened', objectType: 'item', objectId: itemId, after: { revisionId, number: last!.n + 1, from: released.id } });
@@ -155,6 +166,10 @@ export class ItemService {
     await tx.audit({ action: 'revision released', objectType: 'item', objectId: revision.itemId, after: { revisionId, contentHash: revision.contentHash } });
   }
 
+  /** Everyone who wrote any revision of this item. */
+  async authorsOf(db: Db, itemId: string): Promise<string[]> {
+    return (await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).innerJoin(itemRevisions, eq(itemRevisions.id, revisionAuthors.revisionId)).where(eq(itemRevisions.itemId, itemId))).map((a) => a.id);
+  }
   async addAuthor(tx: Tx, revisionId: string): Promise<void> {
     if (tx.actor.kind === 'user') await tx.db.insert(revisionAuthors).values({ revisionId, userId: userId(tx) }).onConflictDoNothing();
   }

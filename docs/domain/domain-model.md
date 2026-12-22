@@ -18,9 +18,11 @@ A test result is never revised like a document. Otherwise "revision B" could rep
 | **Item** | Permanent identity, type and owning context |
 | **Item Revision** | One version of the content, with status and content hash |
 | **Change Package** | Exact item revisions reviewed, signed and released together |
-| **Evidence Set** | Frozen list of quality records and evidence files under review |
+| **Quality Record** | Versioned record of what happened, completed by signature |
+| **Evidence Set** | Frozen list of finished tests under review, each with its deviations and files |
+| **Evidence Link** | A controlled item's reliance on a quality record, as last assessed |
 | **Trace Link** | Typed relationship, including the revision it was last assessed against |
-| **Signature** | A person's signed meaning on one exact package or evidence set |
+| **Signature** | A person's signed meaning on one exact package, evidence set or quality record |
 | **Evidence File** | Stored original with hash and origin |
 | **Audit Entry** | Permanent record of one controlled action |
 
@@ -59,6 +61,13 @@ A package is one of four kinds:
 - **Settings:** templates and controlled settings. After first release, changes need a Change Request.
 - **Change:** part of an approved design change. One change may use several packages.
 
+### Quality record and evidence set
+
+- A record version is **open** until everyone who must sign has signed, then **complete** for good. A correction adds a version with a reason.
+- Only a record that was never completed can be cancelled, and it stays visible.
+- An evidence set is **in review**, then **approved** or **returned**. A returned set is final; send a new one.
+- An approval counts only while the test and its deviations are unchanged.
+
 ### Effectivity
 
 Released does not always mean in use. Effectivity states from which date, lot or condition a revision applies, and what happens to stock, work in progress and fielded units.
@@ -73,8 +82,11 @@ flowchart LR
   UN --> PR
   PR --> TE[Test Execution]
   FL[FMEA Line] --> RC[Risk Control]
-  RC -->|implemented by| DO
-  TE -->|evidence for| RC
+  CC[Control Conclusion] -->|concludes on| RC
+  CC -->|shown by| DO
+  CC -->|relies on| TE
+  OE[Overall Evaluation] -->|considers| FL
+  OE -->|considers| CC
 ```
 
 When a linked item gets a newer released revision, the link becomes **suspect**. A person then either revises the dependent item or records why no change is needed.
@@ -92,10 +104,10 @@ A protocol and its test must often be completed against a design input that is s
 | **User Need** | Has a source |
 | **Design Input** | Has a source and measurable acceptance criterion before release. The source is a linked user need, a linked risk control or another named source. Numeric limits and their unit are recorded separately where they exist |
 | **Design Output** | Usually points to an exact drawing, specification or part revision |
-| **Design Review** | Records participants, independence, scope, decisions and actions |
+| **Design Review** | Pins the reviewed revisions. Records participants, scope, decisions and actions. Every participant signs, and one must be independent. An open blocking action holds back the reviewed records |
 | **Protocol** | Released before use |
-| **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values |
-| **Deviation** | Explains a departure or failure and records its disposition |
+| **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values and is signed by the tester |
+| **Deviation** | Explains a departure, failure, missing result or equipment out of calibration, and records its disposition |
 
 A record that names a product or part can be released only if that product or part is already released or in the same package. A product or part in use cannot be withdrawn.
 

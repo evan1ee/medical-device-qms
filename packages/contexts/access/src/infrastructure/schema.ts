@@ -26,7 +26,8 @@ export const sessions = access.table('sessions', {
 export const identityConfirmations = access.table('identity_confirmations', {
   tokenHash: text('token_hash').primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  packageId: uuid('package_id').notNull(),
+  /** The package, record version or evidence set to be signed. */
+  subjectId: uuid('subject_id').notNull(),
   manifestHash: text('manifest_hash').notNull(),
   meaning: text().notNull(),
   approvalFunction: text('approval_function'),

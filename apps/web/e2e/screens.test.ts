@@ -13,11 +13,12 @@ import { freePort, testDatabase } from '@qms/testing';
 const container = '/opt/pw-browsers/chromium', executablePath = process.env.CHROME_PATH ?? (existsSync(container) ? container : undefined);
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
-const errors: string[] = [];
+const errors: string[] = [], stored = new Map<string, Uint8Array>();
+let control: string;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
-  const services = new Services(db.app);
+  const services = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! });
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
@@ -201,7 +202,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
 
   const hazard = await create(ada, 'Hazards', 'hazard', { 'Hazard': 'Falling device' }, { 'Product': holder });
   const fmea = await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Holder design', 'Scope': 'Clip' }, { 'Product': holder });
-  const control = await create(ada, 'Risk controls', 'risk control', { 'Control': 'Second clip', 'Assessment of new hazards': 'Same material and shape' }, { 'Product': holder, 'New hazards': 'Introduces none' });
+  control = await create(ada, 'Risk controls', 'risk control', { 'Control': 'Second clip', 'Assessment of new hazards': 'Same material and shape' }, { 'Product': holder, 'New hazards': 'Introduces none' });
   const line = await create(ada, 'FMEA lines', 'FMEA line', { 'Function or step': 'Hold the device', 'Failure or use error': 'Clip breaks', 'Cause': 'Overload', 'Hazardous situation': 'Device falls on the patient', 'Harm': 'Bruise' }, { 'FMEA': `${fmea} Holder design` });
   for (const key of [plan, control]) {
     const select = ada.getByLabel('Link to');
@@ -226,6 +227,163 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
   await nav(quinn, 'FMEAs');
   await quinn.getByRole('link', { name: fmea }).click();
   await quinn.getByRole('cell', { name: 'Acceptable', exact: true }).waitFor();
+  expect(errors).toEqual([]);
+});
+
+const saved = (page: Page) => page.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
+async function save(page: Page) { await page.getByRole('button', { name: /^Save( draft)?$/ }).click(); await saved(page); expect(await page.locator('p[role=alert]').count()).toBe(0); }
+async function choose(page: Page, label: string, text: string) { const select = page.getByLabel(label, { exact: true }); await select.selectOption((await select.locator('option', { hasText: text }).first().getAttribute('value'))!); }
+async function link(page: Page, to: string) {
+  if (!(await page.getByLabel('Link to').isVisible())) await page.getByText('Add a link').click();
+  await choose(page, 'Link to', to);
+  await page.locator('form', { has: page.getByLabel('Link to') }).getByLabel('Why it is right').fill('Belongs to it');
+  await page.getByRole('button', { name: 'Add link' }).click();
+  await page.getByRole('link', { name: to, exact: true }).first().waitFor();
+}
+/** Opens the read-only signing step of a record and signs it. */
+async function signRecord(page: Page, url: string, name: string) {
+  await page.goto(url);
+  await page.getByRole('link', { name: 'Check and sign' }).click();
+  await page.getByLabel('Username').fill(name);
+  await page.getByLabel('Password').fill(password(name));
+  await page.getByRole('button', { name: 'Sign', exact: true }).click();
+  await page.waitForURL(url);
+}
+async function release(title: string, keys: string[], functions = ['Engineering', 'Quality']) {
+  const url = await submit(ada, title, keys);
+  for (const f of functions) await (f === 'Quality' ? sign(quinn, url, 'quinn', 'Approved for Quality') : sign(eva, url, 'eva', `Approved for ${f}`));
+  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+}
+
+test('a failed test, its deviation and retest lead to approved evidence, control conclusions and an overall evaluation', async () => {
+  const holder = `${product} Example holder`;
+  const output = await create(ada, 'Design outputs', 'design output', { 'Title': 'Clip drawing', 'Drawing or document number': 'D-1', 'Exact document revision': 'A', 'Location': 'Folder 1' }, { 'Product': holder });
+  await link(ada, 'DI-001');
+  const protocol = await create(ada, 'Protocols', 'protocol', { 'Title': 'Pull test', 'Method': 'Pull until it slips', 'Number of samples': '2', 'Why this number': 'Example only' }, { 'Product': holder });
+  await link(ada, 'DI-001');
+  await release('Protocol and drawing', [output, protocol]);
+
+  await nav(ada, 'Evidence files');
+  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Raw data.csv', mimeType: 'text/csv', buffer: Buffer.alloc(2_000_000, '1') }); // Above the default limit of a server action.
+  await ada.getByLabel('What it is').fill('Force readings');
+  await ada.getByLabel('Where it comes from').fill('Gauge 7');
+  await ada.getByRole('button', { name: 'Upload' }).click();
+  const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Raw data.csv' }).click()]);
+  expect(download.suggestedFilename()).toBe('Raw data.csv');
+
+  const run = async (second: string, result: string) => {
+    await nav(ada, 'Tests');
+    await choose(ada, 'Protocol', protocol); await choose(ada, 'Tested item', output);
+    await ada.getByRole('button', { name: 'Start test' }).click();
+    await ada.waitForURL(/quality-records/);
+    await ada.getByLabel('Date of the test').fill('2026-03-02');
+    await ada.getByLabel('Samples', { exact: true }).fill('Lot 1');
+    await ada.getByLabel('Equipment 1', { exact: true }).fill('Gauge 7'); await ada.getByLabel('Calibration due 1').fill('2026-12-31');
+    await ada.getByLabel('Raw data.csv').first().check();
+    for (const [i, value, r] of [[1, '30,5', 'pass'], [2, second, 'pass']] as const) { await ada.getByLabel(`Value of DI-001, sample ${i}`).fill(value); await ada.getByLabel(`Result of DI-001, sample ${i}`).selectOption(r); }
+    if (result === 'fail') {
+      await ada.getByRole('button', { name: 'Save', exact: true }).click();
+      await ada.locator('p[role=alert]').waitFor(); // A pass outside the limit is refused, and the entries stay.
+      await ada.getByLabel('Result of DI-001, sample 2').selectOption('fail');
+    }
+    await save(ada);
+    await shot(ada, `test-${result}`);
+    const url = ada.url();
+    await signRecord(ada, url, 'ada');
+    return { url, key: (await ada.getByRole('heading', { level: 1 }).innerText()).split(' ')[1]! };
+  };
+  const failed = await run('12', 'fail');
+  await ada.getByText('Open a deviation').click();
+  await ada.getByLabel('What happened').fill('Sample 2 slipped'); await ada.getByLabel('Cause and effect on the results').fill('Clamp was loose'); await ada.getByLabel('Decision').selectOption('retest');
+  await ada.getByRole('button', { name: 'Open deviation' }).click();
+  await ada.getByRole('heading', { level: 1, name: /Deviation DV/ }).waitFor();
+  const deviation = ada.url();
+  await signRecord(quinn, deviation, 'quinn');
+  const passed = await run('31', 'pass');
+
+  await nav(ada, 'Tests');
+  await ada.getByText('Send tests for approval').click();
+  await ada.getByLabel('Title').fill('Pull tests');
+  for (const key of [failed.key, passed.key]) await ada.getByLabel(new RegExp(key)).check();
+  await ada.getByRole('button', { name: 'Send for approval' }).click();
+  await ada.waitForURL(/evidence-approvals/);
+  const set = ada.url();
+  await shot(ada, 'evidence-approval');
+  for (const [page, name] of [[eva, 'eva'], [quinn, 'quinn']] as const) {
+    await page.goto(set);
+    await page.getByLabel('Username').fill(name); await page.getByLabel('Password').fill(password(name));
+    await page.getByRole('button', { name: 'Sign', exact: true }).click();
+    await page.getByLabel('Password').waitFor({ state: 'detached' });
+  }
+  await quinn.locator('h1 .badge.approved').waitFor();
+
+  const conclusions: string[] = [];
+  for (const about of ['The control is implemented', 'The control is effective']) {
+    const key = await create(ada, 'Control conclusions', 'control conclusion', { 'Reasoning': 'Both samples held' }, { 'About': about, 'Conclusion': 'Yes' });
+    await link(ada, control);
+    expect(await ada.getByLabel('Approved test').locator('option').count()).toBe(2); // The failed test is not offered.
+    await choose(ada, 'Approved test', passed.key);
+    await ada.getByLabel('Why it supports this').fill('Shows the holding force');
+    await ada.getByRole('button', { name: 'Add test' }).click();
+    await ada.getByRole('link', { name: passed.key, exact: true }).waitFor();
+    conclusions.push(key);
+  }
+  await shot(ada, 'conclusion');
+  await release('Control conclusions', conclusions, ['Engineering', 'Risk', 'Quality']);
+
+  const evaluation = await create(ada, 'Overall evaluations', 'overall evaluation', { 'Reasoning': 'Small remaining risk, clear benefit' }, { 'Product': holder, 'Overall residual risk': 'Acceptable' });
+  await ada.getByLabel('How you considered them').fill('Read all records in the risk meeting');
+  await ada.getByRole('button', { name: 'I have considered all current risks' }).click();
+  await ada.locator('.fact', { hasText: 'Not considered yet' }).getByText('None').waitFor();
+  await shot(ada, 'evaluation');
+  await release('Overall evaluation', [evaluation], ['Engineering', 'Risk', 'Quality']);
+  await nav(quinn, 'Traceability');
+  await quinn.getByText('passed, approved').first().waitFor();
+  await shot(quinn, 'trace-tests');
+  expect(errors).toEqual([]);
+});
+
+test('a design review with a blocking action holds back the reviewed drawing until the action is closed', async () => {
+  await nav(ada, 'Design outputs');
+  await ada.getByRole('link', { name: 'DO-001' }).click();
+  await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await ada.getByLabel('Exact document revision').fill('B');
+  await save(ada);
+  await nav(ada, 'Design reviews');
+  await ada.getByRole('link', { name: 'New design review' }).click();
+  await ada.getByLabel('Product').selectOption({ index: 1 });
+  await ada.getByLabel('Title').fill('Clip review'); await ada.getByLabel('Date', { exact: true }).fill('2026-03-03'); await ada.getByLabel('Scope').fill('Drawing B'); await ada.getByLabel('Decisions').fill('Release after the action');
+  await ada.getByLabel(/DO-001 B/).check();
+  await ada.getByLabel('Participant 1').selectOption({ label: 'Ada Author' }); await ada.getByLabel('Participant 2').selectOption({ label: 'Quinn Quality' });
+  await ada.getByLabel('Action 1', { exact: true }).fill('Add the radius'); await ada.getByLabel('Owner of action 1').selectOption({ label: 'Ada Author' }); await ada.getByLabel('Action 1 blocks release').selectOption('yes');
+  await ada.getByRole('button', { name: 'Create review' }).click();
+  await ada.waitForURL(/quality-records/);
+  await shot(ada, 'review');
+  const review = ada.url();
+  await signRecord(ada, review, 'ada');
+  await signRecord(quinn, review, 'quinn');
+  await quinn.locator('h1 .badge.complete').waitFor();
+
+  await nav(ada, 'Packages');
+  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByLabel('Title').fill('Drawing B'); await ada.getByLabel('Kind').selectOption('change:minor'); await ada.getByLabel('Change Request reference').fill('CR-2');
+  await ada.getByRole('button', { name: 'Create package' }).click();
+  await choose(ada, 'Draft to release', 'DO-001');
+  await ada.getByRole('button', { name: 'Add draft' }).click();
+  await ada.getByText(/open blocking action: Add the radius/).first().waitFor();
+  const pack = ada.url();
+  await nav(ada, 'Overview');
+  await ada.getByText(/Add the radius \(Ada Author, blocks release\)/).waitFor();
+  await shot(ada, 'overview');
+  await ada.goto(review);
+  await ada.getByText('Close this action').click();
+  await ada.getByLabel('What was done').fill('Radius added');
+  await ada.getByRole('button', { name: 'Close action' }).click();
+  await ada.getByText(/Closed by Ada Author/).waitFor();
+  await ada.goto(pack);
+  await ada.getByRole('button', { name: 'Submit for review' }).click();
+  await ada.getByText('Waiting for approvals.').waitFor();
   expect(errors).toEqual([]);
 });
 

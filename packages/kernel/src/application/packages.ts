@@ -2,14 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
-import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type Meaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
+import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type PackageMeaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
+import type { EvidenceService } from './evidence.ts';
 import type { ItemService } from './items.ts';
 import type { Approval, ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
 import type { TraceService } from './trace.ts';
 
 export type Package = typeof packages.$inferSelect;
+/** Returns readable problems for items about to be released. */
+export type ReleaseBlocker = (db: Db, itemIds: string[]) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
 
 export class PackageService {
@@ -17,9 +20,13 @@ export class PackageService {
   readonly #trace: TraceService;
   readonly #policy: ApprovalPolicy;
   readonly #identity: IdentityConfirmations;
-  constructor(itemService: ItemService, trace: TraceService, policy: ApprovalPolicy, identity: IdentityConfirmations) {
-    this.#items = itemService; this.#trace = trace; this.#policy = policy; this.#identity = identity;
+  readonly #evidence: EvidenceService;
+  readonly #blockers: ReleaseBlocker[] = [];
+  constructor(itemService: ItemService, trace: TraceService, policy: ApprovalPolicy, identity: IdentityConfirmations, evidence: EvidenceService) {
+    this.#items = itemService; this.#trace = trace; this.#policy = policy; this.#identity = identity; this.#evidence = evidence;
   }
+  /** Lets a context stop a release for a reason outside the content itself, such as an open action from a design review. */
+  addBlocker(blocker: ReleaseBlocker): void { this.#blockers.push(blocker); }
 
   async create(tx: Tx, input: { kind: PackageKind; path?: ChangePath | undefined; title: string; changeRequestRef?: string | undefined }): Promise<string> {
     ensure((input.kind === 'change') === (input.path !== undefined), 'a change package, and only a change package, needs a minor or major path');
@@ -92,7 +99,7 @@ export class PackageService {
     await tx.audit({ action: 'package cancelled', objectType: 'package', objectId: packageId, before: { status: pkg.status }, reason });
   }
 
-  async sign(tx: Tx, input: { packageId: string; manifestHash: string; meaning: Meaning; approvalFunction?: string | undefined; confirmation: string }): Promise<void> {
+  async sign(tx: Tx, input: { packageId: string; manifestHash: string; meaning: PackageMeaning; approvalFunction?: string | undefined; confirmation: string }): Promise<void> {
     const signer = userId(tx);
     const approvalFunction = input.approvalFunction ?? null;
     const pkg = await this.package(tx.db, input.packageId);
@@ -100,7 +107,7 @@ export class PackageService {
     const { hash } = await this.manifest(tx.db, pkg.id);
     ensure(hash === input.manifestHash, 'the content is not what was shown to the signer', 'SIG-1');
     ensure((input.meaning === 'approved') === (approvalFunction !== null), 'an approval, and only an approval, names the function it is given for', 'SIG-1');
-    await this.#identity.consume(tx, input.confirmation, { packageId: pkg.id, manifestHash: hash, meaning: input.meaning, approvalFunction });
+    await this.#identity.consume(tx, input.confirmation, { subjectId: pkg.id, manifestHash: hash, meaning: input.meaning, approvalFunction });
 
     let actingFor: { id: string; name: string } | null = null;
     const facts = await this.#facts(tx.db, pkg);
@@ -160,11 +167,15 @@ export class PackageService {
     const pkg = await this.package(db, packageId);
     const entries = await this.#entries(db, packageId);
     const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
     const manifest: Json = {
       package: { id: pkg.id, number: pkg.number, round: pkg.round, kind: pkg.kind, path: pkg.path, title: pkg.title, changeRequestRef: pkg.changeRequestRef },
       entries: entries.map(({ entry, item, revision }) => ({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, number: revision.number, contentHash: revision.contentHash,
         links: links.filter((l) => l.dependentRevisionId === revision.id).map((l) => ({ type: l.type, upstreamItemId: l.upstreamItemId, upstreamKey: l.upstreamKey, assessedRevisionId: l.lastAssessment?.revisionId ?? null, assessedHash: l.lastAssessment?.hash ?? null })),
+        // Present only where used, so packages signed before evidence existed keep their hash.
+        ...(evidenceOf(revision.id).length ? { evidence: evidenceOf(revision.id) } : {}),
       })),
     };
     return { manifest, hash: contentHash(manifest) };
@@ -184,7 +195,7 @@ export class PackageService {
       result.push({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id), facts: (await handler.facts?.(db, revision.id)) ?? [],
         previous: previous ? { label: revisionLabel(previous.number), content: await handler.loadContent(db, previous.id) } : null,
-        links: links.filter((l) => l.dependentRevisionId === revision.id),
+        links: links.filter((l) => l.dependentRevisionId === revision.id), evidence: await this.#evidence.links(db, { dependentRevisionIds: [revision.id] }),
       });
     }
     return result;
@@ -225,6 +236,9 @@ export class PackageService {
         if (releasing.has(r.id) || (r.status === 'released' && !projected.has(r.itemId))) problems.push(`${(await this.#items.item(db, r.itemId)).key} still refers to ${item.key}, so it cannot be withdrawn`);
       }
     }
+    for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
+    const releasingItems = entries.filter((e) => e.entry.action === 'release').map((e) => e.item.id);
+    for (const blocker of this.#blockers) problems.push(...(await blocker(db, releasingItems)));
     // TRC-5: links from the released items, and links to them from items that stay as they are.
     for (const l of await this.#trace.links(db, { dependentRevisionIds: [...releasing] }, projected)) if (l.state === 'suspect') problems.push(`${l.dependentKey} has a suspect link to ${l.upstreamKey} (TRC-5)`);
     for (const l of await this.#trace.links(db, { upstreamItemIds: [...projected.keys()] }, projected)) {

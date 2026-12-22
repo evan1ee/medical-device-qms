@@ -5,11 +5,12 @@
 export const approvalFunctions = ['engineering', 'quality', 'risk'] as const;
 export type ApprovalFunction = (typeof approvalFunctions)[number];
 
-export type PackageFacts = { kind: 'baseline' | 'administrative' | 'settings' | 'change'; path: 'minor' | 'major' | null; approvalClasses: string[]; authors: string[] };
+export type PackageFacts = { kind: 'baseline' | 'administrative' | 'settings' | 'change' | 'evidence'; path: 'minor' | 'major' | null; approvalClasses: string[]; authors: string[] };
 export type GivenApproval = { userId: string; approvalFunction: string };
 export type PolicyProblem = { kind: 'missing' | 'independence'; text: string };
 
 export function requiredApprovals(facts: PackageFacts): ApprovalFunction[] {
+  if (facts.kind === 'evidence') return ['engineering', 'quality'];
   const classes = facts.approvalClasses;
   // The matrix covers every revision of the Risk Plan, so this comes before the package kind.
   if (classes.includes('risk_plan')) return ['engineering', 'quality', 'risk'];
@@ -34,7 +35,7 @@ export function approvalProblems(facts: PackageFacts, approvals: GivenApproval[]
   if (required.length > 1) {
     if (by('engineering') && by('engineering') === by('quality')) independence('Engineering and Quality must be different people (IND-4)');
     // Judged only when every approval is present: a later approver may still be independent.
-    if (missing.length === 0 && required.every((f) => facts.authors.includes(by(f)!))) independence('at least one approver must not be an author (IND-2)');
+    if (missing.length === 0 && required.every((f) => facts.authors.includes(by(f)!))) independence(facts.kind === 'evidence' ? 'at least one approver must not have performed the test (IND-3)' : 'at least one approver must not be an author (IND-2)');
   }
   return problems;
 }

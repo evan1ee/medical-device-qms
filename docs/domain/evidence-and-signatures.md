@@ -9,6 +9,8 @@
 
 A hash proves that a file has not changed since upload. It does not prove that the content was true.
 
+Files are untrusted. They are only ever downloaded, never opened in the page, and are not scanned for malware.
+
 ## Signing
 
 1. The system freezes the package and produces the document PDFs. These files are stored and never regenerated, because a new rendering has a different hash.
@@ -19,6 +21,8 @@ A hash proves that a file has not changed since upload. It does not prove that t
 6. After the last signature, a separate **signature page** is generated that lists the signatures and the hash of the signed content.
 
 The signature page is separate because the signed PDF cannot contain signatures that do not exist yet. The two are shown and exported together.
+
+**Quality records** are signed the same way, with their own meanings: the tester signs *performed*, the Quality approver signs a deviation *closed*, and review participants sign *participated*. The signer always sees the saved record, without open entry fields.
 
 A signature is never deleted. If the package changes, earlier signatures remain in history but no longer count.
 

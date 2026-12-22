@@ -43,6 +43,20 @@
       "when": 1797928805174,
       "tag": "0005_risk_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797930255413,
+      "tag": "0006_evidence_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797930256185,
+      "tag": "0007_evidence_rules",
+      "breakpoints": true
     }
   ]
 }

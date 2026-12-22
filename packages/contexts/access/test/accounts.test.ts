@@ -5,7 +5,7 @@ import { Accounts, signInRules } from '../src/index.ts';
 
 let db: Awaited<ReturnType<typeof testDatabase>>, uow: UnitOfWork, accounts: Accounts;
 const setup: Actor = { kind: 'system', name: 'test setup' };
-const intent: SigningIntent = { packageId: '00000000-0000-4000-8000-000000000001', manifestHash: 'v1:abc', meaning: 'approved', approvalFunction: 'quality' };
+const intent: SigningIntent = { subjectId: '00000000-0000-4000-8000-000000000001', manifestHash: 'v1:abc', meaning: 'approved', approvalFunction: 'quality' };
 beforeAll(async () => { db = await testDatabase(inject('postgresUrl')); uow = new UnitOfWork(db.app); accounts = new Accounts(uow); });
 afterAll(() => db?.close());
 
@@ -25,7 +25,7 @@ describe('SIG-3: each signature needs fresh re-authentication, usable once', () 
   test('it works only for the same person, package, content, meaning and function', async () => {
     const u = await user('ben'), other = await user('cat'), token = await accounts.confirmIdentity(u, u.credentials, intent);
     await expect(consume(other.actor, token)).rejects.toThrow(/confirm your identity/);
-    for (const change of [{ packageId: '00000000-0000-4000-8000-000000000002' }, { manifestHash: 'v1:x' }, { meaning: 'reviewed' as const }, { approvalFunction: 'risk' }]) await expect(consume(u.actor, token, { ...intent, ...change })).rejects.toThrow(/confirm your identity/);
+    for (const change of [{ subjectId: '00000000-0000-4000-8000-000000000002' }, { manifestHash: 'v1:x' }, { meaning: 'reviewed' as const }, { approvalFunction: 'risk' }]) await expect(consume(u.actor, token, { ...intent, ...change })).rejects.toThrow(/confirm your identity/);
     await consume(u.actor, token); // A refused attempt is rolled back, so the right use still works.
   });
   test('it expires', async () => {

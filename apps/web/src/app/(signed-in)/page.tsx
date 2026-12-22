@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
-import type { Link as TraceLink, PackageSummary } from '../../lib/types.ts';
+import { recordName } from '../../lib/kinds.ts';
+import type { EvidenceLink, EvidenceSet, Link as TraceLink, ListedRecord, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect] = await Promise.all([get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect')]);
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people] = await Promise.all([
+    get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users')]);
+  const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
   return (
     <>
@@ -15,7 +19,19 @@ export default async function Overview() {
       </section>
       <section>
         <h2>Links that need a check</h2>
-        {suspect.length === 0 ? <p className="soft">None.</p> : <ul>{suspect.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> depends on {l.upstreamKey}, which has changed</li>)}</ul>}
+        {suspect.length + evidence.length === 0 ? <p className="soft">None.</p> : <ul>{suspect.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> depends on {l.upstreamKey}, which has changed</li>)}{evidence.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> relies on {l.recordKey}: {l.reasons.join('; ')}</li>)}</ul>}
+      </section>
+      <section>
+        <h2>Tests waiting for approval</h2>
+        {waiting.length === 0 ? <p className="soft">None.</p> : <ul>{waiting.map((s) => <li key={s.id}><Link href={`/evidence-approvals/${s.id}`}>{s.key} {s.title}</Link></li>)}</ul>}
+      </section>
+      <section>
+        <h2>Records not signed yet</h2>
+        {unsigned.length === 0 ? <p className="soft">None.</p> : <ul>{unsigned.map(({ record }) => <li key={record.id}><Link href={`/quality-records/${record.id}`}>{record.key}</Link> {recordName(record.type)}</li>)}</ul>}
+      </section>
+      <section>
+        <h2>Open review actions</h2>
+        {open.length === 0 ? <p className="soft">None.</p> : <ul>{open.map((a) => <li key={`${a.reviewId}${a.id}`}><Link href={`/quality-records/${a.reviewId}`}>{a.reviewKey}</Link> {a.text} ({people.find((p) => p.id === a.ownerId)?.name}{a.dueOn && `, due ${a.dueOn}`}{a.blocking && ', blocks release'})</li>)}</ul>}
       </section>
     </>
   );

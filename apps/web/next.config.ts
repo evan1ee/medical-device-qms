@@ -8,6 +8,8 @@ const policy = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The API allows evidence files of 25 MB; the form around one needs a little more.
+  experimental: { serverActions: { bodySizeLimit: '26mb' } },
   headers: async () => [{ source: '/(.*)', headers: [
     { key: 'Content-Security-Policy', value: policy }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Referrer-Policy', value: 'same-origin' },
   ] }],

@@ -1,6 +1,6 @@
 # Roles and permissions
 
-**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md), [ADR-013](../adr/ADR-013-approvers-for-other-packages.md) and [ADR-014](../adr/ADR-014-kernel-implementation.md).
+**Status:** chosen by the project owner; quality lead confirmation is OPEN (OD-4). Reasoning is in [ADR-010](../adr/ADR-010-approval-and-independence.md), [ADR-013](../adr/ADR-013-approvers-for-other-packages.md), [ADR-014](../adr/ADR-014-kernel-implementation.md) and [ADR-017](../adr/ADR-017-tests-evidence-and-reviews.md).
 
 ## Approval matrix
 
@@ -12,13 +12,14 @@
 | Baseline without risk items | Required | Required | |
 | Baseline with risk items | Required | Required | Required |
 | Protocol before testing | Required | Required | |
+| Finished tests, as evidence | Required | Required | |
 | Risk Plan, every revision | Required | Required | Required |
 | Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 
 The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature.
 
-**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
+**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
 
 **First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package.
 
@@ -59,6 +60,11 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Release an approved package | A Quality approver or their delegate |
 | Return or cancel a package, with a reason | Its creator or any approver |
 | Set up or end a delegation | The approver represented, or a Quality approver |
+| Record, sign and correct a test | The person who started it |
+| Close a deviation | A Quality approver or their delegate, but not the tester |
+| Sign a design review | Its participants |
+| Close a review action | Any signed-in user, until OD-4. *Proposed* |
+| Return tests sent for approval, with a reason | Whoever sent them or any approver |
 | Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
 
 A signature stays valid if its signer later leaves the approver list or the delegation ends.

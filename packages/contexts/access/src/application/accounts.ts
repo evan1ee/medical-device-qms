@@ -113,7 +113,7 @@ export class Accounts implements IdentityConfirmations {
   async consume(tx: Tx, token: string, intent: SigningIntent): Promise<void> {
     const [c] = await tx.db.update(identityConfirmations).set({ usedAt: sql`now()` })
       .where(and(eq(identityConfirmations.tokenHash, tokenHash(token)), isNull(identityConfirmations.usedAt), gt(identityConfirmations.expiresAt, sql`now()`))).returning();
-    const valid = c && tx.actor.kind === 'user' && c.userId === tx.actor.id && c.packageId === intent.packageId && c.manifestHash === intent.manifestHash && c.meaning === intent.meaning && c.approvalFunction === intent.approvalFunction;
+    const valid = c && tx.actor.kind === 'user' && c.userId === tx.actor.id && c.subjectId === intent.subjectId && c.manifestHash === intent.manifestHash && c.meaning === intent.meaning && c.approvalFunction === intent.approvalFunction;
     if (!valid) throw new DomainError('confirm your identity again for this signature', { kind: 'forbidden', rule: 'SIG-3' });
   }
 

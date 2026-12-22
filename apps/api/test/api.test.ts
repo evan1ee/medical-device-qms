@@ -63,8 +63,8 @@ test('full flow: change the approver roster, sign with re-authentication, releas
   const { manifestHash } = (await call('GET', `packages/${id}`, 'qual')).body;
   const intent = { manifestHash, meaning: 'approved', approvalFunction: 'quality' };
   expect((await call('POST', `packages/${id}/signatures`, 'qual', { ...intent, confirmation: 'none' })).body).toMatchObject({ rule: 'SIG-3' });
-  expect((await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: 'wrong', packageId: id, ...intent })).status).toBe(403);
-  const { confirmation } = (await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: password('qual'), packageId: id, ...intent })).body;
+  expect((await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: 'wrong', subjectId: id, ...intent })).status).toBe(403);
+  const { confirmation } = (await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: password('qual'), subjectId: id, ...intent })).body;
   expect((await call('POST', `packages/${id}/signatures`, 'qual', { ...intent, confirmation })).status).toBe(204);
   expect((await call('POST', `packages/${id}/release`, 'eng')).status).toBe(403);
   expect((await call('POST', `packages/${id}/release`, 'qual')).status).toBe(204);

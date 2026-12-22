@@ -1,9 +1,10 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
-import { Design } from '@qms/design';
-import { ItemService, PackageService, TraceService, UnitOfWork } from '@qms/kernel';
+import { Design, DesignReviews } from '@qms/design';
+import { EvidenceFiles, EvidenceService, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileStore } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement } from '@qms/risk';
+import { Verification } from '@qms/verification';
 
 /** Connects the contexts to the kernel. REST and, later, MCP use these same services. */
 export class Services {
@@ -14,11 +15,22 @@ export class Services {
   readonly approvers = new Approvers(this.items);
   readonly product = new ProductDefinition(this.items);
   readonly design = new Design(this.items, this.trace);
-  readonly risk = new RiskManagement(this.items, this.trace);
+  readonly records: RecordService;
+  readonly evidence: EvidenceService;
+  readonly files: EvidenceFiles;
+  readonly risk: RiskManagement;
+  readonly verification: Verification;
+  readonly reviews: DesignReviews;
   readonly packages: PackageService;
-  constructor(pool: pg.Pool) {
+  constructor(pool: pg.Pool, store?: FileStore) {
     this.uow = new UnitOfWork(pool);
     this.accounts = new Accounts(this.uow);
-    this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts);
+    this.records = new RecordService(this.accounts);
+    this.evidence = new EvidenceService(this.items, this.records, this.approvers, this.accounts);
+    this.files = new EvidenceFiles(this.uow, store);
+    this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
+    this.risk = new RiskManagement(this.items, this.trace, this.evidence);
+    this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id) });
+    this.reviews = new DesignReviews(this.items, this.records, this.packages);
   }
 }

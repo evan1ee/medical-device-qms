@@ -1,13 +1,13 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
 /** Record types that other records name. The value is the field shown in the list. */
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
-export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[] };
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
 
 const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
 const rating = (when: 'initial' | 'residual', text: string): Field[] => [
@@ -63,11 +63,31 @@ export const kinds: Kind[] = [
     { name: 'type', label: 'Type', input: 'choice', options: [['design', 'Safe by design'], ['protective', 'Protective measure'], ['information', 'Information for safety']] },
     { name: 'newHazards', label: 'New hazards', input: 'choice', options: [['', 'Not assessed yet'], ['none', 'Introduces none'], ['found', 'Introduces some']] },
     { name: 'newHazardsAssessment', label: 'Assessment of new hazards', input: 'long', help: 'Why there are none, or which ones there are and where they are covered.' }] },
+  { slug: 'control-conclusions', type: 'risk.control_conclusion', group: 'Risk', one: 'Control conclusion', many: 'Control conclusions', title: 'aspect', evidence: true,
+    links: [{ to: 'risk-controls', type: 'concludes_on', label: 'Risk control' }, { to: 'design-outputs', type: 'shown_by', label: 'Design output that shows it' }], fields: [
+      { name: 'aspect', label: 'About', input: 'choice', options: [['implemented', 'The control is implemented'], ['effective', 'The control is effective']] },
+      { name: 'result', label: 'Conclusion', input: 'choice', options: [['', 'Not decided yet'], ['yes', 'Yes'], ['no', 'No']] },
+      { name: 'rationale', label: 'Reasoning', input: 'long', help: 'How the linked evidence shows this.' }, { name: 'fileIds', label: 'Evidence files', input: 'files' }] },
+  { slug: 'risk-evaluations', type: 'risk.evaluation', group: 'Risk', one: 'Overall evaluation', many: 'Overall evaluations', title: 'result', fields: [
+    product, { name: 'result', label: 'Overall residual risk', input: 'choice', options: [['', 'Not concluded yet'], ['acceptable', 'Acceptable'], ['not_acceptable', 'Not acceptable']], help: 'Your conclusion. The system never suggests one.' },
+    { name: 'rationale', label: 'Reasoning', input: 'long', help: 'All remaining risks together, weighed against the benefits.' }] },
+  { slug: 'protocols', type: 'verification.protocol', group: 'Testing', one: 'Protocol', many: 'Protocols', title: 'title', links: [{ to: 'design-inputs', type: 'checks', label: 'Design input' }, { to: 'user-needs', type: 'checks', label: 'User need' }], fields: [
+    product, { name: 'title', label: 'Title', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'choice', options: [['verification', 'Verification: design inputs are met'], ['validation', 'Validation: user needs are met']] },
+    { name: 'method', label: 'Method', input: 'long', help: 'Setup, equipment and steps. Limits come from the linked design inputs.' }, { name: 'sampleSize', label: 'Number of samples', input: 'count' },
+    { name: 'sampleRationale', label: 'Why this number', input: 'long' }] },
 ];
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
 
-const words: Record<string, string> = { in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
+/** The text that names a record in headings and lists. */
+export function titleOf(kind: Kind | undefined, content: Record<string, unknown>): string {
+  const field = kind?.fields.find((f) => f.name === kind.title), value = String(content[field?.name ?? ''] ?? '');
+  return field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value;
+}
+
+const words: Record<string, string> = { open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
 export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
 export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+const recordNames: Record<string, string> = { 'verification.test': 'Test', 'verification.deviation': 'Deviation', 'design.review': 'Design review' };
+export const recordName = (type: string) => recordNames[type] ?? type;

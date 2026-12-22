@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 export const SESSION_COOKIE = 'qms_session';
-const base = process.env.API_URL ?? 'http://127.0.0.1:3001';
+export const base = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 /** A refusal by the API, with a message meant for the user. */
 export class Refusal extends Error {}
@@ -13,8 +13,8 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const response = await fetch(`${base}/${path}`, {
     method, cache: 'no-store',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { ...(body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
   });
   if (response.status === 401) redirect('/sign-in');
   const text = await response.text();

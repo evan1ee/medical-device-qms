@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { bigint, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, type AnyPgColumn, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ChangePath, EntryAction, Meaning, PackageKind, PackageStatus, RevisionStatus } from '../domain/package.ts';
 import type { Json } from '../domain/hash.ts';
+import type { EvidenceSetStatus, VersionStatus } from '../domain/record.ts';
 
 // Constraints, triggers and privileges that Drizzle cannot express are in db/migrations/*_rules.sql.
 export const kernel = pgSchema('kernel');
@@ -62,7 +63,10 @@ export const packageEntries = kernel.table('package_entries', {
 
 export const signatures = kernel.table('signatures', {
   id: uuid().primaryKey(),
-  packageId: uuid('package_id').notNull().references(() => packages.id),
+  /** Exactly one of these three names what was signed (SIG-1). */
+  packageId: uuid('package_id').references(() => packages.id),
+  recordVersionId: uuid('record_version_id').references((): AnyPgColumn => recordVersions.id),
+  evidenceSetId: uuid('evidence_set_id').references((): AnyPgColumn => evidenceSets.id),
   manifestHash: text('manifest_hash').notNull(),
   meaning: text().$type<Meaning>().notNull(),
   approvalFunction: text('approval_function'),
@@ -71,7 +75,7 @@ export const signatures = kernel.table('signatures', {
   actingForUserId: uuid('acting_for_user_id'),
   actingForName: text('acting_for_name'),
   signedAt: at('signed_at').notNull().defaultNow(),
-}, (t) => [index('signatures_package').on(t.packageId)]);
+}, (t) => [index('signatures_package').on(t.packageId), index('signatures_record_version').on(t.recordVersionId), index('signatures_evidence_set').on(t.evidenceSetId)]);
 
 /** A link belongs to one revision of the dependent item and is copied when that item is revised. */
 export const traceLinks = kernel.table('trace_links', {
@@ -93,6 +97,83 @@ export const linkAssessments = kernel.table('link_assessments', {
   assessedBy: uuid('assessed_by').notNull(),
   assessedAt: at('assessed_at').notNull().defaultNow(),
 }, (t) => [index('link_assessments_link').on(t.linkId)]);
+
+/** A quality record describes what happened. It is corrected with a new version, and every version is kept (REL-5). */
+export const records = kernel.table('records', {
+  id: uuid().primaryKey(),
+  type: text().notNull(),
+  key: text().notNull().unique(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+  /** Stopped before it was ever completed. The record stays visible. */
+  cancelledAt: at('cancelled_at'),
+  cancelReason: text('cancel_reason'),
+});
+
+export const recordVersions = kernel.table('record_versions', {
+  id: uuid().primaryKey(),
+  recordId: uuid('record_id').notNull().references(() => records.id),
+  number: integer().notNull(),
+  status: text().$type<VersionStatus>().notNull(),
+  contentHash: text('content_hash').notNull(),
+  /** Why a completed record was corrected. */
+  correctionReason: text('correction_reason'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+  completedAt: at('completed_at'),
+}, (t) => [uniqueIndex('record_versions_number').on(t.recordId, t.number), uniqueIndex('record_versions_one_open').on(t.recordId).where(sql`status = 'open'`)]);
+
+/** An original file, stored unchanged outside the database. */
+export const evidenceFiles = kernel.table('evidence_files', {
+  id: uuid().primaryKey(),
+  key: text().notNull().unique(),
+  name: text().notNull(),
+  description: text().notNull(),
+  /** Where the file came from, as stated by the person who uploaded it. */
+  origin: text().notNull(),
+  size: integer().notNull(),
+  sha256: text().notNull(),
+  replacesFileId: uuid('replaces_file_id').references((): AnyPgColumn => evidenceFiles.id),
+  replacementReason: text('replacement_reason'),
+  uploadedBy: uuid('uploaded_by').notNull(),
+  uploadedAt: at('uploaded_at').notNull().defaultNow(),
+});
+
+/** Completed records approved together as evidence. */
+export const evidenceSets = kernel.table('evidence_sets', {
+  id: uuid().primaryKey(),
+  key: text().notNull().unique(),
+  title: text().notNull(),
+  status: text().$type<EvidenceSetStatus>().notNull(),
+  manifestHash: text('manifest_hash').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+  decidedAt: at('decided_at'),
+  returnReason: text('return_reason'),
+});
+
+export const evidenceSetEntries = kernel.table('evidence_set_entries', {
+  setId: uuid('set_id').notNull().references(() => evidenceSets.id),
+  recordId: uuid('record_id').notNull().references(() => records.id),
+  /** Covers the record and everything that belongs to it, such as its deviations. */
+  evidenceHash: text('evidence_hash').notNull(),
+}, (t) => [primaryKey({ columns: [t.setId, t.recordId] }), index('evidence_set_entries_record').on(t.recordId)]);
+
+/** A controlled item that relies on approved evidence. Works like a trace link. */
+export const evidenceLinks = kernel.table('evidence_links', {
+  id: uuid().primaryKey(),
+  dependentRevisionId: uuid('dependent_revision_id').notNull().references(() => itemRevisions.id),
+  recordId: uuid('record_id').notNull().references(() => records.id),
+}, (t) => [uniqueIndex('evidence_links_unique').on(t.dependentRevisionId, t.recordId), index('evidence_links_record').on(t.recordId)]);
+
+export const evidenceAssessments = kernel.table('evidence_assessments', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  linkId: uuid('link_id').notNull(),
+  evidenceHash: text('evidence_hash').notNull(),
+  rationale: text().notNull(),
+  assessedBy: uuid('assessed_by').notNull(),
+  assessedAt: at('assessed_at').notNull().defaultNow(),
+}, (t) => [index('evidence_assessments_link').on(t.linkId)]);
 
 export const auditEntries = kernel.table('audit_entries', {
   id: bigint({ mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),

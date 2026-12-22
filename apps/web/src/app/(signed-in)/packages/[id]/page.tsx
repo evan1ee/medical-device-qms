@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
-import { Badge, ContentView, Reason } from '../../../../components/content.tsx';
+import { Badge, ContentView, Credentials, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
-import { kindByType, kinds, label, time } from '../../../../lib/kinds.ts';
+import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
 import type { Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
 import { addDraft, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
@@ -12,7 +12,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
   const [p, names, people, me] = await Promise.all([get<PackageView>(`packages/${id}`), lookups(), get<Person[]>('users'), get<Me>('me')]);
   const hidden = { packageId: p.id }, person = (userId: string) => people.find((x) => x.id === userId)?.name ?? 'Unknown';
   const free = p.status === 'open' ? (await Promise.all(kinds.map((k) => get<Listed[]>(k.slug)))).flat().filter((r) => !r.item.heldByPackageId) : [];
-  const title = (r: Listed) => { const c = (r.open ?? r.released)!.content; return `${r.item.key} ${String(c[kindByType(r.item.type)!.title]).slice(0, 80)}`; };
+  const title = (r: Listed) => { const c = (r.open ?? r.released)!.content; return `${r.item.key} ${titleOf(kindByType(r.item.type), c).slice(0, 80)}`; };
   const drafts = free.filter((r) => r.open?.status === 'draft'), withdrawable = free.filter((r) => r.released && !r.open);
   const given = p.signatures.filter((s) => s.counts && s.meaning === 'approved').map((s) => s.approvalFunction);
   const mine = p.requiredApprovals.filter((f) => me.approvalFunctions.includes(f) && !given.includes(f));
@@ -44,6 +44,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           {e.reason && <p>Reason: {e.reason}</p>}
           <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
           {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
+          {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
         </section>
       ))}
 
@@ -77,8 +78,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
               <option value="reviewed">Reviewed, not an approval</option>
               {p.authors.includes(me.id) && <option value="authored">Authored</option>}
             </select></div>
-            <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="off" required /></div>
-            <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="off" required /></div>
+            <Credentials />
           </ActionForm>
         </section>
       )}

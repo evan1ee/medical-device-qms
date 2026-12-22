@@ -42,11 +42,14 @@ export async function signOut() {
   redirect('/sign-in');
 }
 
+const files = (d: Data) => d.getAll('fileIds').map(String);
 function contentFrom(kind: Kind, d: Data): Content {
   return Object.fromEntries(kind.fields.map((f) => {
     const value = text(d, f.name).trim();
     switch (f.input) {
       case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
+      case 'count': return [f.name, value === '' ? null : Number(value)];
+      case 'files': return [f.name, files(d)];
       case 'record': return [f.name, value || null];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
       case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
@@ -90,11 +93,82 @@ export async function returnPackage(_: FormState, d: Data) { return attempt(() =
 export async function cancelPackage(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'cancellation'), { reason: text(d, 'reason') })); }
 export async function releasePackage(_: FormState, d: Data) { return attempt(() => api('POST', pkg(d, 'release'))); }
 
-/** Re-authenticates and signs in one step. `manifestHash` is the content that was on the signer's screen (SIG-1, SIG-3). */
+/** Re-authenticates for one signature. The hash is the content that was on the signer's screen (SIG-1, SIG-3). */
+async function confirm(d: Data, subjectId: string, manifestHash: string, meaning: string, approvalFunction: string | null) {
+  return (await api<{ confirmation: string }>('POST', 'signature-confirmations', { username: text(d, 'username'), password: text(d, 'password'), subjectId, manifestHash, meaning, approvalFunction })).confirmation;
+}
 export async function signPackage(_: FormState, d: Data) {
   return attempt(async () => {
     const [meaning, approvalFunction] = text(d, 'meaning').split(':'), packageId = text(d, 'packageId'), manifestHash = text(d, 'manifestHash');
-    const { confirmation } = await api<{ confirmation: string }>('POST', 'signature-confirmations', { username: text(d, 'username'), password: text(d, 'password'), packageId, manifestHash, meaning, approvalFunction: approvalFunction ?? null });
+    const confirmation = await confirm(d, packageId, manifestHash, meaning!, approvalFunction ?? null);
     await api('POST', `packages/${packageId}/signatures`, { manifestHash, meaning, confirmation, ...(approvalFunction ? { approvalFunction } : {}) });
+  });
+}
+export async function signRecord(_: FormState, d: Data) {
+  return attempt(async () => {
+    const versionId = text(d, 'versionId'), contentHash = text(d, 'contentHash');
+    await api('POST', `record-versions/${versionId}/signatures`, { contentHash, confirmation: await confirm(d, versionId, contentHash, text(d, 'meaning'), null) });
+    return `/quality-records/${text(d, 'recordId')}`;
+  });
+}
+export async function approveEvidence(_: FormState, d: Data) {
+  return attempt(async () => {
+    const setId = text(d, 'setId'), manifestHash = text(d, 'manifestHash'), approvalFunction = text(d, 'approvalFunction');
+    await api('POST', `evidence-approvals/${setId}/signatures`, { manifestHash, approvalFunction, confirmation: await confirm(d, setId, manifestHash, 'approved', approvalFunction) });
+  });
+}
+export async function returnEvidence(_: FormState, d: Data) { return attempt(() => api('POST', `evidence-approvals/${text(d, 'setId')}/return`, { reason: text(d, 'reason') })); }
+export async function submitEvidence(_: FormState, d: Data) { return attempt(async () => `/evidence-approvals/${(await api<{ id: string }>('POST', 'evidence-approvals', { title: text(d, 'title'), recordIds: d.getAll('recordIds').map(String) })).id}`); }
+
+const evidence = (d: Data) => { const [recordId, evidenceHash] = text(d, 'evidence').split('|'); return { recordId, evidenceHash, rationale: text(d, 'rationale') }; };
+export async function addEvidence(_: FormState, d: Data) { return attempt(async () => { await api('POST', 'evidence-links', { dependentRevisionId: text(d, 'revisionId'), ...evidence(d) }); }); }
+export async function assessEvidence(_: FormState, d: Data) { return attempt(() => api('POST', `evidence-links/${text(d, 'linkId')}/assessments`, { evidenceHash: text(d, 'evidenceHash'), rationale: text(d, 'rationale') })); }
+export async function removeEvidence(_: FormState, d: Data) { return attempt(() => api('POST', `evidence-links/${text(d, 'linkId')}/removal`, { reason: text(d, 'reason') })); }
+export async function considerRisks(_: FormState, d: Data) { return attempt(async () => { await api('POST', `risk-evaluations/drafts/${text(d, 'revisionId')}/consideration`, { rationale: text(d, 'rationale') }); }); }
+
+/** Rows of a form table, one array per column. Rows without a value in the first column are left out. */
+const rows = (d: Data, ...columns: string[]) => { const all = columns.map((c) => d.getAll(c).map((v) => String(v).trim())); return all[0]!.flatMap((first, i) => (first ? [all.map((c) => c[i] ?? '')] : [])); };
+const day = (value: string | undefined) => value || null;
+const recordPage = (r: { recordId: string }) => `/quality-records/${r.recordId}`;
+
+export async function startTest(_: FormState, d: Data) { return attempt(async () => recordPage(await api('POST', 'tests', { protocolItemId: text(d, 'protocolItemId'), outputRevisionId: text(d, 'outputRevisionId') }))); }
+export async function saveTest(_: FormState, d: Data) {
+  return attempt(async () => {
+    const samples = d.getAll('sample').map(String), [values, observations, results] = ['value', 'observation', 'result'].map((n) => d.getAll(n).map((v) => String(v).trim())), checks = values!.length / samples.length;
+    const content = {
+      testedOn: day(text(d, 'testedOn')), samples: text(d, 'samples'), notes: text(d, 'notes'), fileIds: files(d),
+      equipment: rows(d, 'equipment', 'calibrationDue', 'equipmentNote').map(([name, due, note]) => ({ name, calibrationDue: day(due), note })),
+      results: samples.map((sample, s) => ({ sample, entries: Array.from({ length: checks }, (_, c) => { const i = s * checks + c; return { value: values![i]!.replace(',', '.') || null, observation: observations![i], result: results![i] }; }) })),
+    };
+    const reason = text(d, 'reason').trim();
+    await api('PUT', `tests/versions/${text(d, 'versionId')}`, { content, basedOn: text(d, 'basedOn'), ...(reason ? { reason } : {}) });
+  });
+}
+const deviationFrom = (d: Data) => ({ description: text(d, 'description'), assessment: text(d, 'assessment'), disposition: text(d, 'disposition'), fileIds: files(d) });
+export async function openDeviation(_: FormState, d: Data) { return attempt(async () => recordPage(await api('POST', 'deviations', { testId: text(d, 'testId'), ...deviationFrom(d) }))); }
+export async function saveDeviation(_: FormState, d: Data) { return attempt(() => api('PUT', `deviations/versions/${text(d, 'versionId')}`, { content: deviationFrom(d), basedOn: text(d, 'basedOn') })); }
+
+const reviewFrom = (d: Data) => ({
+  productItemId: text(d, 'productItemId'), title: text(d, 'title'), heldOn: day(text(d, 'heldOn')), scope: text(d, 'scope'), guests: text(d, 'guests'), decisions: text(d, 'decisions'), fileIds: files(d), reviewedRevisionIds: d.getAll('reviewedRevisionIds').map(String),
+  participants: rows(d, 'participant', 'role').map(([userId, role]) => ({ userId, role })),
+  actions: rows(d, 'action', 'actionId', 'owner', 'dueOn', 'blocking').map(([what, id, ownerId, dueOn, blocking]) => ({ id: id || null, text: what, ownerId, dueOn: day(dueOn), blocking: blocking === 'yes' })),
+});
+export async function createReview(_: FormState, d: Data) { return attempt(async () => recordPage(await api('POST', 'design-reviews', reviewFrom(d)))); }
+export async function saveReview(_: FormState, d: Data) { return attempt(() => api('PUT', `design-reviews/versions/${text(d, 'versionId')}`, { content: reviewFrom(d), basedOn: text(d, 'basedOn') })); }
+export async function closeAction(_: FormState, d: Data) { return attempt(() => api('POST', `design-reviews/${text(d, 'reviewId')}/actions/${text(d, 'actionId')}/closure`, { outcome: text(d, 'outcome') })); }
+
+export async function correctRecord(_: FormState, d: Data) { return attempt(async () => { await api('POST', `records/${text(d, 'recordId')}/corrections`, { reason: text(d, 'reason') }); }); }
+export async function cancelRecord(_: FormState, d: Data) { return attempt(() => api('POST', `records/${text(d, 'recordId')}/cancellation`, { reason: text(d, 'reason') })); }
+
+export async function uploadFile(_: FormState, d: Data) {
+  const file = d.get('file');
+  if (!(file instanceof File) || !file.name) return { error: 'Choose a file.' };
+  if (file.size > 25 * 1024 * 1024) return { error: 'The file is larger than 25 MB.' };
+  return attempt(async () => {
+    const form = new FormData();
+    form.append('name', file.name);
+    for (const name of ['description', 'origin', 'replacesFileId', 'replacementReason']) if (text(d, name).trim()) form.append(name, text(d, name));
+    form.append('file', file);
+    await api('POST', 'evidence-files', form);
   });
 }

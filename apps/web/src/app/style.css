@@ -48,3 +48,7 @@ fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; } legend { fon
 .grid th, .grid td { border: 1px solid var(--line); padding: .35rem .5rem; white-space: normal; font-weight: 400; }
 .grid select { min-width: 9rem; padding: .3rem; }
 .grid .changed { font-weight: 600; }
+.choices { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; padding: .5rem .75rem; }
+.choices label { display: block; font-weight: 400; } input[type=checkbox] { width: auto; }
+.badge.complete { color: var(--good); } .badge.returned, .badge.fail { color: var(--bad); } .badge.pass { color: var(--good); }
+.rows input, .rows select { min-width: 8rem; }

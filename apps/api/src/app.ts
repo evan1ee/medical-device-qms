@@ -4,9 +4,11 @@ import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AccessController } from './access.controller.ts';
 import { DesignController } from './design.controller.ts';
+import { EvidenceController } from './evidence.controller.ts';
 import { ErrorFilter, SessionGuard } from './http.ts';
 import { KernelController } from './kernel.controller.ts';
 import { RiskController } from './risk.controller.ts';
+import { VerificationController } from './verification.controller.ts';
 import { Services } from './services.ts';
 
 @Module({})
@@ -14,7 +16,7 @@ class AppModule {
   static with(services: Services): DynamicModule {
     return {
       module: AppModule,
-      controllers: [AccessController, KernelController, DesignController, RiskController],
+      controllers: [AccessController, KernelController, DesignController, RiskController, VerificationController, EvidenceController],
       providers: [{ provide: Services, useValue: services }, { provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: ErrorFilter }],
     };
   }

@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Fields, Reason } from '../../../../components/content.tsx';
+import { approvedTests, EvidenceLinks } from '../../../../components/evidence-links.tsx';
 import { get } from '../../../../lib/api.ts';
-import { kindBySlug, kindByType, label, time } from '../../../../lib/kinds.ts';
+import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { AuditEntry, Content, History, Link as TraceLink, Listed } from '../../../../lib/types.ts';
-import { addLink, assessLink, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
+import type { AuditEntry, Content, EvidenceLink, History, Link as TraceLink, Listed } from '../../../../lib/types.ts';
+import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,6 +16,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const current = open ?? released ?? revisions[0]!, draft = open?.status === 'draft' ? open : undefined;
   const targets = kind?.links ?? [];
   const candidates = draft ? await Promise.all(targets.map((t) => get<Listed[]>(t.to))) : [];
+  const [evidence, tests] = kind?.evidence ? await Promise.all([get<EvidenceLink[]>(`items/${id}/evidence`), draft ? approvedTests() : []]) : [[], []];
   const lines = item.type === 'risk.fmea' ? (await get<Listed[]>('fmea-lines')).filter((l) => (l.open ?? l.released)!.content.fmeaItemId === item.id) : [];
   // Ratings are chosen from the Risk Plan revision this line is judged under, or else from the product's plan.
   let scales: Content | undefined;
@@ -30,7 +32,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   return (
     <>
       <div className="top">
-        <h1>{item.key} {kind ? String(current.content[kind.title] ?? '') : ''}</h1>
+        <h1>{item.key} {titleOf(kind, current.content)}</h1>
         {item.heldByPackageId && <Link href={`/packages/${item.heldByPackageId}`}>In a package</Link>}
       </div>
 
@@ -62,7 +64,16 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
-      {targets.length > 0 && [open, released].filter((r) => r !== undefined).map((r) => (
+      {draft && item.type === 'risk.evaluation' && (
+        <section>
+          <h2>Consider all risks</h2>
+          <p>Read every hazard, safety line and conclusion first. This records that you considered them as they are now. If one changes later, this evaluation needs a check.</p>
+          <ActionForm action={considerRisks} submit="I have considered all current risks" quiet hidden={{ revisionId: draft.id }}><Reason id="consideration" name="rationale" text="How you considered them" /></ActionForm>
+        </section>
+      )}
+      {kind?.evidence && [open, released].filter((r) => r !== undefined).map((r) => <EvidenceLinks key={r.id} revision={r} links={evidence.filter((l) => l.dependentRevisionId === r.id)} tests={tests} />)}
+
+      {[open, released].filter((r) => r !== undefined).filter((r) => targets.length > 0 || linksOf(r.id).length > 0).map((r) => (
         <section key={r.id}>
           <h2>Links of revision {r.label}</h2>
           {linksOf(r.id).length === 0 && <p className="soft">None linked.</p>}
@@ -85,15 +96,15 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               {r.status === 'draft' && <details><summary>Remove this link</summary><ActionForm action={removeLink} submit="Remove link" quiet hidden={{ linkId: l.id }}><Reason id={`remove-${l.id}`} /></ActionForm></details>}
             </div>
           ))}
-          {r === draft && (
+          {r === draft && targets.length > 0 && (
             <details open={linksOf(r.id).length === 0}>
               <summary>Add a link</summary>
               <ActionForm action={addLink} submit="Add link" hidden={{ revisionId: r.id }}>
                 <div className="field"><label htmlFor="upstream">Link to</label><select id="upstream" name="upstream" required>
                   <option value="">Choose…</option>
-                  {targets.map((t, i) => <optgroup key={t.to} label={t.label}>{candidates[i]!.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${t.type}|${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {String(u.content[kindBySlug(t.to)!.title]).slice(0, 80)}</option>] : [])))}</optgroup>)}
+                  {targets.map((t, i) => <optgroup key={t.to} label={t.label}>{candidates[i]!.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${t.type}|${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {titleOf(kindBySlug(t.to), u.content).slice(0, 80)}</option>] : [])))}</optgroup>)}
                 </select></div>
-                <Reason id="rationale" name="rationale" text="Why it is right" />
+                <Reason id="link-rationale" name="rationale" text="Why it is right" />
               </ActionForm>
             </details>
           )}

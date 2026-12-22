@@ -5,7 +5,7 @@ import { examplePlan } from '../packages/contexts/risk/test/example-plan.ts';
 import { createWorld, type World } from './support.ts';
 
 let w: World, risk: RiskManagement, product: ProductDefinition;
-beforeAll(async () => { w = await createWorld(); product = new ProductDefinition(w.items); risk = new RiskManagement(w.items, w.trace); });
+beforeAll(async () => { w = await createWorld(); product = new ProductDefinition(w.items); risk = new RiskManagement(w.items, w.trace, w.evidence); });
 afterAll(() => w?.db.close());
 const cr = { path: 'major', changeRequestRef: 'CR-1' } as const;
 const run = <T>(work: Parameters<typeof w.uow.run<T>>[1]) => w.uow.run(w.who.author, work);
