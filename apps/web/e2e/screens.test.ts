@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -301,15 +302,15 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await quinn.getByText(/Confirmed by Quinn Quality/).waitFor();
   await release('Protocol and drawing', [output, protocol]);
 
-  await nav(ada, 'Evidence files');
-  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Raw data.csv', mimeType: 'text/csv', buffer: Buffer.alloc(2_000_000, '1') }); // Above the default limit of a server action.
+  await nav(ada, 'Stored files');
+  await ada.getByLabel('File *', { exact: true }).setInputFiles({ name: 'Raw data.csv', mimeType: 'text/csv', buffer: Buffer.alloc(2_000_000, '1') }); // Above the default limit of a server action.
   await ada.getByLabel('What it is').fill('Force readings');
   await ada.getByLabel('Where it comes from').fill('Gauge 7');
   await ada.getByRole('button', { name: 'Upload' }).click();
   const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Raw data.csv' }).click()]);
   expect(download.suggestedFilename()).toBe('Raw data.csv');
 
-  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Infected.txt', mimeType: 'text/plain', buffer: eicar });
+  await ada.getByLabel('File *', { exact: true }).setInputFiles({ name: 'Infected.txt', mimeType: 'text/plain', buffer: eicar });
   await ada.getByLabel('What it is').fill('Report'); await ada.getByLabel('Where it comes from').fill('Laboratory');
   await ada.getByRole('button', { name: 'Upload' }).click();
   await ada.locator('p[role=alert]', { hasText: 'malware' }).waitFor();
@@ -397,7 +398,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await quinn.getByRole('link', { name: passed.key }).waitFor();
   await quinn.getByText('Lift the block', { exact: true }).first().click();
   await shot(quinn, 'file-blocked');
-  await nav(ada, 'Evidence files');
+  await nav(ada, 'Stored files');
   await ada.getByText('Lift the block', { exact: true }).first().click();
   await ada.getByLabel('Reason', { exact: false }).first().fill('Looks fine');
   await ada.getByRole('button', { name: 'Lift the block' }).click();
@@ -487,9 +488,9 @@ test('Quality approves a template, and a document is written with it, with lists
   await quinn.getByRole('button', { name: 'Release' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
 
-  await nav(ada, 'Evidence files');
+  await nav(ada, 'Stored files');
   const photo = await (async () => { const page = await browser.newPage({ viewport: { width: 300, height: 160 } }); await page.setContent('<body style="background:#2a7a94;margin:0"><div style="margin:40px;width:120px;height:80px;background:#e6a23c">'); const bytes = await page.screenshot({ type: 'jpeg' }); await page.close(); return bytes; })();
-  await ada.getByLabel('File, up to 25 MB').setInputFiles({ name: 'Holder.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await ada.getByLabel('File *', { exact: true }).setInputFiles({ name: 'Holder.jpg', mimeType: 'image/jpeg', buffer: photo });
   await ada.getByLabel('What it is').fill('Photo of the holder'); await ada.getByLabel('Where it comes from').fill('Workshop');
   await ada.getByRole('button', { name: 'Upload' }).click();
   const picture = (await ada.getByRole('row', { name: /Holder\.jpg/ }).innerText()).split(/\s/)[0]!;
@@ -597,6 +598,49 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByText('Ada Author decided on').waitFor();
   expect(await ada.locator('.badge.outdated').count()).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('a drawing keeps its CAD file beside it, and an expired certificate is listed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'qms-cad-')), cad = join(folder, 'Bracket.step');
+  try {
+    writeFileSync(cad, Buffer.alloc(100 * 1024 * 1024, '7')); // The largest that is allowed.
+    await nav(ada, 'Stored files');
+    const upload = async (name: string, kind: string, file: Parameters<ReturnType<Page['getByLabel']>['setInputFiles']>[0]) => {
+      await ada.getByLabel('Kind of file').selectOption(kind); await ada.getByLabel('File *', { exact: true }).setInputFiles(file);
+      await ada.getByLabel('What it is').fill(name); await ada.getByLabel('Where it comes from').fill('Design'); await ada.getByRole('button', { name: 'Upload' }).click();
+      await ada.getByRole('row', { name: new RegExp(name) }).waitFor({ timeout: 60_000 });
+    };
+    const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.7\n${name}\n%%EOF`) });
+    await upload('Model of the bracket', 'cad', cad); await upload('Drawing of the bracket', 'other', pdf('Bracket.pdf')); await upload('Steel certificate', 'other', pdf('Steel.pdf'));
+    await shot(ada, 'stored-files');
+
+    const holder = `${product} Example holder`, output = await create(ada, 'Design outputs', 'design output', { 'Title': 'Bracket drawing', 'Drawing or document number': 'D-7', 'Exact document revision': 'A' }, { 'Product': holder });
+    const chosen = ada.getByLabel('Drawing as a PDF'), statement = ada.getByLabel(/I confirm that this PDF/);
+    const option = async (text: string) => (await chosen.locator('option', { hasText: text }).getAttribute('value'))!;
+    await chosen.selectOption(await option('Bracket.pdf')); await ada.getByLabel(/Bracket\.step/).check(); await statement.check();
+    await chosen.selectOption(await option('Steel.pdf')); expect(await statement.isChecked()).toBe(false); // It was about another PDF.
+    await chosen.selectOption(await option('Bracket.pdf')); await statement.check();
+    await save(ada);
+    await shot(ada, 'drawing');
+    const file = await create(ada, 'Controlled files', 'controlled file', { 'Title': 'Steel certificate', 'Issued by': 'Example supplier', 'Revision or date on the file': '2025-01', 'Valid until': '2025-12-31' });
+    const select = ada.getByLabel('File', { exact: true });
+    await select.selectOption((await select.locator('option', { hasText: 'Steel.pdf' }).getAttribute('value'))!);
+    expect(await select.locator('option', { hasText: 'Bracket.step' }).count()).toBe(0); // CAD files belong to drawings.
+    await save(ada);
+
+    // DES-2 needs a design review for an output in a baseline, so only the certificate is released here.
+    const report = await submit(ada, 'Certificate', [file]);
+    await sign(eva, report, 'eva', 'Approved for Engineering');
+    await eva.getByText('SHA-256').first().waitFor();
+    await shot(eva, 'controlled-file-package');
+    await sign(quinn, report, 'quinn', 'Approved for Quality');
+    await quinn.getByRole('button', { name: 'Release' }).click();
+    await quinn.locator('h1 .badge.released').waitFor();
+    await nav(ada, 'Overview');
+    await ada.getByText('was valid until 2025-12-31').waitFor();
+    await shot(ada, 'overview-expired');
+    expect(output).toMatch(/^DO-/); expect(errors).toEqual([]);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
 test('nothing is readable after signing out', async () => {

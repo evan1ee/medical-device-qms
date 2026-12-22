@@ -117,7 +117,7 @@ An import turns one Excel file into drafts, as decided in [ADR-018](../adr/ADR-0
 
 ## Documents
 
-A document is a template-based view of controlled data plus authored text. [ADR-021](../adr/ADR-021-documents-and-controlled-files.md) and [ADR-022](../adr/ADR-022-frozen-pdfs.md) give the details, and the rules are DOC-1 to DOC-6 and REL-4. Templates, drafts, the tables of the risk management report, the PDF and the marking of outdated documents are built. Tables for other documents and controlled files are not.
+A document is a template-based view of controlled data plus authored text. [ADR-021](../adr/ADR-021-documents-and-controlled-files.md) and [ADR-022](../adr/ADR-022-frozen-pdfs.md) give the details, and the rules are DOC-1 to DOC-7 and REL-4. Templates, drafts, the tables of the risk management report, the PDF, the marking of outdated documents and controlled files are built. Tables for other documents are not.
 
 - **Templates** are Controlled Items. A document revision records the template revision it used.
 - **Authored blocks:** paragraph, list, picture from a stored file, and reference to a record.
@@ -125,7 +125,7 @@ A document is a template-based view of controlled data plus authored text. [ADR-
 - **System block:** revision history.
 - **Drafts** show current data. **Released documents** pin exact revisions and keep a frozen PDF.
 - **Outdated documents:** when shown data changes after release, the document is marked until a person updates it or records why no update is needed.
-- **Controlled files** cover drawings with their CAD files, supplier and external files, and existing own documents. They follow the same revision and approval rules. A drawing belongs to its design output.
+- **Controlled files** cover drawings with their CAD files, supplier and external files, and existing own documents. They follow the same revision and approval rules. A drawing belongs to its design output (DES-3).
 
 ## Compiled files
 

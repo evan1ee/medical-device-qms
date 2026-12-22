@@ -1,6 +1,6 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
@@ -33,7 +33,8 @@ export const kinds: Kind[] = [
   { slug: 'design-outputs', type: 'design.output', group: 'Design', one: 'Design output', many: 'Design outputs', title: 'title', links: [{ to: 'design-inputs', type: 'fulfills', label: 'Design input' }], fields: [
     product, { name: 'partItemId', label: 'Part', input: 'record', from: 'parts' }, { name: 'title', label: 'Title', input: 'text', required: true },
     { name: 'documentNumber', label: 'Drawing or document number', input: 'text' }, { name: 'documentRevision', label: 'Exact document revision', input: 'text' },
-    { name: 'documentLocation', label: 'Location', input: 'text', help: 'The folder where this exact revision is kept.' }] },
+    { name: 'documentLocation', label: 'Location', input: 'text', help: 'The folder where this exact revision is kept. Not needed if the drawing is stored here.' },
+    { name: 'drawing', label: 'Drawing', input: 'drawing' }] },
   { slug: 'risk-plans', type: 'risk.plan', group: 'Risk', one: 'Risk Plan', many: 'Risk Plans', title: 'scope', fields: [
     product, { name: 'scope', label: 'Scope', input: 'long', required: true }, { name: 'reviewNeeds', label: 'Review needs', input: 'long', help: 'When and by whom risks are reviewed.' },
     { name: 'severityLevels', label: 'Severity of harm', input: 'levels', help: oneLine }, { name: 'situationLevels', label: 'Probability of the hazardous situation', input: 'levels', help: oneLine },
@@ -81,6 +82,13 @@ export const kinds: Kind[] = [
   { slug: 'documents', type: 'documents.document', group: 'Documents', one: 'Document', many: 'Documents', title: 'title', fields: [
     product, { name: 'templateRevisionId', label: 'Template', input: 'template', required: true }, { name: 'title', label: 'Title', input: 'text', required: true },
     { name: 'existingNumber', label: 'Existing number', input: 'text', help: 'If this document already has a number outside this system.' }, { name: 'texts', label: 'Texts', input: 'texts', later: true }] },
+  { slug: 'controlled-files', type: 'documents.controlled_file', group: 'Documents', one: 'Controlled file', many: 'Controlled files', title: 'title', fields: [
+    { ...product, required: false, help: 'Leave empty if it is not about one product, such as a standard.' }, { name: 'title', label: 'Title', input: 'text', required: true },
+    { name: 'source', label: 'Source', input: 'choice', options: [['supplier', 'A supplier'], ['external', 'Another outside source'], ['own', 'Our company, written outside this system']] },
+    { name: 'issuer', label: 'Issued by', input: 'text', help: 'The supplier, authority or standards body. Not needed for our own documents.' }, { name: 'existingNumber', label: 'Existing number', input: 'text', help: 'The number on the file, if it has one.' },
+    { name: 'issuedRevision', label: 'Revision or date on the file', input: 'text' }, { name: 'fileId', label: 'File', input: 'file', help: 'Upload it under Stored files first.' },
+    { name: 'validUntil', label: 'Valid until', input: 'date', help: 'Only if it expires, such as a certificate. Expired files are listed on the Overview.' },
+    { name: 'concernsRisk', label: 'It concerns product risks, so the Risk Owner must approve it too', input: 'check' }] },
   { slug: 'document-templates', type: 'documents.template', group: 'Documents', one: 'Template', many: 'Templates', title: 'name', fields: [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'long', help: 'When this template is used.' }, { name: 'blocks', label: 'Parts', input: 'template parts' }] },
 ];

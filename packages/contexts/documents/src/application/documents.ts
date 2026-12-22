@@ -61,8 +61,8 @@ export class Documents {
         const pdf = await this.#frozen(db, revisionId);
         return [{ label: 'Template', value: (await this.#templateOf(db, d.templateRevisionId)).name }, ...(pdf ? [{ label: 'SHA-256 of the PDF', value: pdf.sha256 }] : [])];
       },
+      shownClasses: async (db, revisionId): Promise<ApprovalClass[]> => tablesOf(await this.#templateFor(db, revisionId)).map((b) => this.#table(b.table).approvalClass),
       showing: {
-        shownClasses: async (db, revisionId): Promise<ApprovalClass[]> => tablesOf(await this.#templateFor(db, revisionId)).map((b) => this.#table(b.table).approvalClass),
         prepare: (packageId, revisionId) => this.#prepare(packageId, revisionId),
         freeze: (tx, packageId, revisionId, prepared) => this.#freeze(tx, packageId, revisionId, prepared as Prepared | undefined),
         frozen: async (db, revisionId) => {

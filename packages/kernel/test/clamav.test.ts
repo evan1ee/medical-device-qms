@@ -89,7 +89,10 @@ describe.skipIf(!process.env.CLAMD && !process.env.CI)('FIL-1: the real ClamAV w
     expect(await scanner.scan(zip('report.txt', eicar))).toMatchObject({ result: 'malware' });
   });
   test('a file of the largest allowed size is accepted, and one that unpacks to too much is not', async () => {
-    expect(await scanner.scan(Buffer.alloc(25 * 1024 * 1024, 'a'))).toMatchObject({ result: 'clean' });
+    const largest = Buffer.alloc(100 * 1024 * 1024, 'a');
+    expect(await scanner.scan(largest)).toMatchObject({ result: 'clean' });
+    eicar.copy(largest, largest.length - eicar.length); // It is read to its end.
+    expect(await scanner.scan(largest)).toMatchObject({ result: 'malware' });
     expect(await scanner.scan(zip('a', Buffer.concat([Buffer.alloc(430_000_000), eicar])))).toMatchObject({ result: 'refused', reason: expect.stringContaining('unpacks') });
   });
   test('without a signature date it is not used', async () => { expect(await new ClamAv(clamd.direct).scan(text('x'))).toMatchObject({ result: 'unavailable', reason: expect.stringContaining('how old') }); });

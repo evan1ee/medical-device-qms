@@ -24,6 +24,8 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #references: Reference[];
   readonly #problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
 
+  readonly #check: ((db: Db, content: C) => Promise<void>) | undefined;
+  readonly #addedLater: string[];
   readonly #normalize: (content: C) => C;
   readonly facts?: (db: Db, revisionId: string) => Promise<Fact[]>;
   readonly files?: (db: Db, revisionId: string) => Promise<string[]>;
@@ -39,22 +41,30 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     normalize?: (content: C) => C;
     facts?: (content: C, db: Db, revisionId: string) => Promise<Fact[]>;
     files?: (content: C) => string[];
+    /** More approvals than the kind of record needs, because of what this revision contains. */
+    shownClasses?: NonNullable<ItemTypeHandler['shownClasses']>;
     /** Only for content that shows other records. */
-    showing?: Required<Pick<ItemTypeHandler, 'shownClasses' | 'prepare' | 'freeze' | 'frozen'>>;
+    showing?: Required<Pick<ItemTypeHandler, 'prepare' | 'freeze' | 'frozen'>>;
+    /** Checks what the content refers to before it is stored. */
+    check?: (db: Db, content: C) => Promise<void>;
+    /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
+    addedLater?: (keyof C & string)[];
   }) {
     this.type = options.type; this.approvalClass = options.approvalClass;
     this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
     this.#revisionId = this.#column('revisionId');
     this.#normalize = options.normalize ?? ((content) => content);
-    const { facts, files, showing } = options;
+    this.#check = options.check; this.#addedLater = options.addedLater ?? [];
+    const { facts, files, showing, shownClasses } = options;
     if (facts) this.facts = async (db, revisionId) => facts(await this.load(db, revisionId), db, revisionId);
     if (files) this.files = async (db, revisionId) => files(await this.load(db, revisionId));
-    if (showing) { this.shownClasses = showing.shownClasses; this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; }
+    if (shownClasses) this.shownClasses = shownClasses;
+    if (showing) { this.prepare = showing.prepare; this.freeze = showing.freeze; this.frozen = showing.frozen; }
     items.register(this);
   }
 
   async create(tx: Tx, content: C): Promise<{ itemId: string; revisionId: string; key: string }> {
-    await this.#checkReferences(tx.db, content);
+    await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content);
     const key = await this.#items.nextKey(tx, this.#prefix);
     return { key, ...(await this.#items.create(tx, { type: this.type, key }, (revisionId) => this.#insert(tx, revisionId, this.#normalize(content)))) };
   }
@@ -62,8 +72,9 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   async edit(tx: Tx, revisionId: string, content: C, basedOn: string, reason?: string): Promise<void> {
     const item = await this.#items.item(tx.db, (await this.#items.revision(tx.db, revisionId)).itemId);
     ensure(item.type === this.type, `${item.key} is a different kind of record`);
-    await this.#checkReferences(tx.db, content);
-    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set(this.#normalize(content) as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
+    await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content);
+    const empty = Object.fromEntries(this.#addedLater.map((f) => [f, null]));
+    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set({ ...empty, ...this.#normalize(content) } as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
   }
   list(db: Db) { return this.#items.list(db, this.type); }
 
@@ -86,6 +97,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   async load(db: Db, revisionId: string): Promise<C> {
     const [row] = await db.select().from(this.#table).where(eq(this.#revisionId, revisionId));
     const { revisionId: _, ...content } = found(row, 'content') as Content;
+    for (const field of this.#addedLater) if (content[field] === null) delete content[field];
     return content as C;
   }
   async #insert(tx: Tx, revisionId: string, content: C) { await tx.db.insert(this.#table).values({ ...content, revisionId } as never); }

@@ -48,6 +48,8 @@ describe.skipIf(!process.env.VERSITYGW && !process.env.CI)('evidence files over 
   });
   test('files that are too large or without an origin are refused', async () => {
     expect((await upload(new Uint8Array(25 * 1024 * 1024 + 1), details)).status).toBe(413);
+    expect((await upload(new Uint8Array(25 * 1024 * 1024 + 1), { ...details, kind: 'cad' })).status).toBe(201);
+    expect((await upload(new Uint8Array(100 * 1024 * 1024 + 1), { ...details, kind: 'cad' })).status).toBe(413);
     expect((await upload(new Uint8Array(1), { name: 'a', description: 'b' })).status).toBe(400);
   });
 });

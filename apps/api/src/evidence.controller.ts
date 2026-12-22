@@ -1,8 +1,9 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, Post, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Param, PayloadTooLargeException, Post, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
 import { z } from 'zod';
 import { approvalFunctions } from '@qms/access';
+import { maxCadBytes, maxFileBytes } from '@qms/kernel';
 import { CurrentSession, type Session } from './http.ts';
 import { attachment, id, main } from './records.ts';
 import { Services } from './services.ts';
@@ -13,9 +14,7 @@ const submission = z.strictObject({ title: z.string().min(1).max(300), recordIds
 const approval = z.strictObject({ manifestHash: hash, approvalFunction: z.enum(approvalFunctions), confirmation });
 const newLink = z.strictObject({ dependentRevisionId: id, recordId: id, evidenceHash: hash, rationale: main });
 const assessment = z.strictObject({ evidenceHash: hash, rationale: main });
-const fileDetails = z.strictObject({ name: z.string().min(1).max(255), description: main, origin: main, replacesFileId: id.optional(), replacementReason: main.optional() });
-/** The largest evidence file. The web app allows slightly more, for the form around it. */
-const maxFileBytes = 25 * 1024 * 1024;
+const fileDetails = z.strictObject({ name: z.string().min(1).max(255), description: main, origin: main, kind: z.enum(['cad', 'other']).default('other'), replacesFileId: id.optional(), replacementReason: main.optional() });
 
 /** Quality records, evidence approval, evidence links and evidence files. */
 @ApiBearerAuth()
@@ -52,10 +51,12 @@ export class EvidenceController {
   @Post('file-blocks/:id/lifting') @HttpCode(204) lift(@CurrentSession() u: Session, @Param('id', { schema: id }) blockId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.fileBlocks.lift(tx, blockId, b.reason)); }
 
   @Get('evidence-files') files() { return this.s.uow.read((db) => this.s.files.list(db)); }
-  @Post('evidence-files') @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxFileBytes, files: 1, fields: 10, fieldSize: 20_000 } }))
+  @Post('evidence-files') @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxCadBytes, // Smaller limits depend on the kind of file and are checked next.
+    files: 1, fields: 10, fieldSize: 20_000 } }))
   upload(@CurrentSession() u: Session, @Body({ schema: fileDetails }) b: z.infer<typeof fileDetails>, @UploadedFile() file?: { buffer: Uint8Array }) {
     if (!file) throw new BadRequestException('choose a file');
-    return this.s.files.upload(u.actor, b, file.buffer);
+    if (b.kind !== 'cad' && file.buffer.length > maxFileBytes) throw new PayloadTooLargeException('only CAD files may be larger than 25 MB');
+    return this.s.files.upload(u.actor, { ...b, cad: b.kind === 'cad' }, file.buffer);
   }
   /** Always a download, never shown in the browser, because uploaded files are untrusted. */
   @Get('evidence-files/:id/content') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')

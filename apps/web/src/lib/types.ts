@@ -33,7 +33,10 @@ export type PackageView = PackageSummary & { round: number; manifestHash: string
 export type Me = { id: string; name: string; approvalFunctions: string[] };
 export type Person = { id: string; name: string; active: boolean };
 
-export type EvidenceFile = { id: string; key: string; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string };
+export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };
+export type ExpiredFile = { itemId: string; key: string; label: string; title: string; validUntil: string; openLabel: string | null };
+export type FileKind = 'cad' | 'pdf' | 'other';
+export type EvidenceFile = { id: string; key: string; kind: FileKind; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string };
 export type FileBlock = {
   id: string; file: { kind: 'evidence' | 'import'; id: string; key: string; name: string }; finding: string; foundAt: string;
   lifted: { by: string; at: string; reason: string } | null; usedBy: { kind: 'item' | 'record'; id: string; key: string; label: string; status: string }[];

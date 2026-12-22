@@ -127,6 +127,8 @@ export const recordVersions = kernel.table('record_versions', {
 }, (t) => [uniqueIndex('record_versions_number').on(t.recordId, t.number), uniqueIndex('record_versions_one_open').on(t.recordId).where(sql`status = 'open'`)]);
 
 /** An original file, stored unchanged outside the database. */
+/** CAD is stated by the person who uploads it. A PDF is recognized by its content. */
+export type FileKind = 'cad' | 'pdf' | 'other';
 export const evidenceFiles = kernel.table('evidence_files', {
   id: uuid().primaryKey(),
   key: text().notNull().unique(),
@@ -136,6 +138,7 @@ export const evidenceFiles = kernel.table('evidence_files', {
   origin: text().notNull(),
   size: integer().notNull(),
   sha256: text().notNull(),
+  kind: text().$type<FileKind>().notNull().default('other'),
   replacesFileId: uuid('replaces_file_id').references((): AnyPgColumn => evidenceFiles.id),
   replacementReason: text('replacement_reason'),
   uploadedBy: uuid('uploaded_by').notNull(),

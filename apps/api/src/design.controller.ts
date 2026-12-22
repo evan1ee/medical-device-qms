@@ -9,7 +9,7 @@ const product = z.strictObject({ name: main, description: optional });
 const part = z.strictObject({ productItemId: id, partNumber: main, name: optional });
 const need = z.strictObject({ productItemId: id, statement: main, source: optional });
 const input = z.strictObject({ productItemId: id, statement: main, otherSource: optional, acceptanceCriterion: optional, lowerLimit: decimal, upperLimit: decimal, unit: optional });
-const output = z.strictObject({ productItemId: id, partItemId: id.nullable(), title: main, documentNumber: optional, documentRevision: optional, documentLocation: optional });
+const output = z.strictObject({ productItemId: id, partItemId: id.nullable(), title: main, documentNumber: optional, documentRevision: optional, documentLocation: optional, drawing: z.strictObject({ fileId: id.nullable(), cadFileIds: z.array(id).max(200), madeFromCad: z.boolean() }).nullable() });
 const productEdit = edit(product), partEdit = edit(part), needEdit = edit(need), inputEdit = edit(input), outputEdit = edit(output);
 
 /** Products, parts, user needs, design inputs and design outputs. */

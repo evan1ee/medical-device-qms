@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { Content, DocumentText, Fact, MappingEntry, OldRating, Outline, TemplateBlock, Value } from '../lib/types.ts';
+import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, TemplateBlock, Value } from '../lib/types.ts';
+import { DrawingFields } from './drawing.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
 
@@ -38,6 +39,9 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     const value = c[f.name];
     if (f.input === 'mapping') return entriesOf(value).map((e) => `Old ${e.rating} "${e.old}" → ${scaleNames[e.scale]!.toLowerCase()} ${e.level}`).join('\n') || <em>empty</em>;
     if (f.input === 'files') return <Files ids={list(value)} names={names} />;
+    if (f.input === 'file') return <Files ids={value ? [String(value)] : []} names={names} />;
+    if (f.input === 'drawing') return <DrawingView drawing={value as Drawing | null | undefined} names={names} />;
+    if (f.input === 'check') return value ? 'Yes' : 'No';
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
@@ -88,6 +92,8 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} tables={names.tables} />;
     if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
+    if (f.input === 'drawing') return <DrawingFields key={f.name} name={f.name} stored={(stored ?? null) as Drawing | null} files={names.files} />;
+    if (f.input === 'check') return <label key={f.name} className="check"><input type="checkbox" name={f.name} defaultChecked={stored === true} /> {f.label}</label>;
     if (f.input === 'files') return <FileChoice key={f.name} ids={list(stored)} names={names} />;
     if (f.input === 'long') control = <textarea {...common} defaultValue={String(stored ?? '')} rows={3} />;
     else if (f.input === 'levels') control = <textarea {...common} defaultValue={list(stored).join('\n')} rows={5} />;
@@ -95,6 +101,8 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     else if (f.input === 'template') control = outline
       ? <select {...common} defaultValue={outline.template.revisionId}><option value={outline.template.revisionId}>{outline.template.name}</option>{outline.newer && <option value={outline.newer.revisionId}>Take over revision {outline.newer.label}</option>}</select>
       : <select {...common} defaultValue=""><option value="">{names.templates.length ? 'Choose…' : 'No template is released yet'}</option>{names.templates.map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
+    else if (f.input === 'file') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">None</option>{names.files.filter((o) => o.kind !== 'cad').map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
+    else if (f.input === 'date') control = <input {...common} type="date" defaultValue={String(stored ?? '')} />;
     else if (f.input === 'record') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">{f.required ? 'Choose…' : 'None'}</option>{names[f.from].map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'rating') {
       const levels = list(scales?.[f.scale]), current = stored === null || stored === undefined ? '' : String(stored);
@@ -144,13 +152,19 @@ function Mapping({ field, choices: { ratings, plan }, entries }: { field: Field;
     </fieldset>
   );
 }
-/** Evidence files are always downloaded, never opened in the page. */
+/** Stored files are always downloaded, never opened in the page. */
 export const Files = ({ ids, names }: { ids: string[]; names: Lookups }) => (ids.length ? <>{ids.map((id) => <div key={id}><a href={`/files/${id}`} download>{names.files.find((f) => f.value === id)?.text ?? id}</a></div>)}</> : <em>none</em>);
+/** Reviewers open the PDF. The CAD files are named so that they can be found again. */
+function DrawingView({ drawing: d, names }: { drawing: Drawing | null | undefined; names: Lookups }) {
+  if (!d) return <em>empty</em>;
+  return <>PDF: <Files ids={d.fileId ? [d.fileId] : []} names={names} />{d.cadFileIds.length > 0 && <>CAD: <Files ids={d.cadFileIds} names={names} />{d.madeFromCad ? 'The author confirms that the PDF was made from exactly these CAD files.' : 'The author has not confirmed that the PDF was made from these CAD files.'}</>}</>;
+}
 export function FileChoice({ ids, names }: { ids: string[]; names: Lookups }) {
+  const files = names.files.filter((f) => f.kind !== 'cad');
   return (
     <fieldset>
       <legend>Evidence files</legend>
-      {names.files.length === 0 ? <small>None uploaded yet. Upload them under Evidence files first.</small> : <div className="choices">{names.files.map((f) => <label key={f.value}><input type="checkbox" name="fileIds" value={f.value} defaultChecked={ids.includes(f.value)} /> {f.text}</label>)}</div>}
+      {files.length === 0 ? <small>None uploaded yet. Upload them under Stored files first.</small> : <div className="choices">{files.map((f) => <label key={f.value}><input type="checkbox" name="fileIds" value={f.value} defaultChecked={ids.includes(f.value)} /> {f.text}</label>)}</div>}
     </fieldset>
   );
 }

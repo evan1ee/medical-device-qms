@@ -1,5 +1,6 @@
-import { index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { DocumentText } from '../domain/document.ts';
+import type { ControlledFile } from '../domain/controlled-file.ts';
 import type { ShownState } from '../domain/changes.ts';
 import type { ShownData } from '../domain/shown.ts';
 import type { TemplateBlock } from '../domain/template.ts';
@@ -52,3 +53,17 @@ export const updateDecisions = documentsSchema.table('update_decisions', {
   decidedBy: uuid('decided_by').notNull(),
   decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('update_decisions_revision').on(t.revisionId)]);
+
+export const controlledFiles = documentsSchema.table('controlled_files', {
+  revisionId: uuid('revision_id').primaryKey(),
+  productItemId: uuid('product_item_id'),
+  title: text().notNull(),
+  source: text().$type<ControlledFile['source']>().notNull(),
+  issuer: text().notNull(),
+  existingNumber: text('existing_number').notNull(),
+  issuedRevision: text('issued_revision').notNull(),
+  /** In the kernel's file storage. */
+  fileId: uuid('file_id'),
+  concernsRisk: boolean('concerns_risk').notNull(),
+  validUntil: date('valid_until'),
+}, (t) => [index('controlled_files_product').on(t.productItemId)]);

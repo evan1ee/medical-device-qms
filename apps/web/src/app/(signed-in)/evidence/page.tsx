@@ -13,11 +13,12 @@ export default async function Evidence() {
   const replacement = (f: EvidenceFile) => files.find((x) => x.replacesFileId === f.id);
   return (
     <>
-      <h1>Evidence files</h1>
+      <h1>Stored files</h1>
+      <p className="soft">Every uploaded file: evidence, pictures, drawings, CAD files and files from outside.</p>
       <section className="scroll">
         {files.length === 0 ? <p className="soft">No files yet.</p> : (
           <table><thead><tr><th>Number</th><th>File</th><th>What it is</th><th>Where it comes from</th><th>Uploaded</th></tr></thead>
-            <tbody>{files.map((f) => <tr key={f.id}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
+            <tbody>{files.map((f) => <tr key={f.id}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}{f.kind === 'cad' && <><br /><small>CAD file</small></>}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
         )}
       </section>
       {active.map((b) => (
@@ -41,7 +42,8 @@ export default async function Evidence() {
         <h2>Upload a file</h2>
         <p className="soft">The original is kept unchanged and cannot be deleted. Remove personal and patient data first. Every file is checked for malware. Files with a password or with macros are refused.</p>
         <ActionForm action={uploadFile} submit="Upload">
-          <div className="field"><label htmlFor="file">File, up to 25 MB *</label><input id="file" name="file" type="file" required /></div>
+          <div className="field"><label htmlFor="file">File *</label><input id="file" name="file" type="file" required /></div>
+          <div className="field"><label htmlFor="kind">Kind of file</label><select id="kind" name="kind"><option value="other">PDF, picture, report or other, up to 25 MB</option><option value="cad">CAD file, up to 100 MB</option></select></div>
           <div className="field"><label htmlFor="description">What it is *</label><input id="description" name="description" required /></div>
           <div className="field"><label htmlFor="origin">Where it comes from *</label><input id="origin" name="origin" required aria-describedby="origin-help" /><small id="origin-help">For example the laboratory and report number, or the measuring device.</small></div>
           {files.length > 0 && <details><summary>It replaces another file</summary>

@@ -2,12 +2,12 @@ import Link from 'next/link';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
 import { recordName } from '../../lib/kinds.ts';
-import type { EvidenceLink, EvidenceSet, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
+import type { EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, ReviewAction } from '../../lib/types.ts';
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const active = packages.filter((p) => !['released', 'cancelled'].includes(p.status));
@@ -20,7 +20,7 @@ export default async function Overview() {
           <ul>
             {blocked.map((b) => <li key={b.id}><Link href="/evidence#blocked">{b.file.key} {b.file.name}</Link> is blocked, because malware was found in it</li>)}
             {files.overdue && <li>The nightly malware check has not run for two days. Tell IT.</li>}
-            {unchecked > 0 && <li>The last nightly malware check had problems. See <Link href="/evidence#blocked">Evidence files</Link>.</li>}
+            {unchecked > 0 && <li>The last nightly malware check had problems. See <Link href="/evidence#blocked">Stored files</Link>.</li>}
           </ul>
         </section>
       )}
@@ -36,6 +36,12 @@ export default async function Overview() {
         <h2>Outdated documents</h2>
         {outdated.length === 0 ? <p className="soft">None.</p> : <ul>{outdated.map((d) => <li key={d.itemId}><Link href={`/items/${d.itemId}`}>{d.key} {d.title}</Link>, revision {d.label}: {d.changes === 1 ? '1 record it shows has changed' : `${d.changes} records it shows have changed`}{d.openLabel && `. Revision ${d.openLabel} is in work`}</li>)}</ul>}
       </section>
+      {expired.length > 0 && (
+        <section>
+          <h2>Expired files</h2>
+          <ul>{expired.map((f) => <li key={f.itemId}><Link href={`/items/${f.itemId}`}>{f.key} {f.title}</Link>, revision {f.label}, was valid until {f.validUntil}{f.openLabel && `. Revision ${f.openLabel} is in work`}</li>)}</ul>
+        </section>
+      )}
       <section>
         <h2>Tests waiting for approval</h2>
         {waiting.length === 0 ? <p className="soft">None.</p> : <ul>{waiting.map((s) => <li key={s.id}><Link href={`/evidence-approvals/${s.id}`}>{s.key} {s.title}</Link></li>)}</ul>}

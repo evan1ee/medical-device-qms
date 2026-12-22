@@ -162,6 +162,20 @@
       "when": 1797949159079,
       "tag": "0022_update_decision_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797950207977,
+      "tag": "0023_controlled_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797950208616,
+      "tag": "0024_controlled_file_rules",
+      "breakpoints": true
     }
   ]
 }

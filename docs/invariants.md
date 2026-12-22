@@ -40,6 +40,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 |---|---|
 | **DES-1** | A design input cannot be released without a source and measurable acceptance criterion. |
 | **DES-2** | A design input or output in a baseline or major change is released only if a signed design review covers its exact content, or an independent participant confirmed the change since. |
+| **DES-3** | A design output with CAD files is released only with the drawing as a PDF and the author's statement that the PDF was made from exactly these files. |
 | **TST-1** | A test can start only against a released protocol revision. |
 | **TST-2** | A test records the exact protocol, tested item, equipment and evidence used. |
 | **TST-3** | A failed result stays failed. It needs a deviation, closed by someone other than the tester, before a retest or change can resolve it. |
@@ -86,6 +87,7 @@ CHG-1 is only partly enforced: until Change Requests exist (Step 4), the system 
 | **DOC-4** | A document is released only if every record it shows or names is in force after that release. |
 | **DOC-5** | A released document whose shown data changed is marked as outdated until an updated revision is released or a person decides that no update is needed. It stays valid meanwhile. |
 | **DOC-6** | A decision that no update is needed has a reason and covers exactly the data the person saw. It never changes, and any later change marks the document again. |
+| **DOC-7** | A controlled file that concerns product risks needs the Risk Owner's approval on every path. |
 
 ## Change
 

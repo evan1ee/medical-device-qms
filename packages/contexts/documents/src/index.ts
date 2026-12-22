@@ -5,5 +5,7 @@ export * from './domain/picture.ts';
 export * from './domain/changes.ts';
 export * from './domain/shown.ts';
 export * from './domain/layout.ts';
+export * from './domain/controlled-file.ts';
+export * from './application/controlled-files.ts';
 export * from './application/documents.ts';
 export * from './infrastructure/chrome-printer.ts';

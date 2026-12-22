@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
 import { Design, DesignReviews } from '@qms/design';
-import { Documents, type PdfPrinter } from '@qms/documents';
+import { ControlledFiles, Documents, type PdfPrinter } from '@qms/documents';
 import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileScanner, type FileStore } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
@@ -26,6 +26,7 @@ export class Services {
   readonly verification: Verification;
   readonly reviews: DesignReviews;
   readonly documents: Documents;
+  readonly controlledFiles: ControlledFiles;
   readonly packages: PackageService;
   readonly imports: Imports;
   constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter) {
@@ -40,6 +41,7 @@ export class Services {
     this.imports = new Imports(this.items, this.trace, this.packages, store);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id) });
+    this.controlledFiles = new ControlledFiles(this.items);
     this.documents = new Documents({
       items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
       tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,

@@ -1,6 +1,6 @@
 # ADR-021: How documents, templates and controlled files work
 
-**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
+**Status:** Accepted, all four parts built · **Date:** 2026-12-22 · Fills in [ADR-003](ADR-003-document-content-model.md)
 
 ## Context
 
@@ -78,7 +78,7 @@ These follow from the decisions above. The owner accepted them.
 
 ## Details added while building part 3
 
-These follow from decision 8. The owner has not reviewed them yet.
+These follow from decision 8. The owner accepted them.
 
 - **Only what the document shows counts.** The system compares the product, the tables and the revisions of records named in the text with today's released records. Drafts don't count. A change that is not visible in the document, such as a new description that no table shows, does not mark it.
 - **The mark is worked out each time,** not stored. It appears on the Overview, in the list of documents and on the document's page, which shows each difference beside the released text. The stored PDF is not changed and carries no mark.
@@ -87,3 +87,16 @@ These follow from decision 8. The owner has not reviewed them yet.
 - **A new design of a table's columns** in the software is not a change of the data.
 - **A newer template** does not mark a document as outdated. It is taken over with the next revision.
 - **A test whose evidence is in doubt** is listed under "Links that need a check", as before, and does not mark the document.
+
+## Details added while building part 4
+
+These follow from decisions 12 to 15. The owner has not reviewed them yet.
+
+- **All files are uploaded in one place,** "Stored files", and are then chosen in a record. Whoever uploads a CAD file says so, which allows 100 MB. PDFs are recognized by their content. CAD files can be used only beside a drawing.
+- **A drawing may have several CAD files,** because an assembly consists of several.
+- **A design output still works without a stored drawing.** It then names the folder, as before. So existing and imported outputs stay valid.
+- **The author's statement is about exactly the chosen files.** Choosing another file on the screen takes it back. A new revision starts with the same files and keeps the statement.
+- **A controlled file holds one file** and names its source, issuer, and the revision or date printed on it. It belongs to one product, or to none if it is general, such as a standard.
+- **The author marks a file that concerns risks.** The Risk Owner must then approve it on every path (DOC-7). Reviewers see the mark and must notice if it is missing.
+- **The last valid day still counts.** A file is listed from the next day on. Files that expire soon are not listed.
+- **Reviewers download the file to read it.** The system never opens uploaded PDFs in the browser, because they are untrusted. Reviewers see the hash of each file they approve.

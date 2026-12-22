@@ -13,6 +13,7 @@ const prose = <R extends z.ZodType>(runs: R) => [z.strictObject({ type: z.litera
 const fixed = z.array(z.discriminatedUnion('type', [...prose(styled)])).max(500);
 const text = z.array(z.discriminatedUnion('type', [...prose(run), z.strictObject({ type: z.literal('picture'), fileId: id, caption: line })])).max(500);
 
+const controlledFile = z.strictObject({ productItemId: id.nullable(), title: main, source: z.enum(['supplier', 'external', 'own']), issuer: optional, existingNumber: z.string().trim().max(100), issuedRevision: optional, fileId: id.nullable(), concernsRisk: z.boolean(), validUntil: z.iso.date().nullable() });
 const decision = z.strictObject({ basedOn: z.string().max(200), reason: main });
 const template = z.strictObject({ name: main, purpose: optional, blocks: z.array(z.discriminatedUnion('type', [
   z.strictObject({ id: id.nullable(), type: z.literal('heading'), text: line, level: z.union([z.literal(1), z.literal(2)]) }),
@@ -21,11 +22,11 @@ const template = z.strictObject({ name: main, purpose: optional, blocks: z.array
   z.strictObject({ id: id.nullable(), type: z.literal('table'), table: z.string().max(100) }),
 ])).max(200) });
 const document = z.strictObject({ productItemId: id, templateRevisionId: id, title: main, existingNumber: z.string().trim().max(100), texts: z.array(z.strictObject({ blockId: id, content: text })).max(200) });
-const templateEdit = edit(template), documentEdit = edit(document);
+const templateEdit = edit(template), controlledFileEdit = edit(controlledFile), documentEdit = edit(document);
 
 const pdf = ({ name, bytes }: { name: string; bytes: Uint8Array }) => new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${name}"` });
 
-/** Templates and documents. */
+/** Templates, documents and controlled files. */
 @ApiBearerAuth()
 @Controller()
 export class DocumentsController extends RecordRoutes {
@@ -41,6 +42,11 @@ export class DocumentsController extends RecordRoutes {
   @Post('documents') createDocument(@CurrentSession() u: Session, @Body({ schema: document }) b: z.infer<typeof document>) { return this.s.documents.create(u.actor, b); }
   @Put('documents/drafts/:id') @HttpCode(204) editDocument(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: documentEdit }) b: z.infer<typeof documentEdit>) { return this.s.documents.edit(u.actor, r, b.content, b.basedOn, b.reason); }
   /** One revision as it reads. */
+  @Get('controlled-files') async controlledFiles() { return (await this.listOf(this.s.controlledFiles.files)).map((d) => ({ ...d, oldNumber: ((d.open ?? d.released)!.content as z.infer<typeof controlledFile>).existingNumber || null })); }
+  @Get('controlled-files/expired') expiredFiles() { return this.s.uow.read((db) => this.s.controlledFiles.expired(db)); }
+  @Post('controlled-files') createControlledFile(@CurrentSession() u: Session, @Body({ schema: controlledFile }) b: z.infer<typeof controlledFile>) { return this.createOne(u, this.s.controlledFiles.files, b); }
+  @Put('controlled-files/drafts/:id') @HttpCode(204) editControlledFile(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: controlledFileEdit }) b: z.infer<typeof controlledFileEdit>) { return this.editDraft(u, this.s.controlledFiles.files, r, b); }
+
   @Get('documents/outdated') outdated() { return this.s.uow.read((db) => this.s.documents.outdated(db)); }
   @Get('documents/revisions/:id/updates') updates(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.documents.updates(db, r)); }
   @Post('documents/revisions/:id/updates/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.noUpdateNeeded(tx, r, b)); }

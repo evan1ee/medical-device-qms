@@ -80,10 +80,10 @@ Never copy this database or its files to a development workspace or the code rep
 
 ## Malware scanner
 
-[ADR-020](adr/ADR-020-malware-scanning.md) explains the decision. The scanner is ClamAV's `clamd`. It needs 3 to 4 GB of memory.
+[ADR-020](adr/ADR-020-malware-scanning.md) explains the decision. The scanner is ClamAV's `clamd`. It needs 3 to 4 GB of memory. While a CAD file of 100 MB is uploaded, the API and the screens each need several hundred MB more.
 
 1. Install ClamAV and its updater, for example `clamav-daemon` and `clamav-freshclam` on Ubuntu.
-2. Use [`deploy/clamav/clamd.conf`](../deploy/clamav/clamd.conf) as its settings. ClamAV's own defaults are not enough: they accept protected files, macros and files above the size limits.
+2. Use [`deploy/clamav/clamd.conf`](../deploy/clamav/clamd.conf) as its settings. ClamAV's own defaults are not enough: they accept protected files, macros and files above the size limits. After an update of the QMS, compare the settings again: accepting CAD files needs `StreamMaxLength 101M`.
 3. Allow the updater to reach `database.clamav.net` every day. Signatures older than 3 days stop all uploads.
 4. If the scanner runs on another machine, change `TCPAddr` and allow only the QMS server to reach it, because the connection is not encrypted. Use the same time zone on both, because ClamAV gives its signature date without one.
 5. Keep any other antivirus away from the file storage. It could remove evidence.
@@ -109,5 +109,7 @@ Run `node apps/worker/dist/main.js seal` once a day, and `verify` on a schedule.
 1. Change the context's `schema.ts`, then run `npm run db:generate`.
 2. Add rules that tables alone cannot express in a separate hand-written migration.
 3. Never edit a migration that has been used outside development.
+
+A new column in a table of controlled content would change the hash of revisions that were released before. Make it nullable and name it in `addedLater` of its `ControlledContent`; an empty value is then left out of the hash.
 
 New tables that hold controlled content need the `kernel.guard_content` trigger, which protects released content even from the application. Tables that hold the content of a quality record need `kernel.guard_record_content` instead.

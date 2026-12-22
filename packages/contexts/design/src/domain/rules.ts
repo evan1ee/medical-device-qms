@@ -1,7 +1,9 @@
 export type UserNeed = { productItemId: string; statement: string; source: string };
 /** Limits are exact decimals written as text, for example "25.0". */
 export type DesignInput = { productItemId: string; statement: string; otherSource: string; acceptanceCriterion: string; lowerLimit: string | null; upperLimit: string | null; unit: string };
-export type DesignOutput = { productItemId: string; partItemId: string | null; title: string; documentNumber: string; documentRevision: string; documentLocation: string };
+export type DesignOutput = { productItemId: string; partItemId: string | null; title: string; documentNumber: string; documentRevision: string; documentLocation: string; drawing?: Drawing | null };
+/** The approved PDF and the CAD files it was made from. `madeFromCad` is the author's statement about exactly these files. */
+export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };
 
 /** Links from a design input to its user needs or risk controls, and from a design output to the inputs it fulfills. */
 export const DERIVED_FROM = 'derived_from', FULFILLS = 'fulfills';
@@ -21,7 +23,15 @@ export function inputProblems(i: DesignInput, linkedSources: number): string[] {
   return problems;
 }
 
+export const outputFiles = ({ drawing }: DesignOutput): string[] => (drawing ? [...(drawing.fileId ? [drawing.fileId] : []), ...drawing.cadFileIds] : []);
+/** No drawing at all is stored as null. Nothing can be stated about files that are not there. */
+export function tidyOutput(o: DesignOutput): DesignOutput {
+  const d = o.drawing;
+  return { ...o, drawing: d && (d.fileId || d.cadFileIds.length) ? { ...d, madeFromCad: d.madeFromCad && d.fileId !== null && d.cadFileIds.length > 0 } : null };
+}
 export const outputProblems = (o: DesignOutput): string[] => [
   ...missing(o.title, 'the title'), ...missing(o.documentNumber, 'the drawing or document number'),
-  ...missing(o.documentRevision, 'the exact document revision'), ...missing(o.documentLocation, 'the document location'),
+  ...missing(o.documentRevision, 'the exact document revision'), ...(o.drawing?.fileId ? [] : missing(o.documentLocation, 'the document location or the drawing as a PDF')),
+  ...(o.drawing?.cadFileIds.length && !o.drawing.fileId ? ['its CAD files need the drawing as a PDF, because the PDF is what is approved (DES-3)'] : []),
+  ...(o.drawing?.cadFileIds.length && o.drawing.fileId && !o.drawing.madeFromCad ? ['the author has not confirmed that the drawing was made from these CAD files (DES-3)'] : []),
 ];

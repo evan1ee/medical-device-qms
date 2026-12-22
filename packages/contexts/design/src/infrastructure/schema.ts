@@ -1,4 +1,5 @@
 import { date, index, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { Drawing } from '../domain/rules.ts';
 import type { Participant, ReviewAction, Reviewed } from '../domain/review.ts';
 
 export const design = pgSchema('design');
@@ -31,6 +32,7 @@ export const designOutputs = design.table('design_outputs', {
   documentNumber: text('document_number').notNull(),
   documentRevision: text('document_revision').notNull(),
   documentLocation: text('document_location').notNull(),
+  drawing: jsonb().$type<Drawing>(),
 }, (t) => [index('design_outputs_product').on(t.productItemId), index('design_outputs_part').on(t.partItemId)]);
 
 export const reviews = design.table('reviews', {

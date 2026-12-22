@@ -30,7 +30,7 @@ Parts 1 to 3 are built, and so is the import of part 4 ([ADR-018](adr/ADR-018-ex
 3. Outdated documents
 4. Controlled files, drawings with CAD files, and expiry dates
 
-Parts 1 to 3 are built. A risk management report can be written, approved and released with its PDF, and is marked when its data changes. The real document of Step 3 needs the pilot data; until then, an invented one is used.
+All four parts are built. A risk management report can be written, approved and released with its PDF, and is marked when its data changes. Drawings with CAD files, supplier and external files and existing own documents can be controlled. The real document of Step 3 needs the pilot data; until then, an invented one is used.
 
 ### Choosing the pilot (OD-2)
 

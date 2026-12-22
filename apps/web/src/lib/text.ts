@@ -7,7 +7,7 @@ import type { Run, TextBlock } from './types.ts';
  */
 export type PictureFile = { id: string; key: string };
 /** Evidence files by number, from the list whose texts start with it. */
-export const pictureFiles = (files: { value: string; text: string }[]) => files.map((f) => ({ id: f.value, key: f.text.split(' ')[0]!, text: f.text }));
+export const pictureFiles = (files: { value: string; text: string; kind: string }[]) => files.filter((f) => f.kind === 'other').map((f) => ({ id: f.value, key: f.text.split(' ')[0]!, text: f.text }));
 export class TextError extends Error {}
 
 const sign = /\\([\\*[\-•.)])|\[([A-Z]{1,5}-\d{1,9})\]|(\*{1,3})(?=[^\s*])((?:\\.|[^\\])*?[^\s\\*]|(?:\\.|[^\\])*?\\.)\3(?!\*)/gsu;

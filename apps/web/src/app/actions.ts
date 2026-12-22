@@ -55,7 +55,9 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
       case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
       case 'count': return [f.name, value === '' ? null : Number(value)];
       case 'files': return [f.name, files(d)];
-      case 'record': case 'plan revision': case 'template': return [f.name, value || null];
+      case 'record': case 'file': case 'date': case 'plan revision': case 'template': return [f.name, value || null];
+      case 'check': return [f.name, d.has(f.name)];
+      case 'drawing': return [f.name, value ? JSON.parse(value) : null]; // The API checks it.
       case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
       case 'texts': { const bodies = d.getAll('textBody').map(String); return [f.name, d.getAll('textPlace').map((blockId, i) => ({ blockId: String(blockId), content: typedText(bodies[i]!, pictures) }))]; }
       case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
@@ -195,11 +197,12 @@ export async function liftBlock(_: FormState, d: Data) { return attempt(() => ap
 export async function uploadFile(_: FormState, d: Data) {
   const file = d.get('file');
   if (!(file instanceof File) || !file.name) return { error: 'Choose a file.' };
-  if (file.size > 25 * 1024 * 1024) return { error: 'The file is larger than 25 MB.' };
+  const limit = text(d, 'kind') === 'cad' ? 100 : 25;
+  if (file.size > limit * 1024 * 1024) return { error: `The file is larger than ${limit} MB.` };
   return attempt(async () => {
     const form = new FormData();
     form.append('name', file.name);
-    for (const name of ['description', 'origin', 'replacesFileId', 'replacementReason']) if (text(d, name).trim()) form.append(name, text(d, name));
+    for (const name of ['kind', 'description', 'origin', 'replacesFileId', 'replacementReason']) if (text(d, name).trim()) form.append(name, text(d, name));
     form.append('file', file);
     await api('POST', 'evidence-files', form);
   });

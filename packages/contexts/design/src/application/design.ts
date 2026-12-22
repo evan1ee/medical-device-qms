@@ -1,5 +1,5 @@
-import { ControlledContent, type Db, type ItemService, type Reference, type TraceService } from '@qms/kernel';
-import { DERIVED_FROM, inputProblems, needProblems, outputProblems, type DesignInput, type DesignOutput, type UserNeed } from '../domain/rules.ts';
+import { checkFiles, ControlledContent, fileFact, filesById, type Db, type ItemService, type Reference, type TraceService } from '@qms/kernel';
+import { DERIVED_FROM, inputProblems, needProblems, outputFiles, outputProblems, tidyOutput, type DesignInput, type DesignOutput, type UserNeed } from '../domain/rules.ts';
 import { designInputs, designOutputs, userNeeds } from '../infrastructure/schema.ts';
 
 const product: Reference = { field: 'productItemId', type: 'product.product', label: 'product' };
@@ -18,7 +18,11 @@ export class Design {
       type: 'design.input', prefix: 'DI', approvalClass: 'standard', table: designInputs, references: [product],
       problems: async (content, db, revisionId) => inputProblems(content, (await trace.links(db, { dependentRevisionIds: [revisionId] })).filter((l) => l.type === DERIVED_FROM).length),
     });
-    this.outputs = new ControlledContent(items, { type: 'design.output', prefix: 'DO', approvalClass: 'standard', table: designOutputs, references: [product, part], problems: outputProblems });
+    this.outputs = new ControlledContent(items, {
+      type: 'design.output', prefix: 'DO', approvalClass: 'standard', table: designOutputs, references: [product, part], problems: outputProblems, normalize: tidyOutput, files: outputFiles, addedLater: ['drawing'],
+      check: async (db, { drawing }) => { if (drawing) { await checkFiles(db, drawing.fileId ? [drawing.fileId] : [], 'pdf'); await checkFiles(db, drawing.cadFileIds, 'cad'); } },
+      facts: async (o, db) => (await filesById(db, outputFiles(o))).map((f) => ({ label: f.kind === 'cad' ? 'CAD file' : 'Drawing file', value: fileFact(f) })),
+    });
     this.#requirements = {
       [this.inputs.type]: async (db, id) => { const i = await this.inputs.load(db, id); return { statement: i.statement, criterion: i.acceptanceCriterion, lower: i.lowerLimit, upper: i.upperLimit, unit: i.unit }; },
       [this.userNeeds.type]: async (db, id) => ({ statement: (await this.userNeeds.load(db, id)).statement, criterion: '', lower: null, upper: null, unit: '' }),
