@@ -29,7 +29,7 @@ const plain = (html: string) => html.replace(/<style>.*?<\/style>/s, '').replace
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl')); s = new Services(db.app, store, scanner, printer);
   const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
-  await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver'], ['regulatory', 'approver']), person('quinn', ['quality', 'approver'])] });
+  await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver'], ['regulatory', 'approver']), person('quinn', ['quality', 'approver'])] });
   const { rows } = await db.owner.query<{ id: string; full_name: string }>('select id, full_name from access.users order by username');
   [ada, eva, quinn] = rows.map((r) => ({ kind: 'user', id: r.id, name: r.full_name })) as [User, User, User]; people = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };
   const pack = async (kind: 'baseline' | 'settings', ...ids: string[]) => approveAll(s, await run(async (tx) => { const p = await s.packages.create(tx, { kind, title: 'First' }); for (const r of ids) await s.packages.addDraft(tx, p, r); return p; }), people);

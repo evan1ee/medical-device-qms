@@ -1,17 +1,17 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../components/action-form.tsx';
-import { TaskBadge } from '../../../components/ai-work.tsx';
+import { AgentsOff, TaskBadge } from '../../../components/ai-work.tsx';
 import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
 import { time } from '../../../lib/kinds.ts';
-import type { AgentTaskSummary, Gap, Link as TraceLink, Listed } from '../../../lib/types.ts';
+import type { AgentTaskSummary, Gap, Link as TraceLink, Listed, Me } from '../../../lib/types.ts';
 import { solveGap } from '../../actions.ts';
 
 type Coverage = { itemId: string; testId: string; key: string; outcome: string; signed: boolean; approved: boolean; usable: boolean; testedHash: string };
 
 /** User needs, the design inputs derived from them, the design outputs that fulfill those and the tests. */
 export default async function Traceability() {
-  const [coverage, needs, inputs, outputs, links, gaps, products, tasks] = await Promise.all([get<Coverage[]>('verification-coverage'), get<Listed[]>('user-needs'), get<Listed[]>('design-inputs'), get<Listed[]>('design-outputs'), get<TraceLink[]>('links'), get<Gap[]>('traceability-gaps'), get<Listed[]>('products'), get<AgentTaskSummary[]>('agent-tasks')]);
+  const [coverage, needs, inputs, outputs, links, gaps, products, tasks, me] = await Promise.all([get<Coverage[]>('verification-coverage'), get<Listed[]>('user-needs'), get<Listed[]>('design-inputs'), get<Listed[]>('design-outputs'), get<TraceLink[]>('links'), get<Gap[]>('traceability-gaps'), get<Listed[]>('products'), get<AgentTaskSummary[]>('agent-tasks'), get<Me>('me')]);
   const open = gaps.filter((g) => !g.solution), solved = gaps.filter((g) => g.solution), checks = tasks.filter((t) => t.type === 'check_traceability' && !['reviewed', 'cancelled'].includes(t.status)), nameOf = (id: string) => { const p = products.find((x) => x.item.id === id); return p && `${p.item.key} ${String((p.open ?? p.released)!.content.name)}`; };
   // The newest revision of each item decides: its open draft, or else its release.
   const newest = new Set([...inputs, ...outputs].map((r) => (r.open ?? r.released)!.id));
@@ -55,7 +55,7 @@ export default async function Traceability() {
         <h2>Look for gaps with an AI assistant</h2>
         <p className="soft">It compares the records of one product and their links. You decide on each possible gap. No record changes.</p>
         {checks.length > 0 && <ul>{checks.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> <TaskBadge code={t.status} />{t.suggestions > 0 && ` ${t.decided} of ${t.suggestions} decided`}</li>)}</ul>}
-        {products.length === 0 ? <p>There is no product yet.</p> : <form action="/ai-tasks/new"><div className="field"><label htmlFor="check">Product</label><select id="check" name="check" required defaultValue={products.length === 1 ? products[0]!.item.id : ''}><option value="">Choose…</option>{products.map((p) => <option key={p.item.id} value={p.item.id}>{nameOf(p.item.id)}</option>)}</select></div><button className="quiet">Ask an AI assistant</button></form>}
+        {!me.testInstallation ? <AgentsOff /> : products.length === 0 ? <p>There is no product yet.</p> : <form action="/ai-tasks/new"><div className="field"><label htmlFor="check">Product</label><select id="check" name="check" required defaultValue={products.length === 1 ? products[0]!.item.id : ''}><option value="">Choose…</option>{products.map((p) => <option key={p.item.id} value={p.item.id}>{nameOf(p.item.id)}</option>)}</select></div><button className="quiet">Ask an AI assistant</button></form>}
       </section>
     </>
   );

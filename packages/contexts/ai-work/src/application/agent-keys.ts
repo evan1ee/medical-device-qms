@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { DomainError, ensure, found, userId, type Actor, type Db, type Tx } from '@qms/kernel';
 import { taskKeys, tasks } from '../infrastructure/schema.ts';
 import type { Proposal, Snapshot } from '../domain/proposal.ts';
+import { ensureAgentsAllowed } from './agents-allowed.ts';
 import type { AgentTasks } from './agent-tasks.ts';
 
 export const KEY_HOURS = 24;
@@ -25,6 +26,7 @@ export class AgentKeys {
   // --- For people ---
   /** Returns the key, which is never shown again. A new key ends the earlier one. */
   async make(tx: Tx, taskId: string): Promise<{ key: string; expiresAt: Date }> {
+    await ensureAgentsAllowed(tx.db);
     const madeBy = userId(tx), task = await this.#task(tx.db, taskId);
     ensure(task.status === 'issued', `${task.key} does not wait for a proposal`, 'AIW-3');
     await this.#tasks.endKeys(tx, taskId);

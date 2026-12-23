@@ -38,7 +38,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           <p>The assistant gets exactly this, together with the fixed rules and the format for its answer. Once issued, it can no longer be changed.</p>
           {contents}
           <div className="after"><ActionForm action={issueTask} submit="Issue task" hidden={{ ...hidden, snapshotHash: t.snapshotHash }}>
-            <p className="error">Until the company has approved its AI tools and data rules, issue only invented data.</p>
+            <p className="error">Issue only invented data. The system can’t check this.</p>
             <div className="field"><label className="check"><input type="checkbox" name="noPersonalData" required /> I read all of this. It contains no personal data.</label></div>
           </ActionForm></div>
         </section>

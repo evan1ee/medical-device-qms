@@ -1,14 +1,15 @@
 import Link from 'next/link';
-import { TaskBadge } from '../../../components/ai-work.tsx';
+import { AgentsOff, TaskBadge } from '../../../components/ai-work.tsx';
 import { get } from '../../../lib/api.ts';
 import { taskTitle, time } from '../../../lib/kinds.ts';
-import type { AgentTaskSummary } from '../../../lib/types.ts';
+import type { AgentTaskSummary, Me } from '../../../lib/types.ts';
 
 export default async function Tasks() {
-  const tasks = await get<AgentTaskSummary[]>('agent-tasks');
+  const [tasks, me] = await Promise.all([get<AgentTaskSummary[]>('agent-tasks'), get<Me>('me')]);
   return (
     <>
-      <div className="top"><h1>AI tasks</h1><Link className="button" href="/ai-tasks/new">New AI task</Link></div>
+      <div className="top"><h1>AI tasks</h1>{me.testInstallation && <Link className="button" href="/ai-tasks/new">New AI task</Link>}</div>
+      {!me.testInstallation && <section><AgentsOff /></section>}
       <section className="scroll">
         {tasks.length === 0 ? <p className="soft">No tasks yet. A task gives an AI assistant exactly the records you choose. Its answer changes nothing until a person accepts it.</p> : (
           <table><thead><tr><th>Number</th><th>For</th><th>Goal</th><th>Made by</th><th>Status</th><th>Suggestions</th></tr></thead>

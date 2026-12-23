@@ -344,6 +344,13 @@
       "when": 1797998243973,
       "tag": "0048_agent_operation_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797998244973,
+      "tag": "0049_agents_on_test_installations",
+      "breakpoints": true
     }
   ]
 }

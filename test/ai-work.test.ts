@@ -26,7 +26,7 @@ const confirm = async (actor: Extract<Actor, { kind: 'user' }>, subjectId: strin
 };
 
 beforeAll(async () => {
-  w = await createWorld(); s = new Services(w.db.app); tasks = s.agentTasks; keys = s.agentKeys; personal = s.personalData; help = s.aiHelp;
+  w = await createWorld({ testInstallation: true }); s = new Services(w.db.app); tasks = s.agentTasks; keys = s.agentKeys; personal = s.personalData; help = s.aiHelp;
   const product = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube' })); productItemId = product.itemId;
   need = await run((tx) => s.design.userNeeds.create(tx, { productItemId, statement: 'It must not fall off.', source: 'Interview 3' }));
   await expect(make()).rejects.toThrow(/release the instructions/);
@@ -457,4 +457,20 @@ test('what acceptance writes, and what counts as unsourced', () => {
   expect(isUnsourced({ ...sug, claims: [{ about: ['a'], text: 'x', source: 'notes' }] })).toBe(false);
   const snapshot: Snapshot = { format: 1, task: 'AT-1', type: 't', goal: 'g', notes: '', answers: [], instructions: { id: 'TI-1', revision: '1', text: '' }, product: 'P', records: [], mayRevise: [] };
   expect(proposalProblems({ task: 'AT-1', snapshotHash: 'h', submissionKey: 'k', agent: 'a', model: 'm', extraSources: [], suggestions: [], openQuestions: [] }, snapshot, 'h')).toEqual([{ suggestion: null, message: 'it contains neither suggestions nor questions' }]);
+});
+
+describe('AIW-9: agents work only on a test installation', () => {
+  test('an installation for official records refuses tasks, assignments and keys, also in the database', async () => {
+    const real = await createWorld({ testInstallation: false });
+    try {
+      const o = new Services(real.db.app), as = <T>(work: (tx: Tx) => Promise<T>) => real.uow.run(real.who.author, work), none = '00000000-0000-4000-8000-000000000000', refused = /only on a test installation/;
+      const product = await as((tx) => o.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube' }));
+      await expect(as((tx) => o.agentTasks.create(tx, { type: 'draft_design_inputs', productItemId: product.itemId, changeRequestId: null, goal: 'Draft', notes: '', readRevisionIds: [], reviseRevisionIds: [], continuesTaskId: null, answers: [] }))).rejects.toThrow(refused);
+      await expect(as((tx) => o.assignments.request(tx, { productItemId: product.itemId, objective: 'Change it', firstAssessment: 'The drawing', noPersonalData: true }))).rejects.toMatchObject({ rule: 'AIW-9' });
+      // Nothing that may already be there is handed out either.
+      for (const work of [(tx: Tx) => o.agentTasks.issue(tx, none, { snapshotHash: '', noPersonalData: true }), (tx: Tx) => o.agentTasks.handOver(tx, none, 'file'), (tx: Tx) => o.agentKeys.make(tx, none), (tx: Tx) => o.assignments.makeKey(tx, none)]) await expect(as<unknown>(work)).rejects.toThrow(refused);
+      await expect(real.uow.run({ kind: 'agent', name: 'AI assistant' }, (tx) => o.assignments.begin(tx, 'qmsw_x', false))).rejects.toThrow(refused);
+      for (const table of ['tasks', 'task_keys', 'assignments', 'assignment_keys']) await expect(real.db.app.query(`insert into ai_work.${table} default values`), table).rejects.toThrow(/AIW-9/);
+    } finally { await real.db.close(); }
+  });
 });

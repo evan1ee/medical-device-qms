@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
-import { AiHelp, TaskBadge } from '../../../../../components/ai-work.tsx';
+import { AgentsOff, AiHelp, TaskBadge } from '../../../../../components/ai-work.tsx';
 import { firstViewNames, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
 import { OwnerChoice, pathNames } from '../../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
@@ -70,7 +70,8 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         <section>
           <h2>Further impacts found by an AI assistant</h2>
           {aiTasks.length > 0 && <ul>{aiTasks.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> <TaskBadge code={t.status} />{t.suggestions > 0 && ` ${t.decided} of ${t.suggestions} decided`}</li>)}</ul>}
-          {draft && <><p className="soft">First save your own assessment: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing. You decide on each suggestion.</p><Link className="button quiet" href={`/ai-tasks/new?change=${r.id}`}>Ask an AI assistant</Link></>}
+          {draft && !me.testInstallation && <AgentsOff />}
+          {draft && me.testInstallation && <><p className="soft">First save your own assessment: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing. You decide on each suggestion.</p><Link className="button quiet" href={`/ai-tasks/new?change=${r.id}`}>Ask an AI assistant</Link></>}
         </section>
       )}
 

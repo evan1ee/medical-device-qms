@@ -125,6 +125,7 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **AIW-6** | Unsourced suggestions cannot be accepted in bulk. |
 | **AIW-7** | A record marked as containing personal data never goes to an agent. |
 | **AIW-8** | Every call of an agent on an assignment is logged with what it read and wrote, refused calls too. The log never changes. |
+| **AIW-9** | Agents work only on a test installation. This holds until the rules for real data are settled (OD-7). |
 
 ## Audit
 

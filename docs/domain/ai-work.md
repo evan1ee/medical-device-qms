@@ -119,7 +119,7 @@ Agent output is preserved, not reproducible. Validation relies on human review a
 
 ### Real data and agents (OD-7)
 
-**The MVP and demo use invented data only with agents.** The project owner also chose these rules for later. They apply once the open points of [OD-7](../open-decisions.md) are settled:
+**The MVP and demo use invented data only with agents.** An installation for official records refuses all agent work (AIW-9). A test installation allows it, but the system can't tell whether data is invented. The project owner also chose these rules for later. They apply once the open points of [OD-7](../open-decisions.md) are settled:
 
 | Point | Rule |
 |---|---|

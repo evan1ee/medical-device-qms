@@ -5,6 +5,7 @@ import { FIRST_ASSESSMENT, OBJECTIVE, preparedProblems, preparedResult, type Pre
 import { sameFields, type Claim, type Fields } from '../domain/proposal.ts';
 import { assignmentCalls, assignmentKeys, assignmentQuestions, assignmentReviews, assignments, preparedDecisions, preparedRecords, type AssignmentStatus, type DecisionKind, type ReadRecord } from '../infrastructure/schema.ts';
 import { KEY_HOURS } from './agent-keys.ts';
+import { ensureAgentsAllowed } from './agents-allowed.ts';
 import type { PersonalData } from './personal-data.ts';
 
 export type { AssignmentStatus, ReadRecord };
@@ -45,6 +46,7 @@ export class Assignments {
 
   // --- For people: requesting ---
   async request(tx: Tx, input: AssignmentInput): Promise<string> {
+    await ensureAgentsAllowed(tx.db);
     const requestedBy = userId(tx), product = await this.#items.item(tx.db, input.productItemId);
     ensure(product.type === 'product.product', 'that is not a product');
     ensure(input.objective.trim(), 'say what should be done');
@@ -58,6 +60,7 @@ export class Assignments {
   }
   /** Returns the key, which is never shown again. A new key ends the earlier one. */
   async makeKey(tx: Tx, id: string): Promise<{ key: string; expiresAt: Date }> {
+    await ensureAgentsAllowed(tx.db);
     const madeBy = userId(tx), a = await this.#assignment(tx.db, id);
     ensure(!final.includes(a.status), `${a.key} is finished`);
     await this.#endKeys(tx, id);
@@ -124,7 +127,7 @@ export class Assignments {
   }
   /** Checked inside each call, because the key may have ended since the request began. `write` refuses once people review the work. */
   async begin(tx: Tx, key: string, write: boolean): Promise<Assignment> {
-    ensure(tx.actor.kind === 'agent', 'only an agent uses a key');
+    ensure(tx.actor.kind === 'agent', 'only an agent uses a key'); await ensureAgentsAllowed(tx.db);
     const session = await this.session(tx.db, key);
     if (!session) throw new DomainError('this key is not valid; ask the person who gave you the assignment', { kind: 'forbidden' });
     const a = await this.#assignment(tx.db, session.assignmentId);

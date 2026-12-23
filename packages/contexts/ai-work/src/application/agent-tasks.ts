@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { contentHash, ControlledContent, DomainError, ensure, found, nextKey, revisionLabel, userId, type Db, type ItemService, type Revision, type Tx } from '@qms/kernel';
 import { assessmentProblem, changedLinks, isUnsourced, proposalProblems, recordsUsed, resulting, sameFields, type Answer, type Fields, type KnownGap, type Proposal, type ProposalProblem, type RecordLink, type Snapshot, type SnapshotRecord, type Suggestion } from '../domain/proposal.ts';
 import { decisions, gapSolutions, instructions, proposals, taskKeys, taskRecords, tasks, type DecisionKind, type TaskStatus } from '../infrastructure/schema.ts';
+import { ensureAgentsAllowed } from './agents-allowed.ts';
 import type { PersonalData } from './personal-data.ts';
 
 export type { TaskStatus };
@@ -109,6 +110,7 @@ export class AgentTasks {
   // --- Making and issuing a task ---
   /** Freezes exactly the chosen records (AIW-3). Nothing leaves the system yet. */
   async create(tx: Tx, input: TaskInput): Promise<string> {
+    await ensureAgentsAllowed(tx.db);
     const type = this.#type(input.type), createdBy = userId(tx), used = await this.#inForce(tx.db, input.type);
     ensure(input.goal.trim(), 'say what the agent should do');
     const { productItemId, changeRequestId, revisionIds, reviseRevisionIds, more } = await type.begin(tx.db, input), records: SnapshotRecord[] = [], rows: Omit<TaskRecord, 'taskId'>[] = [];
@@ -135,6 +137,7 @@ export class AgentTasks {
   }
   /** The person has seen everything in the snapshot and confirms that it holds no personal data. */
   async issue(tx: Tx, id: string, seen: { snapshotHash: string; noPersonalData: boolean }): Promise<void> {
+    await ensureAgentsAllowed(tx.db);
     const task = await this.#task(tx.db, id), issuedBy = userId(tx), records = await this.#records(tx.db, id);
     ensure(task.status === 'ready', `${task.key} was already issued or cancelled`);
     ensure(seen.snapshotHash === task.snapshotHash, 'that is not the content of this task', 'AIW-3');
@@ -150,6 +153,7 @@ export class AgentTasks {
   }
   /** What the agent gets. Every handover is recorded. */
   async handOver(tx: Tx, id: string, via: 'file' | 'direct: task' | 'direct: content'): Promise<{ key: string; snapshot: Snapshot; snapshotHash: string }> {
+    await ensureAgentsAllowed(tx.db);
     const task = await this.#task(tx.db, id);
     if (via === 'file') userId(tx);
     ensure(task.status === 'issued', task.status === 'ready' ? `issue ${task.key} first` : `${task.key} no longer waits for a proposal`, 'AIW-3');
