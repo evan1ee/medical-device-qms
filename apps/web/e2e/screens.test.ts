@@ -150,6 +150,16 @@ test('a first design baseline is written, reviewed, signed and released through 
   await quinn.getByRole('button', { name: 'Menu' }).click(); expect(await behind()).toBe(true);
   await quinn.keyboard.press('Escape'); expect(await behind()).toBe(false);
   await quinn.setViewportSize({ width: 1200, height: 900 });
+  // While a page is slow to arrive, the clicked link says so and the page before stays.
+  await nav(quinn, 'Overview'); await quinn.getByRole('heading', { name: 'Overview' }).waitFor();
+  let arrive = () => {};
+  const held = new Promise<void>((done) => { arrive = done; });
+  await quinn.route('**/packages**', async (route) => { await held; await route.continue(); });
+  await nav(quinn, 'Packages');
+  await quinn.getByRole('navigation', { name: 'Main' }).locator('a[href="/packages"] .pending').waitFor({ state: 'attached' });
+  expect(await quinn.getByRole('heading', { level: 1 }).innerText()).toBe('Overview');
+  arrive(); await quinn.getByRole('heading', { name: 'Packages' }).waitFor();
+  await quinn.locator('.hint.pending').waitFor({ state: 'detached' }); await quinn.unroute('**/packages**');
   // What was typed into a new record is not left behind without a question.
   await nav(quinn, 'Products'); await quinn.getByRole('link', { name: 'New product' }).click(); await quinn.getByLabel('Name *').fill('Not saved');
   const asked = new Promise<string>((done) => quinn.once('dialog', (d) => { done(d.message()); void d.dismiss(); }));

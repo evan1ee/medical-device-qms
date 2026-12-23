@@ -30,6 +30,11 @@ aside nav b { display: block; padding: .8rem .5rem .25rem; font-size: .75rem; fo
 aside nav a { display: block; padding: .25rem .5rem; border-radius: var(--radius); color: var(--soft); text-decoration: none; transition: background .12s, color .12s; }
 aside nav a:hover { background: var(--hover); color: var(--text); }
 aside nav a[aria-current] { background: var(--hover); color: var(--text); font-weight: 600; }
+aside nav a { position: relative; }
+.hint { position: absolute; right: .6rem; top: calc(50% - .2rem); width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; opacity: 0; }
+.hint.pending { animation: appear .2s .15s forwards, pulse 1s .35s infinite alternate; }
+@keyframes appear { to { opacity: .7; } }
+@keyframes pulse { from { opacity: .7; } to { opacity: .2; } }
 .user { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .65rem 1rem; border-top: 1px solid var(--line); }
 .user .name { display: block; font-weight: 600; } .user a { font-size: .75rem; color: var(--soft); }
 .page { margin-left: var(--sidebar); min-width: 0; }
@@ -212,7 +217,7 @@ ins.line::before { content: 'Added'; font-size: .75rem; color: var(--status-succ
   summary, .answers label, .choices label, label.check { padding-block: .35rem; }
 }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .hint.pending { opacity: .7; } }
 @media print { aside, .bar { display: none; } .page { margin-left: 0; } }
 p.logo { margin: 0 0 1rem; }
 .overview #risks section { border-left: 3px solid var(--status-critical); padding-left: 1rem; }
