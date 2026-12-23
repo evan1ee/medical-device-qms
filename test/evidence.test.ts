@@ -25,7 +25,6 @@ const link = (type: string, from: string, to: string) => run((tx) => w.trace.lin
 const latest = (recordId: string) => read((db) => w.records.latest(db, recordId));
 const sign = async (recordId: string, actor: Actor) => { const v = await latest(recordId); await run((tx) => w.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation: 'x' }), actor); };
 
-/** A released product, input and output, and a protocol with two samples. */
 /** What the Change context answers. Its own rule is tested in change.test.ts. */
 let notYet: string | null = null;
 async function setup() {
@@ -87,7 +86,7 @@ describe('tests', () => {
     expect(await near()).not.toContainEqual([s.protocol.itemId, 'was used to test']);
     await start();
     expect(await near()).toContainEqual([s.protocol.itemId, 'was used to test']);
-    expect((await near()).map(([id]) => id)).not.toContain(s.productItemId); // Only named, so not affected.
+    expect((await near()).map(([id]) => id)).not.toContain(s.productItemId);
   });
   test('TST-4: a pass outside the limit cannot be recorded', async () => {
     await expect(record((await start()).recordId, entries([{ value: '24.99' }, {}]))).rejects.toMatchObject({ rule: 'TST-4' });
@@ -359,8 +358,8 @@ describe('design reviews', () => {
     await edit('Clip with radius');
     expect(await problems()).toMatch(/changed after design review/);
     const confirm = async (actor: Actor, contentHash?: string) => { const hash = contentHash ?? (await read((db) => w.items.revision(db, next))).contentHash; await run((tx) => reviews.confirmChange(tx, { reviewId: r.recordId, revisionId: next, contentHash: hash, rationale: 'Adds the agreed radius' }), actor); };
-    await expect(confirm(w.who.author)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' }); // Wrote the change.
-    await expect(confirm(w.who.qual)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' }); // Was not there.
+    await expect(confirm(w.who.author)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' });
+    await expect(confirm(w.who.qual)).rejects.toMatchObject({ rule: 'DES-2', kind: 'forbidden' });
     await expect(confirm(w.who.eng, 'v1:old')).rejects.toMatchObject({ rule: 'DES-2' });
     await confirm(w.who.eng);
     expect(await problems()).not.toMatch(/DES-2/);
@@ -381,7 +380,6 @@ describe('design reviews', () => {
   });
 });
 
-/** File storage in memory with the use cases around it. */
 function fileSystem() {
   const disk = new Map<string, Uint8Array>(), store: FileStore = { put: async (k, b) => { disk.set(k, b); }, get: async (k) => { const b = disk.get(k); if (!b) throw new Error('missing'); return b; } }, scanner = testScanner();
   const files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner)), checks = new FileChecks(w.uow, store, scanner), blocks = new FileBlocks(w.items, w.records, w.approvers);

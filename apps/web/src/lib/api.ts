@@ -8,7 +8,6 @@ export const base = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 /** A refusal by the API, with a message meant for the user. */
 export class Refusal extends Error {
-  /** Every error in a refused file. */
   readonly problems: Problem[];
   constructor(message: string, problems: Problem[] = []) { super(message); this.problems = problems; }
 }

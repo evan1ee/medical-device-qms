@@ -6,7 +6,6 @@ export type HistoryLine = { revision: string; package: number; title: string; ch
 /** Everything a document shows from other records. Current while it is a draft, and fixed when its package is submitted (REL-4). */
 export type ShownData = {
   product: string;
-  /** Tables by the identifier of their place in the template. */
   tables: Record<string, ShownTable>;
   /** The revision or version of every record that the text names, such as DI-012: "revision B". */
   names: Record<string, string>;

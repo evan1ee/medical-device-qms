@@ -48,7 +48,6 @@ export function readPicture(bytes: Uint8Array): PictureInfo | null {
 
 const joined = (parts: Uint8Array[]): Uint8Array => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
 const ascii = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
-/** The rotation mark of a camera (1 to 8) from an Exif block that starts with its byte order. 1 if there is none. */
 function rotation(tiff: Uint8Array): number {
   if (tiff.length < 14) return 1;
   const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength), little = tiff[0] === 0x49, at = view.getUint32(4, little);

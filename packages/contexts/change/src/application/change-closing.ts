@@ -5,9 +5,7 @@ import { actionProblems, closingProblems, type ActionState, type FollowUpAction 
 import { addedActions, closures, finishedActions } from '../infrastructure/schema.ts';
 import type { ChangePlans } from './change-plans.ts';
 
-/** What this needs to know about Change Requests. */
 type Requests = {
-  /** The key of an accepted request, or an error. */
   accepted: (db: Db, id: string) => Promise<string>;
   together: (db: Db, id: string) => Promise<string[]>;
   isReleased: (db: Db, id: string) => Promise<boolean>;
@@ -20,7 +18,6 @@ export class ChangeClosing {
   readonly #requests: Requests;
   constructor(policy: ApprovalPolicy, plans: ChangePlans, requests: Requests) { this.#policy = policy; this.#plans = plans; this.#requests = requests; }
 
-  /** Reads at once what is asked about each of these requests. */
   async preload(db: Db, ids: string[]): Promise<void> {
     await this.#added(db, ids);
     await this.#closures(db, ids);

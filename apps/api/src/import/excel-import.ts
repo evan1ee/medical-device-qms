@@ -7,13 +7,11 @@ import { columnsOf, numbersIn, readRows, type Field, type Row } from './rows.ts'
 import { sheets, type SheetName } from './template.ts';
 import { readWorkbook, UnreadableFile, type Problem } from './workbook.ts';
 
-/** Why a file was refused. Nothing was imported. */
 export class ImportRefused extends Error {
   readonly problems: Problem[];
   constructor(problems: Problem[]) { super(problems.length === 1 ? 'nothing was imported, because of one error' : `nothing was imported, because of ${problems.length} errors`); this.problems = problems; }
 }
 type Input = { fileName: string; productItemId: string; authorIds: string[] };
-/** A record already in the system that can be linked. */
 type Existing = { itemId: string; revisionId: string; contentHash: string; key: string; title: string; label: string; status: string };
 type Created = { itemId: string; revisionId: string };
 type Target = Row | Existing;
@@ -23,7 +21,6 @@ type Plan = { rows: Row[]; resolved: Resolved; problems: Problem[]; hash: string
 const isRow = (t: Target): t is Row => 'sheet' in t;
 export type PreviewLink = { title: string; to: { from: 'file'; sheet: string; row: number; number: string; title: string } | { from: 'system'; itemId: string; key: string; title: string; label: string; status: string } };
 export type Preview = {
-  /** Sent back to confirm the import. Null if the file has errors. */
   hash: string | null; problems: Problem[];
   records: { sheet: string; row: number; oldNumber: string; title: string; source: { document: string; documentRevision: string; place: string }; fields: Field[]; links: PreviewLink[] }[];
   existing: { itemId: string; key: string; title: string; label: string; status: string; usedBy: { sheet: string; row: number }[] }[];
@@ -37,7 +34,6 @@ const titleOf = (r: Row) => (r.sheet === 'Parts' ? r.values.name || r.values.old
 export class ExcelImport {
   constructor(private readonly s: Services) {}
 
-  /** What an import would do, or why it is refused. Nothing is stored. */
   async preview(actor: Actor, input: Input, bytes: Uint8Array): Promise<Preview> {
     const file = await this.s.intake.check(actor, 'import', input.fileName, bytes), { rows, resolved, problems, hash } = await this.#check(input, file), existing = new Map<string, Preview['existing'][number]>();
     const system = ({ itemId, key, title, label, status }: Existing) => ({ itemId, key, title, label, status });
@@ -98,7 +94,6 @@ export class ExcelImport {
     return { 'Parts': product.parts, 'User needs': design.userNeeds, 'Hazards': risk.hazards, 'Risk controls': risk.controls, 'Design inputs': design.inputs, 'Design outputs': design.outputs, 'FMEA lines': risk.lines, 'FMEAs': risk.fmeas } as unknown as Record<SheetName | 'FMEAs', ControlledContent<never>>;
   }
 
-  /** Finds every record the rows refer to (IMP-3). */
   async #plan(db: Db, input: Input, file: AcceptedFile, rows: Row[], found: Problem[]): Promise<Plan> {
     const problems = [...found], product = input.productItemId, resolved: Resolved = { product, fmeaOf: new Map(), targets: new Map() }, kinds = this.#kinds();
     ensure((await this.s.product.products.list(db)).some((p) => p.item.id === product), 'choose a product');
@@ -108,7 +103,6 @@ export class ExcelImport {
       system.set(item.key, { kind, productItemId: content.productItemId, itemId: item.id, key: item.key, revisionId: r.id, contentHash: r.contentHash, label: revisionLabel(r.number), status: r.status, title: String(content[titleField[kind]] ?? '') });
     }
     const inFile = new Map(rows.map((r) => [`${r.sheet}|${r.values.oldNumber}`, r])), used = await this.s.imports.oldNumbersInUse(db);
-    /** One record for one number, or the reason why there is none. */
     const find = async (kind: SheetName | 'FMEAs', written: string): Promise<Target | string> => {
       const [, only, rest] = /^(file|system):\s*(.+)$/i.exec(written) ?? [], number = rest ?? written, where = only?.toLowerCase();
       const row = where === 'system' ? undefined : inFile.get(`${kind}|${number}`), record = where === 'file' ? undefined : system.get(number), usable = record?.kind === kind && record.productItemId === product;

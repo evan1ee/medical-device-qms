@@ -5,7 +5,6 @@ import { label } from '../lib/labels.ts';
 import type { Preview } from '../lib/types.ts';
 import { Problems } from './problems.tsx';
 
-/** Shows what a file would do first. Importing sends the same file again, with the hash of the preview. */
 export function ImportForm({ children }: { children: ReactNode }) {
   const [state, dispatch, pending] = useActionState(importRecords, {});
   const [changed, setChanged] = useState(false);

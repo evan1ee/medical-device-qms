@@ -25,7 +25,7 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.CLAMD) && !process.env.CI
     expect(await command()).toEqual({ code: 0, output: 'Checked 1 files, 1 are clean.\n' });
     expect(await command('', 0, { MALWARE_SCANNING: 'off' })).toEqual({ code: 0, output: 'Checked 1 files, 1 are unchanged. Malware scanning is off.\n' });
     expect(await command('', 0, {})).toMatchObject({ code: 1, output: expect.stringContaining('CLAMAV_HOST is not set') });
-    const old = new FileIntake(uow, { scan: async () => ({ result: 'clean', signatures: 'Old/1' }) }); // Signatures that do not know it yet.
+    const old = new FileIntake(uow, { scan: async () => ({ result: 'clean', signatures: 'Old/1' }) });
     const { key } = await new EvidenceFiles(uow, store, old).upload(ada, meta, eicar);
     const found = await command();
     expect(found).toMatchObject({ code: 1, output: expect.stringContaining(`NOW BLOCKED: ${key}`) });

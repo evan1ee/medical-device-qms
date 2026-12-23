@@ -60,7 +60,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
   const read = <I extends z.ZodType>(name: string, description: string, input: I, work: (input: z.infer<I>, c: Context) => Promise<unknown>) => tool(name, description, input, false, work);
   const own = (c: Context) => { ensure(c.changeId, 'create the Change Request first'); return c.changeId; };
 
-  // --- Context ---
   read('get_project', 'Start here. Your objective, the product, answers and notes from people, the questions of the Change Request, and what exists already.', z.strictObject({}), async (_, c) => {
     const v = await assignments.view(c.tx.db, c.a.id), form = await changes.questionsInForce(c.tx.db), counts = new Map<string, number>();
     for (const r of await c.lib.all()) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
@@ -96,7 +95,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
     };
   });
 
-  // --- Procedures ---
   read('search_procedures', 'Find released procedures (QSP) and work instructions (WI). Without words, all of them.', z.strictObject({ words: z.string().trim().max(200).default('') }), async ({ words }, c) => {
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean), found = [];
     for (const p of await c.lib.procedures()) { const hits = p.sections.filter((x) => parts.some((w) => `${x.title} ${x.text}`.toLowerCase().includes(w))); if (!parts.length || hits.length || parts.some((w) => `${p.number} ${p.title} ${p.purpose}`.toLowerCase().includes(w))) found.push({ record: p.key, kind: p.kind.toUpperCase(), number: p.number, title: p.title, revision: p.label, purpose: p.purpose, sections: hits.map((x) => `${x.number} ${x.title}`), hasRules: p.activities.length > 0 }); }
@@ -106,7 +104,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
   read('get_procedure', 'One released procedure with all sections, its questions and the activities it asks for.', z.strictObject({ procedure: line.describe('Record number or own number, such as QSP-07.') }), (i, c) => procedure(i.procedure, c));
   read('get_work_instruction', 'One released work instruction with all sections.', z.strictObject({ workInstruction: line }), (i, c) => procedure(i.workInstruction, c));
 
-  // --- Assessment ---
   const shownActivities = (all: Awaited<ReturnType<Services['changes']['assessments']['view']>>['activities'] | Awaited<ReturnType<Services['changes']['assessments']['evaluate']>>['activities']) => all.map((a) => ({
     activity: a.title, state: { required: 'Required', not_applicable: 'Not applicable', pending: 'Pending assessment', person: 'Requires human decision' }[a.state], justification: a.justification, source: `${a.source.number} "${a.source.title}", revision ${a.source.revision}, section ${a.source.section}`,
     role: a.role, evidence: a.evidence, approvals: a.approvals, completion: a.completion, after: a.dependsOn.map((d) => all.find((x) => x.id === d)?.title), decidedBy: a.decision?.name,
@@ -133,7 +130,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
     return { risks: [...risks.values()], alsoConnected: [...missing], note: risks.size ? 'Ratings and conclusions are not shown. For each risk that the change may affect, prepare an impact or ask.' : 'No risk record is connected. That does not show that no risk is affected; ask.' };
   });
 
-  // --- Change ---
   const requestFrom = async (c: Context, i: z.infer<z.ZodObject<typeof change>>) => {
     const affected = []; for (const x of i.affected) { const { item, revision } = await c.lib.show(x.record); affected.push({ itemId: item.id, revisionId: revision.id, changes: x.changes, note: x.note }); }
     const form = found(await changes.questionsInForce(c.tx.db), 'released classification questions'); ensure(!i.plannedCompletion || isDate(i.plannedCompletion), 'that is no valid date');
@@ -155,7 +151,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
     return { ...(await shownRequest(c, r.id)), path: r.path && pathNames[r.path], released: r.released, plan: r.plan, drafts: r.drafts.map((d) => d.key), packages, triage: r.decisions.map((d) => ({ decision: d.decision, reason: d.reason })) };
   });
 
-  // --- Preparing ---
   const shownPrepared = (p: { number: number; name: string; target: { key: string } | null; decision: { decision: string; reason: string } | null; outdated: string[] }) => ({ number: p.number, kind: p.name, changes: p.target?.key ?? null, decision: p.decision?.decision ?? 'waits for a person', reason: p.decision?.reason || undefined, outdated: p.outdated.length ? p.outdated : undefined });
   const prepare = async (c: Context, kind: string, i: { target: string | null; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[]; replaces: number | null }, content: Fields) => {
     own(c); const printed = new Map((await c.lib.procedures()).map((p) => [p.number.toLowerCase(), p.key])); // People and agents name a procedure by its printed number.
@@ -179,7 +174,6 @@ export function registerAssignmentTools(server: McpServer, s: Services, key: str
   const review = { title: sentence, scope: sentence, records: z.array(record).min(1).max(100), questions: free.describe('Open points for the people who hold the review.') };
   tool('prepare_design_review', 'Prepare the package for a design review: scope, records and open questions. People add the date, participants, decisions and actions.', z.strictObject({ ...review, claims: claimsOf(Object.keys(review)), ...common }), true, async ({ title, scope, records, questions, ...i }, c) => { const keys = []; for (const r of records) keys.push((await c.lib.show(r)).item.key); return prepare(c, 'design_review', { ...i, target: null }, { title, scope, records: keys.join(', '), questions }); });
 
-  // --- Documents and workflow ---
   const pdf = z.strictObject({ document: z.enum(draftKinds).describe('change_record, assessment or design_control') });
   server.registerTool('generate_document_pdf', { description: 'Make a numbered draft PDF from the records of the Change Request as they are now. Earlier ones stay. It is marked as a draft and is never an approval.', inputSchema: pdf, annotations: { readOnlyHint: false } }, (i: z.infer<typeof pdf>) => attempt('generate_document_pdf', i, async () => {
     const id = await uow.read(async (db) => found(await changes.preparedFor(db, session.assignmentId), 'Change Request').id);

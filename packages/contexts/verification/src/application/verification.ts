@@ -9,13 +9,11 @@ export const TEST = 'verification.test', DEVIATION = 'verification.deviation';
 const OUTPUT = 'design.output';
 const product: Reference = { field: 'productItemId', type: 'product.product', label: 'product' };
 
-/** Supplied by the Design context: what a requirement demands, or null if the item is not a requirement. */
 export type Requirements = (db: Db, itemType: string, revisionId: string) => Promise<Pick<Check, 'statement' | 'criterion' | 'lower' | 'upper' | 'unit'> | null>;
 /** Supplied by the Change context: why this draft may not be tested yet, or null. */
 export type TestGate = (db: Db, itemId: string, revisionId: string) => Promise<string | null>;
 type Known = { record: QualityRecord; content: Test; complete: boolean };
 
-/** Protocols, test executions and deviations. */
 export class Verification {
   readonly protocols: ControlledContent<Protocol>;
   readonly #tests = new RecordContent<Test>(tests);
@@ -132,7 +130,6 @@ export class Verification {
     await this.#records.edit(tx, versionId, basedOn, async () => this.#deviations.update(tx, versionId, { ...entries, covers: needs((await this.#test(tx.db, testId)).content) }));
   }
 
-  /** Which tests cover each requirement, for the traceability view. `current` means tested exactly as the requirement is now. */
   async coverage(db: Db) {
     const result: { itemId: string; testId: string; key: string; outcome: Outcome; signed: boolean; approved: boolean; usable: boolean; testedHash: string }[] = [];
     for (const t of await this.#known(db)) {

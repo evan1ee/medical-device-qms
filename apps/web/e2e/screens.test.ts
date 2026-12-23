@@ -39,7 +39,7 @@ beforeAll(async () => {
   ({ web, base } = await startWeb(apiPort, (text) => errors.push(text)));
   browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
 });
-afterEach(() => { errors.length = 0; }); // Each test answers for its own errors.
+afterEach(() => { errors.length = 0; });
 afterAll(async () => { await browser?.close(); web?.kill(); await app?.close(); await db?.close(); });
 
 const password = (name: string) => `${name}-own-password`;
@@ -119,7 +119,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   }
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.locator('p[role=alert]', { hasText: 'neither released nor in this package' }).waitFor();
-  await ada.getByRole('button', { name: 'Add draft' }).click(); // The product is the only draft left.
+  await ada.getByRole('button', { name: 'Add draft' }).click();
   await ada.getByRole('heading', { level: 3, name: new RegExp(product) }).waitFor();
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.locator('p[role=alert]', { hasText: `${input} needs a signed design review` }).waitFor();
@@ -129,7 +129,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.goto(url);
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
-  expect(await ada.locator('#meaning option').allInnerTexts()).toEqual(['Reviewed, not an approval', 'Authored']); // Ada is no approver.
+  expect(await ada.locator('#meaning option').allInnerTexts()).toEqual(['Reviewed, not an approval', 'Authored']);
 
   await sign(eva, url, 'eva', 'Approved for Engineering');
   await shot(eva, 'signing');
@@ -192,7 +192,6 @@ test('a first design baseline is written, reviewed, signed and released through 
   expect(errors).toEqual([]);
 });
 
-/** Classification questions are released like a template. Without them, no change can be requested. */
 async function classificationQuestions() {
   await nav(ada, 'Change Requests'); await ada.getByRole('link', { name: 'New Change Request' }).click(); await ada.getByText('Quality must first write and release').waitFor();
   const key = await create(ada, 'Classification questions', 'classification questions', { 'Is it only about settings?': 'Does it change only templates or settings?', 'Is it only wording?': 'Does it only correct spelling or layout?', 'What makes it major?': 'Could it affect safety?\nCould it affect sterility?' });
@@ -225,7 +224,6 @@ async function signAndRelease(pack: string, major: boolean) {
   await sign(eva, pack, 'eva', 'Approved for Engineering'); if (major) await sign(eva, pack, 'eva', 'Approved for Risk'); await sign(quinn, pack, 'quinn', 'Approved for Quality');
   await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click(); await quinn.locator('h1 .badge.released').waitFor();
 }
-/** Plans the change of one record, decides on everything next to it, and takes the plan through Gate 1. */
 async function passGate1(url: string, record: string, major = false) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/);
   const plan = ada.url(), first = !rosa;
@@ -251,13 +249,11 @@ async function passGate1(url: string, record: string, major = false) {
   await ada.goto(url); await ada.getByText('approved at Gate 1').waitFor();
 }
 async function acceptedChange(title: string, path: ChangePath) { const { url } = await requestChange(title, path); await accept(url, path); return url; }
-/** Opens the draft of a released record for one change. */
 async function startRevision(list: string, key: string, title: string) {
   await nav(ada, list); await ada.getByRole('link', { name: key, exact: true }).click();
   await choose(ada, 'For which change', title); await ada.getByRole('button', { name: 'Start a new revision' }).click();
   await ada.getByText('Last saved by').waitFor();
 }
-/** Reviews the evidence, records effectivity and the decision on the notified body, and prepares the release package. */
 async function prepareRelease(url: string, major = false) {
   await ada.goto(url); await ada.getByRole('link', { name: 'Review the evidence and prepare the release' }).click();
   await ada.getByLabel('Why the evidence is enough').fill('No test needed, only wording'); await ada.getByLabel('Do the risk controls still work?').fill('Unchanged'); await ada.getByLabel('Is the residual risk acceptable?').fill('Unchanged');
@@ -276,7 +272,6 @@ async function prepareRelease(url: string, major = false) {
   await rosa!.getByText('(Rosa Regulatory)').waitFor(); await shot(rosa!, 'release-ready');
   await ada.reload(); await ada.getByRole('button', { name: 'Prepare the release package' }).click(); await ada.waitForURL(/\/packages\//);
 }
-/** An open package for an accepted request. */
 async function packageFor(url: string) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Create package' }).click(); await ada.waitForURL(/\/packages\//);
 }
@@ -296,7 +291,6 @@ async function submit(page: Page, title: string, keys: string[]): Promise<string
   return page.url();
 }
 
-/** A draft Risk Plan with three levels on every scale. */
 async function riskPlan(holder: string): Promise<string> {
   const levels = ['Low', 'Medium', 'High'].join('\n');
   const plan = await create(ada, 'Risk Plans', 'Risk Plan', { 'Scope': 'Example holder', 'Severity of harm': levels, 'Probability of the hazardous situation': levels, 'Probability that the situation leads to harm': levels, 'Resulting probability of harm': levels }, { 'Product': holder });
@@ -361,7 +355,6 @@ async function link(page: Page, to: string) {
   await page.getByRole('button', { name: 'Add link' }).click();
   await page.getByRole('link', { name: to, exact: true }).first().waitFor();
 }
-/** Opens the read-only signing step of a record and signs it. */
 async function signRecord(page: Page, url: string, name: string) {
   await page.goto(url);
   await page.getByRole('link', { name: 'Check and sign' }).click();
@@ -370,7 +363,6 @@ async function signRecord(page: Page, url: string, name: string) {
   await page.getByRole('button', { name: 'Sign', exact: true }).click();
   await page.waitForURL(url);
 }
-/** A design review with Quinn as the independent participant. */
 async function review(title: string, key: string): Promise<string> {
   await nav(ada, 'Design reviews');
   await ada.getByRole('link', { name: 'New design review' }).click();
@@ -474,7 +466,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   for (const about of ['The control is implemented', 'The control is effective']) {
     const key = await create(ada, 'Control conclusions', 'control conclusion', { 'Reasoning': 'Both samples held' }, { 'About': about, 'Conclusion': 'Yes' });
     await link(ada, control);
-    expect(await ada.getByLabel('Approved test').locator('option').count()).toBe(2); // The failed test is not offered.
+    expect(await ada.getByLabel('Approved test').locator('option').count()).toBe(2);
     await choose(ada, 'Approved test', passed.key);
     await ada.getByLabel('Why it supports this').fill('Shows the holding force');
     await ada.getByRole('button', { name: 'Add test' }).click();
@@ -756,7 +748,7 @@ test('a drawing keeps its CAD file beside it, and an expired certificate is list
     const file = await create(ada, 'Controlled files', 'controlled file', { 'Title': 'Steel certificate', 'Issued by': 'Example supplier', 'Revision or date on the file': '2025-01', 'Valid until': '2025-12-31' });
     const select = ada.getByLabel('File', { exact: true });
     await select.selectOption((await select.locator('option', { hasText: 'Steel.pdf' }).getAttribute('value'))!);
-    expect(await select.locator('option', { hasText: 'Bracket.step' }).count()).toBe(0); // CAD files belong to drawings.
+    expect(await select.locator('option', { hasText: 'Bracket.step' }).count()).toBe(0);
     await save(ada);
 
     // DES-2 needs a design review for an output in a baseline, so only the certificate is released here.
@@ -1014,7 +1006,7 @@ test('existing records are imported from Excel, and approvers see where each one
   await ada.getByRole('button', { name: 'Preview' }).click();
   await ada.getByRole('button', { name: 'Import 7 records' }).click();
   await ada.getByRole('heading', { name: /IMP-001 old records.xlsx/ }).waitFor();
-  expect(await ada.getByRole('main').getByText('Eva Engineer').count()).toBe(1); // The first choice was kept.
+  expect(await ada.getByRole('main').getByText('Eva Engineer').count()).toBe(1);
   await shot(ada, 'import');
 
   await nav(ada, 'Design inputs');

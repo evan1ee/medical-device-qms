@@ -19,7 +19,7 @@ Step 2 loads the pilot subsystem and has people review it. The existing records 
 9. **A failed test** needs a deviation before a retest, closed by someone other than the tester.
 10. **Sterilization and biocompatibility** are covered by hazards and attached external reports.
 
-The rules are in [Risk model](../domain/risk-model.md) and [Invariants](../invariants.md).
+The rules are in [Invariants](../invariants.md).
 
 ## Consequences
 

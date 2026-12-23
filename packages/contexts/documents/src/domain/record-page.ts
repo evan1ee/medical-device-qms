@@ -1,6 +1,6 @@
 import { cut, details, escaped, lines, pageNumber, small, table, testMark, type Page } from './layout.ts';
 
-export type RecordPart = { heading: string; /** Shown above the content. */ intro?: string } & ({ details: [string, string][] } | { columns: { title: string; width: number }[]; rows: string[][]; wide?: boolean; whenEmpty: string } | { text: string });
+export type RecordPart = { heading: string; intro?: string } & ({ details: [string, string][] } | { columns: { title: string; width: number }[]; rows: string[][]; wide?: boolean; whenEmpty: string } | { text: string });
 export type RecordPageInput = { key: string; title: string; name: string; version: number; made: string; sourceHash: string; test: boolean; parts: RecordPart[] };
 
 /** A readable copy of structured records. It always says that it is a draft, because only the records themselves are signed. */

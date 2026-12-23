@@ -9,7 +9,6 @@ type NamedFile = PictureFile & { text: string };
 /** A text area with buttons for the formatting signs, and the text as it will read below it. */
 function Area({ id, name, label, help, value, onChange, files }: { id: string; name?: string; label: string; help?: string; value: string; onChange: (value: string) => void; files?: NamedFile[] }) {
   const area = useRef<HTMLTextAreaElement>(null);
-  /** Changes the selected text and keeps it selected, so buttons can be combined. */
   const change = (edit: (selected: string) => string, wholeLines = false) => {
     const el = area.current!, end = wholeLines && value.indexOf('\n', el.selectionEnd) >= 0 ? value.indexOf('\n', el.selectionEnd) : wholeLines ? value.length : el.selectionEnd;
     const start = wholeLines ? value.lastIndexOf('\n', el.selectionStart - 1) + 1 : el.selectionStart, text = edit(value.slice(start, end));

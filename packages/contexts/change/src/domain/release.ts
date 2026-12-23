@@ -1,14 +1,12 @@
 /** One record of the change, exactly as it is judged and later released or withdrawn. */
 export type Reviewed = { itemId: string; revisionId: string; key: string; label: string; hash: string; action: 'release' | 'withdraw' };
-/** One test made for the change. The hash covers its deviations too. */
 export type ReviewedTest = { recordId: string; key: string; hash: string; /** Why the result still counts, if the tested content was edited afterwards. */ note: string };
 export type ReviewText = { results: string; controls: string; residualRisk: string };
 /** What Gate 2 approves, or the combined gate of a minor change. */
 export type Review = ReviewText & { changeRequestId: string; planRevisionId: string; records: Reviewed[]; tests: ReviewedTest[] };
 
 export type TestNow = { recordId: string; key: string; hash: string; /** Why it cannot count. */ problems: string[]; /** Tested content that was edited since. */ edited: string[] };
-/** What the change consists of now. */
-export type State = { planRevisionId: string | null; records: Reviewed[]; /** Records the plan changes that cannot be released as they are. */ missing: string[]; tests: TestNow[] };
+export type State = { planRevisionId: string | null; records: Reviewed[]; missing: string[]; tests: TestNow[] };
 
 const recordsOf = (list: Reviewed[]) => list.map((r) => `${r.action} ${r.revisionId} ${r.hash}`).sort().join();
 const testsOf = (list: { recordId: string; hash: string }[]) => list.map((t) => `${t.recordId} ${t.hash}`).sort().join();
@@ -37,7 +35,7 @@ export const oldPartEffects = ['', 'none', 'affected'] as const;
 export type OldPart = { effect: (typeof oldPartEffects)[number]; note: string };
 export type Effectivity = { start: Start } & Record<(typeof oldParts)[number], OldPart>;
 /** The final decision on telling the notified body. `seenHash` shows for which plan and records it was made. */
-export type BodyDecision = { needed: boolean; reason: string; /** What the notified body answered. */ answer: string; userId: string; name: string; actingForName: string | null; seenHash: string };
+export type BodyDecision = { needed: boolean; reason: string; answer: string; userId: string; name: string; actingForName: string | null; seenHash: string };
 export type ReleaseDecision = Effectivity & { changeRequestId: string; bodyDecision: BodyDecision | null };
 
 /** Refuses days that do not exist, such as 31 February. */

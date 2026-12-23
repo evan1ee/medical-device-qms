@@ -7,7 +7,6 @@ import type { AgentTask, Listed, Me, PlanView, Revision } from '../../../../lib/
 import { createTask } from '../../../actions.ts';
 import { Crumbs } from '../../../../components/page.tsx';
 
-/** First the product, then the records of that product. */
 export default async function NewTask({ searchParams }: { searchParams: Promise<{ product?: string; from?: string; change?: string; check?: string }> }) {
   if (!(await get<Me>('me')).testInstallation) return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task</h1><section><AgentsOff /></section></>;
   const { product, from, change, check } = await searchParams;

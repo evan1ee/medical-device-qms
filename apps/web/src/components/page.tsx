@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { label, time } from '../lib/kinds.ts';
 import { Icon } from './icons.tsx';
 
-/** Where the page sits. The current page is the heading below, so it is not repeated as a link. */
 export function Crumbs({ trail }: { trail: [href: string, name: string][] }) {
   return <nav className="crumbs" aria-label="Breadcrumb"><ol>{trail.map(([href, name]) => <li key={href}><Link href={href}>{name}</Link></li>)}</ol></nav>;
 }

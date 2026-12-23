@@ -22,7 +22,6 @@ export function preparedKinds(s: Services): PreparedKind[] {
     return r.status !== 'accepted' ? `${r.key} must first be accepted at triage` : r.released ? `${r.key} was already released` : null;
   };
 
-  /** A kind whose content is one controlled record. `toFields` shows the record, and `toContent` turns accepted fields into a full record. */
   const record = <C extends Content>(kind: string, name: string, content: ControlledContent<C>, toFields: (db: Db, c: C) => Promise<Fields>, toContent: (db: Db, f: Fields, at: At, before: C | undefined) => Promise<C>): PreparedKind => ({
     kind, name,
     async look(db, at) {
@@ -75,7 +74,7 @@ export function preparedKinds(s: Services): PreparedKind[] {
       ensure(text(f, 'title'), 'the title is missing');
       return { productItemId: before?.productItemId ?? at.productItemId, partItemId: await optionalPart(db, f, 'part'), title: text(f, 'title'), manufacturingDocuments: text(f, 'manufacturingDocuments'), workInstructions: text(f, 'workInstructions'), inspection: text(f, 'inspection'), readiness: text(f, 'readiness') };
     }),
-    { // The Change Plan. The records it decides on come one by one, as impacts.
+    {
       kind: 'change_plan', name: 'Change Plan',
       async look(db, at) {
         const plan = at.changeRequestId ? await changes.plans.find(db, at.changeRequestId) : null, shown = plan?.draft ?? plan?.released, now = shown && (await changes.plans.content.load(db, shown.id));
@@ -97,7 +96,7 @@ export function preparedKinds(s: Services): PreparedKind[] {
         return { ...(await changes.plans.decideOn(tx, at.changeRequestId!, { itemId: at.targetItemId!, changes: f.decision === 'changes', note: text(f, 'note') }, reason)), recordId: null };
       },
     },
-    { // The package for a design review. Participants, date, decisions and actions come from the people who hold it.
+    {
       kind: 'design_review', name: 'Design review package',
       async look(db, at) { return { now: undefined, blocked: await waiting(db, at.changeRequestId) }; },
       async write(tx: Tx, at, f) {

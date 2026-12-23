@@ -28,7 +28,6 @@ const problems = async (id: string) => (await w.view(id)).problems.filter((p) =>
 const p = (...runs: ({ text: string } | { record: string })[]): TextBlock => ({ type: 'paragraph', runs: runs.map((r) => ('record' in r ? r : { ...r, bold: false, italic: false })) });
 const change = { path: 'minor', changeRequestRef: 'CR-1' } as const;
 
-/** A product with released risk records, or drafts of them, and a released report template. */
 async function setup({ lines = 1, release = true, tables = ['risk.criteria', 'risk.hazards', 'risk.lines', 'risk.controls', 'risk.conclusions'] } = {}) {
   const prod = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' })), productItemId = prod.itemId, plan = await run((tx) => risk.createPlan(tx, examplePlan(productItemId)));
   await w.releaseAll(await w.pack([prod.revisionId, plan.revisionId]));
@@ -116,7 +115,7 @@ describe('REL-4, DOC-4: a released document pins exactly what it shows', () => {
     await s.newHazard({ name: 'Noise' });
     const revised = await w.revise(d.itemId), again = await w.pack([revised], 'change', change);
     expect((await problems(again)).join()).toMatch(/HZ-\d+ is neither released nor in this package/); // Nobody can leave the new hazard out.
-    expect((await w.view(again)).requiredApprovals).toEqual(['engineering', 'quality', 'risk']); // Also on the minor path.
+    expect((await w.view(again)).requiredApprovals).toEqual(['engineering', 'quality', 'risk']);
   });
 
   test('nothing is submitted without a PDF, or if something changes while it is made', async () => {
@@ -201,7 +200,7 @@ describe('DOC-5, DOC-6: outdated documents', () => {
     await expect(decide(s.d.revisionId, seen)).rejects.toThrow(/changed again after you opened/);
     await decide(s.d.revisionId, (await updates(s.d.revisionId)).basedOn);
     expect(await list()).not.toContain(s.d.key);
-    expect(await updates(s.d.revisionId)).toMatchObject({ outdated: false, changes: [{ record: s.spare.key }], decisions: [{ reason: 'Only wording' }] }); // Still visible.
+    expect(await updates(s.d.revisionId)).toMatchObject({ outdated: false, changes: [{ record: s.spare.key }], decisions: [{ reason: 'Only wording' }] });
 
     await (await changeHazard(s.spare.itemId, 'Fourth text'))();
     expect(await list()).toContain(s.d.key);

@@ -12,7 +12,6 @@ export const edit = <T extends z.ZodType>(content: T) => z.strictObject({ conten
 /** Files are always downloaded, never shown in the browser, because they are untrusted. */
 export const attachment = (name: string) => ({ type: 'application/octet-stream', disposition: `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` });
 
-/** What every controller for controlled records shares. */
 export abstract class RecordRoutes {
   constructor(protected readonly s: Services) {}
   protected listOf<C extends Content>(kind: ControlledContent<C>) { return this.s.uow.read((db) => kind.list(db)); }

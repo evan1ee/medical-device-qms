@@ -29,7 +29,6 @@ async function signIn(name: string): Promise<Page> {
   await page.goto(`${base}/sign-in`); await page.getByLabel('Username').fill(name); await page.getByLabel('Password').fill(`${name}-own-password`); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByRole('heading', { name: 'Overview' }).waitFor();
   return page;
 }
-/** What a page shows when a step did not work, so that a failure in CI can be understood. */
 const pages: Page[] = [];
 afterEach(async ({ task }) => { if (task.result?.state === 'fail') for (const p of pages) console.error(p.url(), (await p.locator('main').innerText().catch(() => '')).slice(0, 3000), errors); pages.length = 0; errors.length = 0; });
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click(), press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
@@ -59,7 +58,6 @@ test('a person hands a change to an agent, answers it, checks what it prepared a
   await press(ada, 'Submit'); await ada.getByText('A Quality approver other than you decides').waitFor(); await ada.getByText('2027-03-01').first().waitFor();
   const quinn = await signIn('quinn'); await quinn.goto(change); await quinn.getByLabel('Decision', { exact: true }).selectOption({ label: 'Accept: minor path' }); await press(quinn, 'Record decision'); await quinn.getByText('In progress').first().waitFor();
 
-  // Each prepared record is decided on its own, and the person may change it.
   await ada.goto(url); await ada.getByRole('link', { name: 'Record 1' }).click(); await ada.getByRole('heading', { name: 'Accept into a draft' }).waitFor(); await shot(ada, 'prepared-record'); await ada.getByLabel('Acceptance criterion').fill('Slot width of every sample, measured at 23 °C'); await press(ada, 'Accept');
   await ada.getByRole('heading', { name: 'Design output DO-001, prepared record 2' }).waitFor(); await press(ada, 'Accept'); await ada.getByRole('heading', { name: /Change Plan, prepared record 3/ }).waitFor(); await ada.getByLabel('I checked what the agent stated').check(); await press(ada, 'Accept');
   await ada.getByRole('button', { name: 'Finish review' }).click(); await ada.getByText('Review finished', { exact: true }).first().waitFor(); await ada.getByText('Accepted with changes').waitFor();

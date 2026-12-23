@@ -48,7 +48,6 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     const from = candidates.find((c) => roster.some((e) => e.userId === c.from && e.approvalFunction === approvalFunction && e.capacity === 'approver'));
     return qualified && from ? { actingFor: { id: from.from, name: from.name } } : null;
   }
-  /** The functions this person can approve for today. */
   async functionsOf(db: Db, userId: string): Promise<ApprovalFunction[]> {
     const result: ApprovalFunction[] = [];
     for (const f of approvalFunctions) if (await this.eligibility(db, userId, f)) result.push(f);
@@ -59,7 +58,6 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     return (await this.functionsOf(db, userId)).length > 0;
   }
 
-  // --- Roster as a Controlled Item ---
   async createRoster(tx: Tx, entries: RosterEntry[]) {
     return this.items.create(tx, { type: ROSTER_TYPE, key: ROSTER_KEY }, (revisionId) => this.#write(tx, revisionId, entries));
   }
@@ -87,14 +85,12 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     return db.select({ userId: rosterEntries.userId, approvalFunction: rosterEntries.approvalFunction, capacity: rosterEntries.capacity }).from(rosterEntries)
       .where(eq(rosterEntries.revisionId, revisionId)).orderBy(rosterEntries.approvalFunction, rosterEntries.userId);
   }
-  /** The approver list in force. */
   async inForce(db: Db): Promise<RosterEntry[]> { return this.#inForce(db); }
   async #inForce(db: Db): Promise<RosterEntry[]> {
     const revision = await this.items.releasedByKey(db, ROSTER_KEY);
     return revision ? this.#entries(db, revision.id) : [];
   }
 
-  // --- Delegation ---
   async delegate(tx: Tx, input: { approvalFunction: RosterFunction; fromUserId: string; toUserId: string; startsAt: Date; endsAt: Date; reason: string }): Promise<string> {
     await this.#mayManageDelegation(tx, input.fromUserId);
     ensure(input.reason.trim(), 'a reason is required');

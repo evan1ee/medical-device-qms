@@ -16,7 +16,6 @@ const newLink = z.strictObject({ dependentRevisionId: id, recordId: id, evidence
 const assessment = z.strictObject({ evidenceHash: hash, rationale: main });
 const fileDetails = z.strictObject({ name: z.string().min(1).max(255), description: main, origin: main, kind: z.enum(['cad', 'other']).default('other'), replacesFileId: id.optional(), replacementReason: main.optional() });
 
-/** Quality records, evidence approval, evidence links and evidence files. */
 @ApiBearerAuth()
 @Controller()
 export class EvidenceController {
@@ -48,7 +47,6 @@ export class EvidenceController {
 
   /** Files in which malware was found after they were stored, and the last nightly check. */
   @Get('file-blocks') blocks() { return this.s.uow.read((db) => this.s.fileBlocks.overview(db)); }
-  /** Seal, check of the audit trail, file check and backup. */
   @Get('nightly-run') nightlyRun() { return this.s.uow.read(lastNightlyRun); }
   @Post('file-blocks/:id/lifting') @HttpCode(204) lift(@CurrentSession() u: Session, @Param('id', { schema: id }) blockId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.fileBlocks.lift(tx, blockId, b.reason)); }
 
@@ -60,7 +58,6 @@ export class EvidenceController {
     if (b.kind !== 'cad' && file.buffer.length > maxFileBytes) throw new PayloadTooLargeException('only CAD files may be larger than 25 MB');
     return this.s.files.upload(u.actor, { ...b, cad: b.kind === 'cad' }, file.buffer);
   }
-  /** Always a download, never shown in the browser, because uploaded files are untrusted. */
   @Get('evidence-files/:id/content') @Header('X-Content-Type-Options', 'nosniff') @Header('Content-Security-Policy', "default-src 'none'; sandbox") @Header('Cache-Control', 'no-store')
   async content(@Param('id', { schema: id }) fileId: string) {
     const { file, bytes } = await this.s.files.download(fileId);

@@ -31,6 +31,5 @@ export class Design {
     };
   }
 
-  /** What a test must show for one revision, or null if this kind of record is not a requirement. */
   async requirement(db: Db, itemType: string, revisionId: string): Promise<Requirement | null> { return (await this.#requirements[itemType]?.(db, revisionId)) ?? null; }
 }

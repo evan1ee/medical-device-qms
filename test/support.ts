@@ -82,7 +82,6 @@ export async function createWorld({ testInstallation = false } = {}) {
     view: (id: string) => uow.read((d) => packages.view(d, id)),
     status: async (revisionId: string) => (await uow.read((d) => items.revision(d, revisionId))).status,
     links: (dependentRevisionId: string) => uow.read((d) => trace.links(d, { dependentRevisionIds: [dependentRevisionId] })),
-    /** Submits, approves with every required function and releases. */
     async releaseAll(id: string) {
       await api.submit(id);
       for (const f of (await api.view(id)).requiredApprovals) await api.sign(id, f === 'quality' ? who.qual : who.eng, f);

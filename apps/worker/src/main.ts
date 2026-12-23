@@ -7,13 +7,6 @@ import { backUp, backups, BackupStore, restore } from './backup.ts';
 import { checkInstallation } from './check-installation.ts';
 
 // Usage: main.js nightly       every night: the next four, one after another, even if one fails. The Overview shows the result
-//        main.js seal          once a day, after midnight UTC or later
-//        main.js verify        checks the sealed audit trail
-//        main.js check-files   checks all stored files, after the scanner has loaded new signatures
-//        main.js backup        copies the database and all files to the backup storage
-//        main.js check-installation   compares this installation with what is intended, for the validation report
-//        main.js backups       lists the backups
-//        main.js restore [backup]   into an empty database; the newest backup if none is named
 // A non-zero exit code means that someone must look.
 const need = (name: string): string => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
 type Storage = 'DIGEST' | 'FILE' | 'BACKUP';
@@ -27,7 +20,6 @@ const backupStore = () => new BackupStore(s3('BACKUP'), need('BACKUP_S3_BUCKET')
 async function withDatabase<T>(url: string, work: (pool: pg.Pool) => Promise<T>): Promise<T> { const pool = new pg.Pool({ connectionString: need(url) }); try { return await work(pool); } finally { await pool.end(); } }
 const withDigest = <T>(work: (digest: AuditDigest) => Promise<T>) => withDatabase('SEALER_DATABASE_URL', (pool) => work(new AuditDigest(pool, digestStore())));
 
-/** What a job did, and what someone must look at. */
 type Result = { done?: string; problems?: string };
 const jobs = {
   seal: () => withDigest(async (digest): Promise<Result> => {

@@ -4,10 +4,8 @@ import { auditPackages } from '../infrastructure/schema.ts';
 
 export type AuditPackageRow = typeof auditPackages.$inferSelect;
 export type NewAuditPackage = Pick<AuditPackageRow, 'id' | 'changeRequestId' | 'sha256' | 'size' | 'files' | 'evidenceFileIds' | 'closed'>;
-/** What this needs to know about Change Requests. */
-type Requests = { /** The key of an accepted request, or an error. */ accepted: (db: Db, id: string) => Promise<string>; isReleased: (db: Db, id: string) => Promise<boolean> };
+type Requests = { accepted: (db: Db, id: string) => Promise<string>; isReleased: (db: Db, id: string) => Promise<boolean> };
 
-/** Which audit packages were made of a change (ADR-025). Their files are kept in file storage under the same id. */
 export class AuditPackageRegister {
   readonly #requests: Requests;
   constructor(requests: Requests) { this.#requests = requests; }

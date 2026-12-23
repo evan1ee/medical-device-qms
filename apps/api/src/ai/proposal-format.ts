@@ -73,7 +73,6 @@ export const rulesFor = (type: AgentTaskType): string[] => [...rules, ...ownRule
 /** The complete file for an assistant without a direct connection. */
 export const taskFile = (snapshot: Snapshot, snapshotHash: string): string => JSON.stringify({ rules: ['Answer with one JSON object that follows answerFormat, and nothing else.', ...rulesFor(snapshot.type as AgentTaskType)], snapshotHash, context: snapshot, answerFormat: z.toJSONSchema(formatOf(snapshot.type as AgentTaskType), { io: 'input' }) }, null, 2);
 
-/** Reads an answer as people copy it from a chat, with or without a code block around it. */
 export function readProposal(text: string, type: AgentTaskType): Proposal {
   let value: unknown;
   try { value = JSON.parse(text.trim().replace(/^```\w*\s*\n/, '').replace(/\n\s*```$/, '')); } catch { throw new ProposalRefused([{ suggestion: null, message: 'the answer is not valid JSON; ask the assistant for the JSON object alone' }]); }

@@ -28,7 +28,6 @@ const consideration = z.strictObject({ rationale: main });
 const conclusionEdit = edit(conclusion), evaluationEdit = edit(evaluation);
 const planEdit = edit(plan), hazardEdit = edit(hazard), fmeaEdit = edit(fmea), controlEdit = edit(control), lineEdit = edit(line);
 
-/** Risk Plan, hazards, FMEAs, FMEA lines, risk controls and the conclusions about them. */
 @ApiBearerAuth()
 @Controller()
 export class RiskController extends RecordRoutes {
@@ -46,7 +45,6 @@ export class RiskController extends RecordRoutes {
   @Post('fmeas') createFmea(@CurrentSession() u: Session, @Body({ schema: fmea }) b: z.infer<typeof fmea>) { return this.createOne(u, this.s.risk.fmeas, b); }
   @Put('fmeas/drafts/:id') @HttpCode(204) editFmea(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: fmeaEdit }) b: z.infer<typeof fmeaEdit>) { return this.editDraft(u, this.s.risk.fmeas, r, b); }
 
-  /** The different old ratings imported into an FMEA. History only. */
   @Get('fmeas/:id/old-ratings') oldRatings(@Param('id', { schema: id }) fmea: string) { return this.s.uow.read((db) => this.s.risk.oldRatings(db, fmea)); }
 
   @Get('rating-mappings') mappings() { return this.listOf(this.s.risk.mappings); }

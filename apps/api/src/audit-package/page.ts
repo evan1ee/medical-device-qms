@@ -4,8 +4,7 @@ import type { Json } from '@qms/kernel';
 import type { Entry, Gathered, QualityRecord, Released, Request } from './gather.ts';
 import { fieldName, pathNames, taskNames, typeName } from './labels.ts';
 
-/** Where the files of the package are, by what they belong to. */
-export type Paths = { files: Map<string, string>; /** Evidence files that could not be included, and why. */ missing: Map<string, string>; signaturePages: Map<string, string>; pdfs: Map<string, string>; signed: Map<string, string> };
+export type Paths = { files: Map<string, string>; missing: Map<string, string>; signaturePages: Map<string, string>; pdfs: Map<string, string>; signed: Map<string, string> };
 export type Listed = { path: string; sha256: string; size: number };
 type Made = { at: Date; by: string };
 
@@ -95,7 +94,6 @@ function request(r: Request, g: Gathered): string {
 }
 
 const contentOf = (v: Json | null) => (v as { content?: { [field: string]: Json } } | null)?.content;
-/** Every step a person took, in order. */
 function people(g: Gathered): string {
   const [main] = g.requests, rows: { at: Date; who: string; what: string }[] = [], add = (at: Date, who: string, what: string) => rows.push({ at, who, what: escaped(what) });
   for (const r of g.requests) {

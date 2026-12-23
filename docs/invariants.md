@@ -1,6 +1,6 @@
 # Invariants
 
-Rules that must hold regardless of user, interface or agent. Each needs an automated test naming its ID; see [Principles](principles.md). [`invariants.test.ts`](../test/invariants.test.ts) fails if one is missing, and lists the rules planned for later steps.
+Rules that must hold regardless of user, interface or agent. Each needs an automated test naming its ID. Once it has one, the test is authoritative for detailed behavior. [`invariants.test.ts`](../test/invariants.test.ts) fails if one is missing, and lists the rules planned for later steps.
 
 CHG-1 is checked when a draft is opened and again at release: changed content needs a Change Request that was accepted at triage.
 

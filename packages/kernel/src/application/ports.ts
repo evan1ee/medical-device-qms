@@ -13,13 +13,10 @@ export interface ItemTypeHandler {
   readonly approvalClass: ApprovalClass;
   /** Further classes, for content that shows other records and needs their approvers too. */
   shownClasses?(db: Db, revisionId: string): Promise<ApprovalClass[]>;
-  /** Returns the complete controlled content of one revision. */
   loadContent(db: Db, revisionId: string): Promise<Json>;
   /** Reads the content of many revisions at once, on a view that remembers it. */
   preload?(db: Db, revisionIds: string[]): Promise<void>;
-  /** Copies content into a new draft revision. */
   copyContent(tx: Tx, fromRevisionId: string, toRevisionId: string): Promise<void>;
-  /** Returns readable problems that block release. */
   releaseProblems(db: Db, revisionId: string): Promise<string[]>;
   /** Results calculated from the content and its links, shown to readers and signers. Never stored. */
   facts?(db: Db, revisionId: string): Promise<Fact[]>;
@@ -50,7 +47,6 @@ export interface DocumentTable {
   readonly id: string;
   readonly name: string;
   readonly columns: { title: string; /** Percent. */ width: number }[];
-  /** Printed on landscape pages. */
   readonly wide: boolean;
   readonly approvalClass: ApprovalClass;
   /** Blocks release if the table has no rows. Null if it may be empty. */
@@ -101,7 +97,6 @@ export interface RecordTypeHandler {
   };
 }
 
-/** An approval already recorded, as checked again at release. */
 export type GivenApproval = Approval & { actingForUserId: string | null; signedAt: Date };
 
 export type ApprovalProblem = { kind: 'missing' | 'independence'; text: string };

@@ -71,7 +71,6 @@ export class ItemService {
     const [item] = (await this.#items(db, [itemId])).get(itemId)!;
     return { ...found(item, 'item') };
   }
-  /** Reads many items and their revisions at once, for work that then looks at them one by one. */
   async prime(db: Db, itemIds: string[]): Promise<void> {
     if (!remembers(db)) return;
     await this.#items(db, itemIds);
@@ -88,7 +87,6 @@ export class ItemService {
     const [revision] = (await this.#revisions(db, [revisionId])).get(revisionId)!;
     return { ...found(revision, 'revision') };
   }
-  /** Current items of one type, each with its released revision and open draft, if any. */
   async list(db: Db, type: string) {
     return structuredClone(await once(db, `list ${type}`, () => this.#list(db, type)));
   }

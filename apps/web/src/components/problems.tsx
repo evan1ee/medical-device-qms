@@ -1,6 +1,5 @@
 import type { Problem } from '../lib/types.ts';
 
-/** Every error found in a file or an answer, with its place. */
 export function Problems({ problems }: { problems: Problem[] }) {
   if (problems.length === 0) return null;
   const inFile = problems.some((p) => 'sheet' in p);

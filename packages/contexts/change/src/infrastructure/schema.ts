@@ -26,7 +26,6 @@ export const changeRequests = change.table('change_requests', {
   reason: text().notNull(),
   /** Numbers of the NCR, CAPA or complaint behind it, which stay in the current process. */
   origin: text().notNull(),
-  /** Only on a test installation: the finished change of the past that this one repeats (CHG-14). */
   replayOf: text('replay_of').notNull().default(''),
   questionsRevisionId: uuid('questions_revision_id').notNull(),
   answers: jsonb().$type<Answers>().notNull(),
@@ -52,7 +51,6 @@ export const affectedRecords = change.table('affected_records', {
   changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
   itemId: uuid('item_id').notNull(),
   revisionId: uuid('revision_id').notNull(),
-  /** False if it is only to be checked. */
   changes: boolean().notNull(),
   /** What should change, or why to check it. */
   note: text().notNull(),
@@ -80,7 +78,6 @@ export const activityOutcomes = change.table('activity_outcomes', {
   assessmentId: uuid('assessment_id').notNull().references(() => assessments.id),
   activity: text().notNull(),
   text: text().notNull(),
-  /** Numbers of records. */
   evidence: text().array().notNull(),
   recordedBy: uuid('recorded_by').notNull(),
   recordedByName: text('recorded_by_name').notNull(),
@@ -89,7 +86,6 @@ export const activityOutcomes = change.table('activity_outcomes', {
 
 /** Draft PDFs of a change, made from its records. A new one gets the next number, so none is ever overwritten. */
 export const draftDocuments = change.table('draft_documents', {
-  /** Also the key of the PDF in file storage. */
   id: uuid().primaryKey(),
   changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
   kind: text().$type<DraftKind>().notNull(),
@@ -113,9 +109,7 @@ export const triageDecisions = change.table('triage_decisions', {
   id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
   changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
   decision: text().$type<'accepted' | 'rejected' | 'merged' | 'returned'>().notNull(),
-  /** The content that was decided on. */
   requestHash: text('request_hash').notNull(),
-  /** The lowest path allowed then, including merged requests. */
   minimumPath: text('minimum_path').$type<Path>(),
   path: text().$type<Path>(),
   mergedIntoId: uuid('merged_into_id').references(() => changeRequests.id),
@@ -207,11 +201,9 @@ export const auditPackages = change.table('audit_packages', {
   changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
   sha256: text().notNull(),
   size: bigint({ mode: 'number' }).notNull(),
-  /** Number of files inside. */
   files: integer().notNull(),
   /** Evidence files inside. If malware is found in one later, the package is blocked too. */
   evidenceFileIds: jsonb('evidence_file_ids').$type<string[]>().notNull(),
-  /** Whether the change was closed when it was made. */
   closed: boolean().notNull(),
   madeBy: uuid('made_by').notNull(),
   madeByName: text('made_by_name').notNull(),

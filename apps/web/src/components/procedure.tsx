@@ -8,7 +8,6 @@ export function whenText(a: ActivityRule, questions: Procedure['questions'], kin
   return `${a.when.tests.map(one).join(a.when.match === 'any' ? ', or ' : ', and ') || 'not stated'}${a.personDecides ? '. A person decides' : ''}`;
 }
 
-/** The parts of a procedure, with what changed since the released revision. */
 export function ProcedureView({ now, before, kinds }: { now: Procedure; before?: Procedure | undefined; kinds: Kinds }) {
   const mark = <T,>(list: T[] | undefined, x: T, same: (a: T) => boolean) => { if (!list) return null; const old = list.find(same); return !old ? <strong> (new)</strong> : JSON.stringify(old) !== JSON.stringify(x) ? <strong> (changed)</strong> : null; };
   const title = (p: Procedure, id: string) => p.activities.find((x) => x.id === id)?.title ?? '?';

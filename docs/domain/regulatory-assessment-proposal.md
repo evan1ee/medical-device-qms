@@ -17,7 +17,7 @@ For each change, the QMS should:
 | Need | Today | Missing |
 |---|---|---|
 | Framework | Free text | No field |
-| Evidence | Outcomes of [required activities](change-management.md#required-activities) name records | Nothing asks for a regulatory assessment unless a procedure does |
+| Evidence | Outcomes of [required activities](../adr/ADR-028-agents-work-on-assignments.md) name records | Nothing asks for a regulatory assessment unless a procedure does |
 | Gaps | Free text. A pending activity blocks confirmation | No way to say "looked for, not found" |
 | Notified body | First view, final decision, reason and answer (CHG-5, CHG-10) | No date of the contact or the answer as its own field |
 | Dates | Approvals are signed with their time. Effectivity says from when the change applies | No place for the historical approval and implementation dates of a replayed change |

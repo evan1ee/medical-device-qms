@@ -27,7 +27,6 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: string }) 
     return () => { page.inert = false; wide.removeEventListener('change', widened); document.removeEventListener('keydown', close); };
   }, [open]);
   const here = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
-  /** Goes to a record by its number, such as DI-012. */
   const go = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget, number = String(new FormData(form).get('number') ?? '').trim().toUpperCase();

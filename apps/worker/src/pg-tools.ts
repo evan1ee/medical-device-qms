@@ -11,7 +11,6 @@ function connection(address: string): Record<string, string> {
   };
 }
 
-/** `PG_TOOLS` is the folder of pg_dump and pg_restore, if they are not in the usual place. They must not be older than the database. */
 async function run(program: 'pg_dump' | 'pg_restore', address: string, args: string[], file: { from: string } | { to: string }): Promise<void> {
   const child = spawn(process.env.PG_TOOLS ? `${process.env.PG_TOOLS}/${program}` : program, args, { env: { PATH: process.env.PATH, ...connection(address) }, stdio: ['pipe', 'pipe', 'pipe'] });
   let errors = '';
@@ -28,5 +27,4 @@ async function run(program: 'pg_dump' | 'pg_restore', address: string, args: str
 }
 
 export const dump = (address: string, schemas: string[], to: string) => run('pg_dump', address, ['--format=custom', '--no-owner', ...schemas.map((s) => `--schema="${s}"`)], { to });
-/** Everything or nothing. */
 export const load = (address: string, from: string) => run('pg_restore', address, ['--dbname', new URL(address).pathname.slice(1), '--no-owner', '--exit-on-error', '--single-transaction'], { from });

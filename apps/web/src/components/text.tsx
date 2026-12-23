@@ -25,7 +25,6 @@ export function TextView({ blocks, start = 1, newTab }: { blocks: TextBlock[]; s
 function Changes<T>({ before, now, keyOf, show }: { before: T[]; now: T[]; keyOf: (x: T) => string; show: (x: T) => ReactNode }) {
   return <>{compare(before, now, keyOf).map(({ kind, line }, i) => (kind === 'same' ? <div key={i}>{show(line)}</div> : kind === 'removed' ? <del key={i} className="line">{show(line)}</del> : <ins key={i} className="line">{show(line)}</ins>))}</>;
 }
-/** All texts of a document. With `before`, removed and added lines are marked. */
 export function TextChanges({ now, before, files }: { now: DocumentText[]; before?: DocumentText[] | undefined; files: PictureFile[] }) {
   const all = [...now, ...(before ?? []).filter((b) => !now.some((n) => n.blockId === b.blockId)).map((b) => ({ ...b, content: [] }))];
   if (all.length === 0) return <em>nothing written yet</em>;
@@ -57,7 +56,6 @@ function Shown({ table: { name, columns, rows } }: { table: Extract<Outline['par
     </div>
   );
 }
-/** The whole document in reading order, with the numbers of its headings. */
 export function DocumentView({ outline, title }: { outline: Outline; title: string }) {
   return (
     <article className="document">

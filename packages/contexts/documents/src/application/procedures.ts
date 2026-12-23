@@ -3,7 +3,6 @@ import { ControlledContent, ensure, revisionLabel, type Db, type ItemService, ty
 import { procedureProblems, type ActivityRule, type Procedure } from '../domain/procedure.ts';
 import { procedures } from '../infrastructure/schema.ts';
 
-/** Procedures and work instructions. Quality approves them like any other setting, because they decide what a change needs. */
 export class Procedures {
   readonly procedures: ControlledContent<Procedure>;
   readonly #items: ItemService;
@@ -22,7 +21,6 @@ export class Procedures {
     const same = (await this.procedures.list(db)).find((x) => x.item.id !== own && [x.open, x.released].some((r) => r && (r.content as unknown as Procedure).number.trim().toLowerCase() === number.trim().toLowerCase()));
     ensure(!same, `${number} already exists as ${same?.item.key}`);
   }
-  /** Only released revisions count. */
   async inForce(db: Db) {
     return (await this.procedures.list(db)).flatMap(({ item, released }) => (released ? [{ itemId: item.id, key: item.key, revisionId: released.id, label: revisionLabel(released.number), hash: released.contentHash, ...(released.content as unknown as Procedure) }] : []));
   }

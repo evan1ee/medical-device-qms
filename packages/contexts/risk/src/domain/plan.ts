@@ -4,7 +4,6 @@ import { missing, type Acceptability, type RiskPlan } from './types.ts';
 export type Rating = { severity: number | null; situation: number | null; harm: number | null };
 export type Evaluation = { probability: number; result: Exclude<Acceptability, ''> };
 
-/** Acceptability under one Risk Plan. Severity and probability of harm are its only inputs (RSK-3). Null if it cannot be determined. */
 export function evaluate(plan: RiskPlan, r: Rating): Evaluation | null {
   const fits = (level: number | null, levels: string[]): level is number => level !== null && Number.isInteger(level) && level >= 1 && level <= levels.length;
   if (!fits(r.severity, plan.severityLevels) || !fits(r.situation, plan.situationLevels) || !fits(r.harm, plan.harmLevels)) return null;

@@ -4,7 +4,6 @@ import { heading, sheets, type SheetName } from '../src/import/template.ts';
 export type Rows = Partial<Record<SheetName, Record<string, string | number | Date | boolean>[]>>;
 const source = { document: 'DHF-1', documentRevision: 'C', place: 'Table 1' };
 
-/** An import file with invented records. Missing source columns get a standard source. */
 export async function importFile(rows: Rows, titleRows = 0): Promise<Uint8Array<ArrayBuffer>> {
   const buffer = await writeExcelFile(sheets.map((s) => ({ sheet: s.name, data: [
     ...Array.from({ length: titleRows }, (_, i) => [{ value: `Title ${i + 1}` }]), s.columns.map((c) => ({ value: heading(c) })),

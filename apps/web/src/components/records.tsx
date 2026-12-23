@@ -106,7 +106,6 @@ function ReviewView({ r, names, people }: Shared & { r: Review }) {
     </>
   );
 }
-/** `items` holds the current records of every kind, in the order of `kinds`. */
 export function ReviewFields({ r, names, people, items }: Shared & { r?: Review; items: Listed[][] }) {
   const chosen = new Set(r?.reviewed.map((x) => x.revisionId)), listed = new Set<string>(), active = people.filter((p) => p.active || r?.participants.some((x) => x.userId === p.id) || r?.actions.some((a) => a.ownerId === p.id));
   const options = kinds.flatMap((k, i) => items[i]!.flatMap((c) => [c.open, c.released].flatMap((v) => (v ? [(listed.add(v.id), { id: v.id, text: `${c.item.key} ${v.label} (${label(v.status).toLowerCase()}): ${titleOf(k, v.content).slice(0, 80)}` })] : []))));

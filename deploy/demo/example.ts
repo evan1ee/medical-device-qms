@@ -20,7 +20,6 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const ada = await user('ada', 'Ada Author'), eva = await user('eva', 'Eva Engineer'), quinn = await user('quinn', 'Quinn Quality'), signers: Record<string, User> = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };
   const run = <T>(work: (tx: Tx) => Promise<T>, actor: User = ada) => s.uow.run(actor, work), read = s.uow.read.bind(s.uow);
 
-  // --- Signing, as on the screens ---
   const confirm = (who: User, subjectId: string, manifestHash: string, meaning: Parameters<Services['accounts']['confirmIdentity']>[2]['meaning'], approvalFunction: string | null) => s.accounts.confirmIdentity(who, { username: names.get(who.id)!, password: demoPassword }, { subjectId, manifestHash, meaning, approvalFunction });
   const approve = async (id: string) => {
     await s.packages.prepareAndSubmit(s.uow, ada, id);
@@ -32,7 +31,6 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const signRecord = async (recordId: string, who: User) => { const { record } = await read((d) => s.records.history(d, recordId)), v = await read((d) => s.records.latest(d, recordId)), confirmation = await confirm(who, v.id, v.contentHash, s.records.handler(record.type).meaning, null); await run((tx) => s.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation }), who); return record.key; };
   const link = (type: string, from: { revisionId: string }, to: { revisionId: string }, rationale: string) => run((tx) => s.trace.link(tx, { type, dependentRevisionId: from.revisionId, upstreamRevisionId: to.revisionId, rationale }));
 
-  // --- The released product ---
   const product = await run((tx) => s.product.products.create(tx, { name: 'Example tube holder', description: 'Holds an infusion tube at a bed rail. Invented for this demo.' })), productItemId = product.itemId;
   const part = (partNumber: string, name: string) => run((tx) => s.product.parts.create(tx, { productItemId, partNumber, name })), partA = await part('A-100', 'Part A'), partB = await part('B-200', 'Part B');
   const need = (statement: string, source: string) => run((tx) => s.design.userNeeds.create(tx, { productItemId, statement, source })), staysIn = await need('The tube must not slip out while the patient moves.', 'Interview 3'), staysOn = await need('The holder must stay on the bed rail when someone pulls the tube.', 'Interview 5');
@@ -51,12 +49,10 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const slotProtocol = await protocol('Slot width of Part A', 'Measure the slot of each sample with a caliper.'), clipProtocol = await protocol('Clip thickness of Part B', 'Measure the clip of each sample with a micrometer.');
   await link('checks', slotProtocol, slot, 'It measures the slot'); await link('checks', clipProtocol, clip, 'It measures the clip'); await pack('Protocols of the tube holder', 'baseline', slotProtocol, clipProtocol);
 
-  // --- Settings ---
   const qsp = await run((tx) => s.procedures.create(tx, changeProcedure)), wi = await run((tx) => s.procedures.create(tx, workInstruction));
   const questions = await run((tx) => s.changes.createQuestions(tx, { settings: 'Does it change only settings of this system?', administrative: 'Does it change only wording, with no effect on the product?', major: ['Could it affect safety or performance?', 'Does it change the intended use?'] }));
   await pack('Procedures and classification questions', 'settings', qsp, wi, questions);
 
-  // --- A change by people, up to the last signatures ---
   const why = 'Two clips broke in a trial with an invented prototype';
   const id = await run((tx) => s.changes.submit(tx, {
     title: 'Thicker clip on Part B', description: 'Clip thickness of Part B from 2.00 mm to 2.40 mm, tolerance ±0.10 mm as before', reason: why, origin: '', questionsRevisionId: questions.revisionId, answers: { settings: 'no', administrative: 'no', major: ['yes', 'no'] }, answersReason: 'The clip keeps the holder on the bed rail', plannedOn: day(60), responsibleId: ada.id,

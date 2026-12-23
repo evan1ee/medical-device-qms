@@ -25,7 +25,6 @@ export class AgentLibrary {
     this.#s = s; this.#db = db; this.#productItemId = at.productItemId; this.#changeRequestId = at.changeRequestId; this.#kinds = agentReads(s);
   }
 
-  /** By number, by part number or by drawing number. */
   async show(name: string, kind?: string): Promise<{ shown: Shown; item: Item; revision: Revision }> {
     const item = await this.find(name, kind), revision = found(await currentFor(this.#s, this.#db, item.id, this.#changeRequestId), item.key);
     return { shown: await this.#read(item, revision), item, revision };
@@ -64,7 +63,6 @@ export class AgentLibrary {
     for (const n of await this.#s.trace.neighbors(this.#db, itemId)) all.push({ record: n.item.key, kind: typeName(n.item.type), relation: n.relation, readable: await this.#mayRead(n.item) });
     return all;
   }
-  /** Links with their state. A suspect link needs a person's decision. */
   async links(itemId: string) {
     const { upstream, downstream } = await this.#s.trace.around(this.#db, itemId);
     return [...upstream, ...downstream].map((l) => ({ from: l.dependentKey, relation: l.type.replaceAll('_', ' '), to: l.upstreamKey, state: l.state === 'suspect' ? 'needs a check by a person' : 'confirmed by a person' }));
@@ -93,7 +91,6 @@ export class AgentLibrary {
     }
     return { records, notRead };
   }
-  /** Only the counts and outcomes that people signed. */
   async tested(itemIds: Set<string>) {
     const tests = [];
     for (const c of await this.#s.verification.coverage(this.#db)) if (itemIds.has(c.itemId)) { const now = (await this.#s.items.released(this.#db, c.itemId)) ?? (await this.#s.items.open(this.#db, c.itemId)); tests.push({ record: (await this.#s.items.item(this.#db, c.itemId)).key, test: c.key, state: `${c.signed ? c.outcome : 'not signed yet'}${c.approved ? ', approved as evidence' : ', not approved as evidence'}${c.testedHash === now?.contentHash ? '' : ', against an earlier version of the requirement'}` }); }
@@ -114,7 +111,6 @@ export async function currentFor(s: Services, db: Db, itemId: string, changeRequ
   return open && (!released || (changeRequestId !== null && (await s.changes.holderOf(db, itemId))?.id === changeRequestId)) ? open : released;
 }
 
-/** The kinds that a task can read, with structure and transfers. Conclusions about risk stay out. */
 function agentReads(s: Services): Reads {
   const { 'risk.control_conclusion': _, 'risk.evaluation': _e, ...reads } = allReads(s), keyOf = async (db: Db, id: string | null) => (id ? (await s.items.item(db, id)).key : null);
   return {

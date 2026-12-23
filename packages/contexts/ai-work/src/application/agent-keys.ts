@@ -23,7 +23,6 @@ export class AgentKeys {
   /** `isActive` says whether the account of the person who made a key may still be used. */
   constructor(agentTasks: AgentTasks, isActive: (db: Db, userId: string) => Promise<boolean>) { this.#tasks = agentTasks; this.#isActive = isActive; }
 
-  // --- For people ---
   /** Returns the key, which is never shown again. A new key ends the earlier one. */
   async make(tx: Tx, taskId: string): Promise<{ key: string; expiresAt: Date }> {
     await ensureAgentsAllowed(tx.db);
@@ -41,12 +40,10 @@ export class AgentKeys {
     await this.#tasks.endKeys(tx, taskId);
     await tx.audit({ action: 'key of the agent task ended', objectType: 'agent_task', objectId: taskId });
   }
-  /** The key in use, without the key itself. */
   async of(db: Db, taskId: string): Promise<KeyView | null> {
     return (await db.select({ madeByName: taskKeys.madeByName, expiresAt: taskKeys.expiresAt }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.taskId, taskId), valid())))[0] ?? null;
   }
 
-  // --- For the agent ---
   /** Who is calling. Null for a key that is unknown, ended or expired, or whose maker's account was deactivated. */
   async agent(db: Db, key: string): Promise<{ actor: AgentActor; type: string } | null> {
     const [row] = await db.select({ madeBy: taskKeys.madeBy, madeByName: taskKeys.madeByName, type: tasks.type }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));

@@ -1,4 +1,3 @@
-// Starts a throwaway S3-compatible server with object lock (Versity S3 Gateway).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

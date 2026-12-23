@@ -6,7 +6,6 @@ import type { Run, TextBlock } from './types.ts';
  * sign as it is. Only typing uses these signs; the text is stored in parts.
  */
 export type PictureFile = { id: string; key: string };
-/** Evidence files by number, from the list whose texts start with it. */
 export const pictureFiles = (files: { value: string; text: string; kind: string }[]) => files.filter((f) => f.kind === 'other').map((f) => ({ id: f.value, key: f.text.split(' ')[0]!, text: f.text }));
 export class TextError extends Error {}
 

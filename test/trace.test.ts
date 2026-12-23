@@ -5,7 +5,6 @@ let w: World;
 beforeAll(async () => { w = await createWorld(); });
 afterAll(() => w?.db.close());
 const cr = { path: 'minor', changeRequestRef: 'CR-1' } as const;
-/** A released upstream item with a released dependent item. */
 async function pair() {
   const up = await w.released(), down = await w.draft();
   const link = await w.link(down.revisionId, up.revisionId);

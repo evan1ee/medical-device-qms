@@ -66,7 +66,6 @@ export class AuditPackages {
     try { return (await this.#s.files.download(f.id)).bytes; } catch (e) { if (e instanceof DomainError) return e.message; throw e; }
   }
 
-  /** AUD-4: only what still matches its recorded hash. */
   async download(id: string): Promise<{ name: string; bytes: Uint8Array }> {
     const store = this.#needStore(), { row, changeRequest } = await this.#s.uow.read((db) => this.#s.changes.auditPackages.forDownload(db, id)), bytes = await store.get(id);
     if (sha256Of(bytes) !== row.sha256) throw new DomainError('this audit package no longer matches its recorded hash; tell the quality lead', { rule: 'AUD-4' });

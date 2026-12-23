@@ -35,7 +35,6 @@ export const designOutputs = design.table('design_outputs', {
   drawing: jsonb().$type<Drawing>(),
 }, (t) => [index('design_outputs_product').on(t.productItemId), index('design_outputs_part').on(t.partItemId)]);
 
-/** What manufacturing needs before it can make the released design. */
 export const transfers = design.table('transfers', {
   revisionId: uuid('revision_id').primaryKey(),
   productItemId: uuid('product_item_id').notNull(),

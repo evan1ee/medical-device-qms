@@ -111,7 +111,6 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env
     await expect(query(app.href, `update kernel.audit_entries set action = 'x'`)).rejects.toThrow('permission denied');
     await expect(query(app.href, `insert into kernel.nightly_runs (id, jobs) values (gen_random_uuid(), '[]')`)).rejects.toThrow('AUD-1');
     expect(await query(target, `select action from kernel.audit_entries order by id desc limit 1`)).toEqual([{ action: 'restored from a backup' }]);
-    // Never over existing data.
     expect(await command(['restore'], { RESTORE_DATABASE_URL: target, FILE_S3_BUCKET: 'restored' })).toMatchObject({ code: 1, output: expect.stringContaining('the database is not empty') });
   });
 
@@ -143,7 +142,6 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env
     expect(bad.output).toContain('EF-004: the backup has no files/');
     expect(bad.output).toContain(`audit trail, ${day(-1)}: sealed entries changed`);
 
-    // The first backup is still good. What was sealed later is named as lost, and sealing refuses to go on as if nothing was missing.
     const older = await emptyDatabase(), restored = await command(['restore', first!], { RESTORE_DATABASE_URL: older, FILE_S3_BUCKET: 'restored3' });
     expect(restored).toMatchObject({ code: 0, output: expect.stringContaining(`Entries sealed on ${day(1)} are newer than the backup and lost.`) });
     const pool = new pg.Pool({ connectionString: older });

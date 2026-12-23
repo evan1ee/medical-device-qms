@@ -37,7 +37,6 @@ export const tasks = aiWork.table('tasks', {
   finishedAt: at('finished_at'),
 });
 
-/** The exact revisions in a snapshot. */
 export const taskRecords = aiWork.table('task_records', {
   taskId: uuid('task_id').notNull().references(() => tasks.id),
   key: text().notNull(),
@@ -74,7 +73,6 @@ export const proposals = aiWork.table('proposals', {
 export type DecisionKind = 'accepted' | 'edited' | 'rejected';
 export const decisions = aiWork.table('decisions', {
   taskId: uuid('task_id').notNull().references(() => proposals.taskId),
-  /** The position in the proposal, starting at 1. */
   suggestion: integer().notNull(),
   decision: text().$type<DecisionKind>().notNull(),
   /** Why it was rejected. For a possible gap, also why it is one. */
@@ -102,7 +100,6 @@ export const gapSolutions = aiWork.table('gap_solutions', {
   solvedAt: at('solved_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.taskId, t.suggestion] }), foreignKey({ columns: [t.taskId, t.suggestion], foreignColumns: [decisions.taskId, decisions.suggestion] })]);
 
-/** AI help that a person used outside a task. It can change only while the revision is a draft, so approvers see a fixed list. */
 export const aiHelp = aiWork.table('ai_help', {
   id: uuid().primaryKey(),
   revisionId: uuid('revision_id').notNull(),
@@ -162,7 +159,6 @@ export const assignmentCalls = aiWork.table('assignment_calls', {
   /** Why it was refused or failed. */
   message: text().notNull(),
   reads: jsonb().$type<ReadRecord[]>().notNull(),
-  /** Numbers of what it made or changed. */
   wrote: jsonb().$type<string[]>().notNull(),
   at: at('at').notNull().defaultNow(),
 }, (t) => [index('assignment_calls_assignment').on(t.assignmentId)]);
@@ -185,7 +181,6 @@ export const preparedRecords = aiWork.table('prepared_records', {
   assignmentId: uuid('assignment_id').notNull().references(() => assignments.id),
   number: integer().notNull(),
   kind: text().notNull(),
-  /** The record it would change. Empty for a new one. */
   targetItemId: uuid('target_item_id'),
   /** The exact revision and content the agent worked from. */
   baseRevisionId: uuid('base_revision_id'),
@@ -219,7 +214,6 @@ export const preparedDecisions = aiWork.table('prepared_decisions', {
   decidedAt: at('decided_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.assignmentId, t.number] }), index('prepared_decisions_revision').on(t.revisionId), foreignKey({ columns: [t.assignmentId, t.number], foreignColumns: [preparedRecords.assignmentId, preparedRecords.number] })]);
 
-/** What people decided about the assignment as a whole, and what they told the agent. */
 export const assignmentReviews = aiWork.table('assignment_reviews', {
   assignmentId: uuid('assignment_id').notNull().references(() => assignments.id),
   number: integer().notNull(),

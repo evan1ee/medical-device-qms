@@ -11,7 +11,6 @@ const results = { acceptable: 'Acceptable', not_acceptable: 'Not acceptable', ''
 const controlTypes = { design: 'Safe by design', protective: 'Protective measure', information: 'Information for safety' };
 const named = (s: ShownRevision) => `${s.key}\nrevision ${s.label}`, paragraph = (...parts: string[]) => parts.filter((p) => p.trim()).join('\n');
 
-/** The tables of a risk management report. Each shows every current record of the product. */
 export function riskTables({ items, trace, evidence, risk }: { items: ItemService; trace: TraceService; evidence: EvidenceService; risk: RiskManagement }): DocumentTable[] {
   async function rowsOf<C extends Content>(db: Db, kind: ControlledContent<C>, { packageId }: Of, belongs: (content: C) => boolean): Promise<Row<C>[]> {
     return (await kind.list(db)).flatMap((r) => {
