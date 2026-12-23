@@ -119,7 +119,26 @@ Agent output is preserved, not reproducible. Validation relies on human review a
 
 ### Real data and agents (OD-7)
 
-**The MVP and demo use invented data only with agents.** An installation for official records refuses all agent work (AIW-9). A test installation allows it, but the system can't tell whether data is invented. The project owner also chose these rules for later. They apply once the open points of [OD-7](../open-decisions.md) are settled:
+**The MVP and demo use invented data only with agents.** An installation for official records refuses all agent work (AIW-9). A test installation allows it, but the system can't tell whether data is invented.
+
+**Policy for later,** set by the project owner on 2026-12-23:
+
+> AI agents are permitted to process real QMS data only when explicitly authorized for a defined business purpose, data scope, user, and approved AI service. Access must be limited, auditable, revocable, and subject to human review. Personal data and unauthorized records must never be disclosed.
+
+What the QMS does today, and what is missing before AIW-9 can be replaced:
+
+| Requirement | Today | Missing |
+|---|---|---|
+| **Purpose** | Each task and assignment states its objective | An authorization that names the purpose |
+| **Data scope** | One product, or the chosen records | A limit to authorized products |
+| **User** | Anyone who may edit | A list of authorized people |
+| **Approved AI service** | The agent only declares what it is | An approved service in the authorization. The QMS can't prove which service is behind a key |
+| **Limited, revocable** | A key per task or assignment, for 24 hours, that can be ended | Withdrawing an authorization, which must also end its keys |
+| **Auditable** | Handovers of a task and every call on an assignment are logged | – |
+| **Human review** | People decide on everything an agent prepares | – |
+| **Personal data** | Marked records are always blocked (AIW-7) | The mark depends on people. The QMS can't find personal data itself |
+
+The first authorization follows these choices of the project owner, once the open points of [OD-7](../open-decisions.md) are settled:
 
 | Point | Rule |
 |---|---|
