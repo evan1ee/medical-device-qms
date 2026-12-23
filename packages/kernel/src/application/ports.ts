@@ -3,6 +3,11 @@ import type { Json } from '../domain/hash.ts';
 import type { RecordMeaning } from '../domain/record.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
+/**
+ * Links come in one fixed order, so that whatever is built from them is the same each time. A manifest is 'as signed' instead:
+ * it keeps the order of the database, on which the hashes of existing signatures rest.
+ */
+export type LinkOrder = 'fixed' | 'as signed';
 export type Fact = { label: string; value: string };
 /** Tells the approval policy which approvers content needs. */
 export type ApprovalClass = 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'settings';
@@ -15,6 +20,8 @@ export interface ItemTypeHandler {
   shownClasses?(db: Db, revisionId: string): Promise<ApprovalClass[]>;
   /** Returns the complete controlled content of one revision. */
   loadContent(db: Db, revisionId: string): Promise<Json>;
+  /** Reads the content of many revisions at once, on a view that remembers it. */
+  preload?(db: Db, revisionIds: string[]): Promise<void>;
   /** Copies content into a new draft revision. */
   copyContent(tx: Tx, fromRevisionId: string, toRevisionId: string): Promise<void>;
   /** Returns readable problems that block release. */

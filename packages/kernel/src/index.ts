@@ -24,6 +24,7 @@ export * from './application/imports.ts';
 export * from './application/digest.ts';
 export * from './application/nightly-runs.ts';
 export * from './infrastructure/unit-of-work.ts';
+export * from './infrastructure/read-cache.ts';
 export * from './infrastructure/s3-digest-store.ts';
 export * from './infrastructure/s3-file-store.ts';
 export * from './infrastructure/clamav.ts';

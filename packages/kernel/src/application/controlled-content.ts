@@ -1,7 +1,8 @@
-import { asc, eq, getTableColumns } from 'drizzle-orm';
+import { asc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { ensure, found } from '../domain/errors.ts';
 import type { Json } from '../domain/hash.ts';
+import { rowsBy } from '../infrastructure/read-cache.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 import type { ItemService } from './items.ts';
 import type { Fact, ItemTypeHandler } from './ports.ts';
@@ -106,11 +107,18 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   }
 
   async load(db: Db, revisionId: string): Promise<C> {
-    const [row] = await db.select().from(this.#table).where(eq(this.#revisionId, revisionId));
-    const { revisionId: _, ...content } = found(row, 'content') as Content;
+    const { own, rows } = await this.#read(db, [revisionId]);
+    const { revisionId: _, ...content } = { ...found(own.get(revisionId)![0], 'content') };
     for (const field of this.#addedLater) if (content[field] === null) delete content[field];
-    if (this.#rows) content[this.#rows.field] = (await db.select().from(this.#rows.table).where(eq(columnOf(this.#rows.table, 'revisionId'), revisionId)).orderBy(asc(columnOf(this.#rows.table, 'position')))).map(({ revisionId: _r, position: _p, ...entry }) => entry as Content);
-    return content as C;
+    if (rows) content[this.#rows!.field] = rows.get(revisionId)!.map(({ revisionId: _r, position: _p, ...entry }) => entry as Content);
+    return structuredClone(content) as C;
+  }
+  async preload(db: Db, revisionIds: string[]): Promise<void> { await this.#read(db, revisionIds); }
+  async #read(db: Db, revisionIds: string[]) {
+    const table = this.#rows?.table;
+    const own = await rowsBy(db, `content ${this.type}`, revisionIds, async (ids) => (await db.select().from(this.#table).where(inArray(this.#revisionId, ids))) as Content[], (r) => r.revisionId as string);
+    const rows = table && await rowsBy(db, `rows ${this.type}`, revisionIds, async (ids) => (await db.select().from(table).where(inArray(columnOf(table, 'revisionId'), ids)).orderBy(asc(columnOf(table, 'position')))) as Content[], (r) => r.revisionId as string);
+    return { own, rows };
   }
   async #insert(tx: Tx, revisionId: string, content: C) { await tx.db.insert(this.#table).values({ ...this.#own(content), revisionId } as never); await this.#writeRows(tx, revisionId, content); }
   async #writeRows(tx: Tx, revisionId: string, content: C): Promise<void> {

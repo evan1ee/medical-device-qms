@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { getTableName, inArray } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
-import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
+import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
 import { planProblems, sameBasis, type AssessmentRef, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
 import type { FollowUpAction } from '../domain/closing.ts';
 import { plans } from '../infrastructure/schema.ts';
@@ -16,9 +16,18 @@ type BasisOf = (db: Db, changeRequestId: string) => Promise<Basis | null>;
 type AssessmentOf = (db: Db, changeRequestId: string) => Promise<AssessmentRef | string | null>;
 const hashOf = ({ firstView: _, ...plan }: Plan): string => contentHash(plan);
 
+type OfRequest = PgTable & { revisionId: AnyPgColumn; changeRequestId: AnyPgColumn };
+const revisionsFor = (db: Db, table: OfRequest, changeRequestIds: string[]) => rowsBy(db, getTableName(table), changeRequestIds,
+  async (ids) => (await db.select({ id: table.revisionId, request: table.changeRequestId }).from(table).where(inArray(table.changeRequestId, ids))) as { id: string; request: string }[], (r) => r.request);
+
+/** Reads at once which records of this kind belong to these requests. */
+export async function preloadRecords(db: Db, items: ItemService, table: OfRequest, changeRequestIds: string[]): Promise<void> {
+  await items.preloadRevisions(db, [...(await revisionsFor(db, table, changeRequestIds)).values()].flat().map((r) => r.id));
+}
+
 /** The one record of this kind that belongs to a request, unless its only draft was discarded. */
-export async function findRecord(db: Db, items: ItemService, table: PgTable & { revisionId: AnyPgColumn; changeRequestId: AnyPgColumn }, changeRequestId: string) {
-  for (const { id } of (await db.select({ id: table.revisionId }).from(table).where(eq(table.changeRequestId, changeRequestId))) as { id: string }[]) {
+export async function findRecord(db: Db, items: ItemService, table: OfRequest, changeRequestId: string) {
+  for (const { id } of (await revisionsFor(db, table, [changeRequestId])).get(changeRequestId)!) {
     const { itemId } = await items.revision(db, id), item = await items.item(db, itemId), draft = await items.open(db, itemId), released = await items.released(db, itemId);
     if (draft || released) return { item, draft, released };
   }
@@ -42,6 +51,7 @@ export class ChangePlans {
     });
   }
 
+  preload(db: Db, changeRequestIds: string[]) { return preloadRecords(db, this.#items, plans, changeRequestIds); }
   /** The plan of a request, unless its only draft was discarded. */
   find(db: Db, changeRequestId: string) { return findRecord(db, this.#items, plans, changeRequestId); }
   /** CHG-8: the plan that Gate 1 approved for the request as it is now. A new decision or merged request ends it. */

@@ -1,14 +1,15 @@
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { OldRatings } from '../domain/import.ts';
 import { imports, importSources, itemRevisions } from '../infrastructure/schema.ts';
+import { rowsBy } from '../infrastructure/read-cache.ts';
 import type { Db } from '../infrastructure/unit-of-work.ts';
 
 export type Source = Awaited<ReturnType<typeof sourcesOf>> extends Map<string, infer S> ? S : never;
 
 /** Where these revisions were imported from, for those that were. */
 export async function sourcesOf(db: Db, revisionIds: string[]) {
-  const rows = revisionIds.length === 0 ? [] : await db.select({ source: importSources, importKey: imports.key, currentHash: itemRevisions.contentHash }).from(importSources)
-    .innerJoin(imports, eq(imports.id, importSources.importId)).innerJoin(itemRevisions, eq(itemRevisions.id, importSources.revisionId)).where(inArray(importSources.revisionId, revisionIds));
+  const rows = [...(await rowsBy(db, 'source', revisionIds, (ids) => db.select({ source: importSources, importKey: imports.key, currentHash: itemRevisions.contentHash }).from(importSources)
+    .innerJoin(imports, eq(imports.id, importSources.importId)).innerJoin(itemRevisions, eq(itemRevisions.id, importSources.revisionId)).where(inArray(importSources.revisionId, ids)), (r) => r.source.revisionId)).values()].flat();
   return new Map(rows.map(({ source: { revisionId, contentHash, ...source }, importKey, currentHash }) => [revisionId, { ...source, importKey, changed: contentHash !== currentHash }]));
 }
 /** The number each item had before it was imported. */

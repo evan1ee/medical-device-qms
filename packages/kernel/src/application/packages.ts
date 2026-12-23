@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { correctionProblems } from '../domain/correction.ts';
 import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type PackageMeaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
 import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
+import { once, remembering } from '../infrastructure/read-cache.ts';
 import { userId, type Actor, type Db, type Tx, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
 import type { EvidenceService } from './evidence.ts';
 import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
@@ -201,8 +202,8 @@ export class PackageService {
     if (pkg.signedManifest) return { manifest: pkg.signedManifest, hash: contentHash(pkg.signedManifest) };
     const entries = await this.#entries(db, packageId), frozen = new Map<string, Json>();
     for (const { entry, item, revision } of entries) { const fixed = entry.action === 'release' ? await this.#items.handler(item.type).frozen?.(db, revision.id) : null; if (fixed) frozen.set(revision.id, fixed); }
-    const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
-    const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) }, new Map(), 'as signed');
+    const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) }, 'as signed');
     const sources = await sourcesOf(db, entries.map((e) => e.revision.id));
     const sourceOf = (revisionId: string) => { const s = sources.get(revisionId); return s && { importKey: s.importKey, oldNumber: s.oldNumber, document: s.document, documentRevision: s.documentRevision, place: s.place, oldRatings: s.oldRatings }; };
     const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
@@ -220,17 +221,20 @@ export class PackageService {
     return { manifest, hash: contentHash(manifest) };
   }
 
-  async list(db: Db): Promise<Omit<Package, 'signedManifest'>[]> { return (await db.select().from(packages).orderBy(desc(packages.number))).map(({ signedManifest: _, ...p }) => p); }
+  async list(db: Db): Promise<Omit<Package, 'signedManifest'>[]> {
+    return (await once(db, 'packages', async () => db.select().from(packages).orderBy(desc(packages.number)))).map(({ signedManifest: _, ...p }) => p);
+  }
 
   /** What a signer reads: full content of every entry, the release it replaces, and its links. */
   async contents(db: Db, packageId: string) {
     const entries = await this.#entries(db, packageId);
+    await this.#preload(db, entries);
     const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
     const sources = await sourcesOf(db, entries.map((e) => e.revision.id)), result = [];
+    const earlier = entries.length ? await db.select().from(itemRevisions).where(and(inArray(itemRevisions.itemId, entries.map((e) => e.item.id)), isNotNull(itemRevisions.releasedAt))).orderBy(desc(itemRevisions.number)) : [];
     for (const { entry, item, revision } of entries) {
       const handler = this.#items.handler(item.type);
-      const [previous] = entry.action === 'withdraw' ? [] : await db.select().from(itemRevisions)
-        .where(and(eq(itemRevisions.itemId, item.id), lt(itemRevisions.number, revision.number), isNotNull(itemRevisions.releasedAt))).orderBy(desc(itemRevisions.number)).limit(1);
+      const previous = entry.action === 'withdraw' ? undefined : earlier.find((r) => r.itemId === item.id && r.number < revision.number);
       result.push({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, label: revisionLabel(revision.number), content: await handler.loadContent(db, revision.id), facts: (await handler.facts?.(db, revision.id)) ?? [],
         previous: previous ? { label: revisionLabel(previous.number), content: await handler.loadContent(db, previous.id) } : null,
@@ -242,6 +246,7 @@ export class PackageService {
 
   async view(db: Db, packageId: string) {
     const pkg = await this.package(db, packageId), { signedManifest: _, ...details } = pkg;
+    await this.#preload(db, await this.#entries(db, packageId));
     const { manifest, hash } = await this.manifest(db, packageId);
     const facts = await this.#facts(db, pkg);
     const all = await db.select().from(signatures).where(eq(signatures.packageId, packageId)).orderBy(signatures.signedAt);
@@ -253,8 +258,9 @@ export class PackageService {
   }
 
   /** Everything except approvals that would block release. */
-  async releaseProblems(db: Db, pkg: Package): Promise<string[]> {
-    const entries = await this.#entries(db, pkg.id);
+  async releaseProblems(database: Db, pkg: Package): Promise<string[]> {
+    const db = remembering(database), entries = await this.#entries(db, pkg.id); // The check writes nothing, so it reads each row once.
+    await this.#preload(db, entries);
     const facts: PackageEntryFacts[] = [];
     for (const { entry, item } of entries) facts.push({ key: item.key, action: entry.action, previouslyReleased: (await this.#items.released(db, item.id)) !== undefined, approvalClass: this.#items.handler(item.type).approvalClass });
     const problems = packageContentProblems(pkg.kind, pkg.changeRequestId !== null, facts);
@@ -319,6 +325,8 @@ export class PackageService {
     }
     return problems;
   }
+  /** Reads at once what the entries are then looked at for one by one. */
+  #preload(db: Db, entries: Entry[]) { return this.#items.preload(db, entries.map((e) => ({ itemId: e.item.id, revisionId: e.revision.id, type: e.item.type }))); }
   async #open(db: Db, packageId: string): Promise<Package> {
     const pkg = await this.package(db, packageId);
     ensure(pkg.status === 'open', 'the package is not open for changes', 'SIG-2');

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
-import { contentHash, ensure, findByNumber, found, revisionLabel, userId, type Db, type ItemService, type TraceService, type Tx } from '@qms/kernel';
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { contentHash, ensure, findByNumber, found, revisionLabel, rowsBy, userId, type Db, type ItemService, type TraceService, type Tx } from '@qms/kernel';
 import { assess, confirmationProblems, openQuestions, unfinished, type Activity, type ActivityDecision, type Facts, type FactAnswer, type NextRecord, type Outcome, type Rules, type ScopeRecord } from '../domain/assessment.ts';
 import type { AssessmentRef } from '../domain/plan.ts';
 import { activityOutcomes, assessments, changeRequests, type Confirmed } from '../infrastructure/schema.ts';
@@ -137,7 +137,10 @@ export class ChangeAssessments {
     return [...new Map(all.map((o) => [o.activity, { activity: o.activity, text: o.text, evidence: o.evidence, byName: o.recordedByName, at: o.recordedAt }])).values()];
   }
   async #openOf(db: Db, id: string): Promise<Row | undefined> { return (await db.select().from(assessments).where(eq(assessments.changeRequestId, id)).orderBy(desc(assessments.number)).limit(1)).find((r) => !r.confirmedAt); }
-  async #confirmedRow(db: Db, id: string): Promise<Row | undefined> { return (await db.select().from(assessments).where(and(eq(assessments.changeRequestId, id), isNotNull(assessments.confirmedAt))).orderBy(desc(assessments.number)).limit(1))[0]; }
+  async #confirmedRow(db: Db, id: string): Promise<Row | undefined> { return (await this.#confirmedRows(db, [id])).get(id)![0]; }
+  #confirmedRows(db: Db, ids: string[]) { return rowsBy(db, 'confirmed assessments', ids, (of) => db.select().from(assessments).where(and(inArray(assessments.changeRequestId, of), isNotNull(assessments.confirmedAt))).orderBy(desc(assessments.number)), (a) => a.changeRequestId); }
+  /** Reads at once what a plan asks about each of these requests. */
+  async preload(db: Db, ids: string[]): Promise<void> { await this.#confirmedRows(db, ids); }
   /** Starts from the last confirmed one, whose answers still count while the procedure is the same. */
   async #openRow(tx: Tx, changeRequestId: string): Promise<Row> {
     const open = await this.#openOf(tx.db, changeRequestId); if (open) return open;
