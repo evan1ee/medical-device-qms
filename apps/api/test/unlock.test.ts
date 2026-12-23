@@ -12,19 +12,19 @@ afterAll(() => db?.close());
 const unlock = (...args: string[]) => new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/unlock.ts'), ...args],
   { env: { ...process.env, DATABASE_URL: (db.app as unknown as { options: { connectionString: string } }).options.connectionString } }, (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })));
 
-test('ACC-1: the command on the server unlocks one IT Admin, only when all are locked out, and leaves a trace', async () => {
+test('ACC-1: the command on the server unlocks one IT Admin, only when all are locked out, and leaves a trace', { timeout: 60_000 }, async () => { // It starts the command eight times and checks many passwords, which are slow on purpose.
   const setup: Actor = { kind: 'system', name: 'test setup' }, make = (username: string, systemAdministrator: boolean) => accounts.createUser(setup, { username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator });
   const ada = await make('ada', true), ben = await make('ben', true), gone = await make('gone', true); await make('eva', false);
-  for (const name of ['ada', 'ben', 'eva', 'gone']) await accounts.changePassword(name, 'temporary-password', `${name}-own-password`);
+  await Promise.all(['ada', 'ben', 'eva', 'gone'].map((name) => accounts.changePassword(name, 'temporary-password', `${name}-own-password`)));
   await accounts.deactivate({ kind: 'user', id: ada, name: 'Full ada' }, gone, 'left'); // An account that is gone cannot help, so it doesn't count.
   const { token } = await accounts.signIn('ada', 'ada-own-password');
   const lock = async (name: string) => { for (let i = 0; i < signInRules.maxFailedAttempts; i++) await accounts.signIn(name, 'wrong').catch(() => {}); };
   const reason = 'Run by IT, all IT Admins locked out';
 
-  await lock('ada'); await lock('eva');
+  await Promise.all([lock('ada'), lock('eva')]);
   expect(await unlock('ada', reason)).toMatchObject({ code: 1, output: expect.stringContaining('Full ben is not locked out') });
   await lock('ben');
-  for (const [name, why, answer] of [['eva', reason, 'no active IT Admin'], ['gone', reason, 'no active IT Admin'], ['nobody', reason, 'no active IT Admin'], ['ada', ' ', 'a reason is required']] as const) expect(await unlock(name, why)).toMatchObject({ code: 1, output: expect.stringContaining(answer) });
+  await Promise.all(([['eva', reason, 'no active IT Admin'], ['gone', reason, 'no active IT Admin'], ['nobody', reason, 'no active IT Admin'], ['ada', ' ', 'a reason is required']] as const).map(async ([name, why, answer]) => expect(await unlock(name, why)).toMatchObject({ code: 1, output: expect.stringContaining(answer) })));
   expect(await unlock('ada')).toMatchObject({ code: 1, output: expect.stringContaining('usage') });
 
   const done = await unlock('Ada', reason), password = done.output.trim().split('\n').at(-1)!;
