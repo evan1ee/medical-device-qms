@@ -12,6 +12,7 @@ npm run check
 ## Running the API
 
 For the cloud trial, follow the [installation guide](installation.md) instead.
+To show the system with invented data, use the [demo](demo.md).
 
 1. Build with `npm run build`.
 2. Create the tables using the database owner's account:

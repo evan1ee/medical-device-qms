@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
+import { AgentsOff } from '../../../../components/ai-work.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kinds, label, settings, taskTitle, titleOf } from '../../../../lib/kinds.ts';
-import type { AgentTask, Listed, PlanView, Revision } from '../../../../lib/types.ts';
+import type { AgentTask, Listed, Me, PlanView, Revision } from '../../../../lib/types.ts';
 import { createTask } from '../../../actions.ts';
 
 /** First the product, then the records of that product. */
 export default async function NewTask({ searchParams }: { searchParams: Promise<{ product?: string; from?: string; change?: string; check?: string }> }) {
+  if (!(await get<Me>('me')).testInstallation) return <><h1>New AI task</h1><section><AgentsOff /></section></>;
   const { product, from, change, check } = await searchParams;
   const [instructions, products, earlier] = await Promise.all([get<Listed[]>('task-instructions'), get<Listed[]>('products'), from ? get<AgentTask>(`agent-tasks/${encodeURIComponent(from)}`) : null]);
   const changeRequestId = earlier?.changeRequestId ?? change, checked = earlier?.type === 'check_traceability' ? earlier.productItemId! : check, type = changeRequestId ? 'propose_change_impacts' : checked ? 'check_traceability' : 'draft_design_inputs';

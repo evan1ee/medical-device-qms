@@ -13,6 +13,9 @@ const states: Record<string, [text: string, look: string]> = {
 };
 export const TaskBadge = ({ code }: { code: string }) => <span className={`badge ${states[code]?.[1] ?? ''}`}>{states[code]?.[0] ?? code}</span>;
 const planFields: Record<string, Field[]> = { 'Change Plan': planTexts.map(([name, label]) => ({ name, label, input: 'long' })) };
+/** Shown instead of a way to start agent work (AIW-9). */
+export const AgentsOff = () => <p className="soft">Agents work only on a test installation, because the company has not yet settled its rules for giving them real data.</p>;
+
 /** The fields of a record as people know them, in the order of its form. The database does not keep an order. */
 export function namedFields(kindName: string, content: Fields): { name: string; label: string; value: string | null }[] {
   const fields = [suggestedImpact, suggestedGap, ...kinds].find((k) => k.one === kindName)?.fields ?? planFields[kindName] ?? [], at = (name: string) => { const i = fields.findIndex((f) => f.name === name); return i < 0 ? fields.length : i; };

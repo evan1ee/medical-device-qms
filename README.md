@@ -20,6 +20,7 @@ An AI-assisted quality management system for one medical device company. People 
 | In what order, and how is it validated? | [Roadmap](docs/roadmap.md), [Validation](docs/validation.md) |
 | How do I run and test it? | [Development](docs/development.md) |
 | How is the trial installed, backed up and restored? | [Installation](docs/installation.md) |
+| How do I show it to others? | [Demo](docs/demo.md) |
 | What did the risk spikes show? | [Spike results](spikes/README.md) |
 | Why was it decided this way? | [Decision records](docs/adr/README.md) |
 | What is still undecided? | [Open decisions](docs/open-decisions.md) |
