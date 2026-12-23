@@ -15,7 +15,8 @@ export function AgentKey({ taskId, name, again, assignment }: { taskId: string; 
           <p><strong>This key is shown only once.</strong> {assignment ? 'Anyone who has it can read the records of this product and prepare work in your name.' : 'Anyone who has it can read this task and answer it.'}</p>
           <ol>
             <li>In an empty folder on your computer, connect Claude Code:<pre>{`claude mcp add --transport http ${name} ${state.made.address} --header "Authorization: Bearer ${state.made.key}"`}</pre></li>
-            <li>Start <code>claude</code> in the same folder and ask:<pre>{assignment ? askAssignment : ask}</pre></li>
+            <li>In the same folder, start it with permission to use only this connection:<pre>{`claude --allowedTools "mcp__${name}"`}</pre></li>
+            <li>Ask it:<pre>{assignment ? askAssignment : ask}</pre></li>
             <li>Reload this page when it is finished. Then disconnect it:<pre>{`claude mcp remove ${name}`}</pre></li>
           </ol>
         </div>

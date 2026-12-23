@@ -4,7 +4,7 @@ The demo shows two things with an invented product, in about 15 minutes: an agen
 
 ## Start
 
-You need Docker with Compose, a signed-in Claude Code and this repository. Ports 3000 and 3001 must be free. The first start builds the program, which takes several minutes and needs the internet, so do it before the day.
+You need Docker with Compose, a signed-in Claude Code and this repository. Ports 3000 and 3001 must be free. The first start builds the program, which takes several minutes and needs the internet, so do it before the day. Start Claude Code once before the day too, so that its first questions are done.
 
 ```bash
 docker compose -f deploy/demo/compose.yaml up --build --detach
@@ -18,7 +18,7 @@ Open <http://localhost:3000> in Chrome or Firefox. The password is `demo-passwor
 | `eva` | Eva Engineer | Approves for Engineering, Risk and Regulatory |
 | `quinn` | Quinn Quality | Decides at triage, approves for Quality, releases |
 
-Use a separate browser profile or private window for each person, so that all three stay signed in.
+Use a separate browser profile for each person, so that all three stay signed in. Private windows of one browser share their sign-in.
 
 ## Part 1: the agent prepares a change
 
@@ -27,14 +27,22 @@ Use a separate browser profile or private window for each person, so that all th
 
    As the first assessment, write:
    > The drawing of Part A and its requirement change. The tube may be harder to insert, so risk has to be checked.
-2. Press **Make key**. Follow the three steps on the page in an empty folder. When Claude Code asks whether it may use the QMS tools, allow them for this session.
+2. Press **Make key** and follow the steps on the page, in an empty folder. Start Claude Code with the command shown there. Without it, Claude Code asks again for each of about twenty tools.
 3. The agent works for one to two minutes. Show **Procedures** and QP-001 meanwhile: a person wrote these rules, and the agent follows them.
-4. Reload the assignment. The agent asks for the next revision of the drawing, because no record states it. Answer `C` and tell Claude Code to go on.
+4. Reload the assignment. The agent asks for what no record states. Answer on the page, then write "I answered your questions. Go on." in Claude Code. It needs up to another minute. These answers fit what it asked in rehearsals:
+
+   | It asks about | Answer |
+   |---|---|
+   | The next revision of drawing D-100 | C |
+   | The trial, the slot that was measured or the nominal width | The slot of the prototype measured 10.08 mm. The nominal width stays at 10.00 mm. |
+   | Samples and measuring equipment | Three samples as before. Engineering checks before the test whether the caliper is good enough. |
+   | Anything else | Not known. Leave it open for the reviewer. |
+
 5. Open the Change Request that it prepared. **Ada** checks the text, answers the classification questions, fills in what is missing and presses **Submit**.
 6. **Quinn** opens the request and accepts it on the major path.
-7. **Ada** returns to the assignment, opens a prepared record, corrects it if needed and accepts it. Only now does a draft exist.
+7. **Ada** returns to the assignment, opens the prepared design input DI-001 that is still marked **Open**, corrects it if needed and accepts it. Only now does a draft exist. Versions that the agent replaced after the answers stay in the list.
 
-What to point out: the agent asks instead of inventing, every value names its source, and nothing was submitted, accepted or signed by it. **Everything the agent did** lists each step. The agent's words differ each time. It may ask something else, or more.
+What to point out: the agent asks instead of inventing, every value names its source or is marked as having none, and nothing was submitted, accepted or signed by it. **Everything the agent did** lists each step. It often remarks that a tighter tolerance alone may not stop the slipping. It may also report that DT-001 and DI-002 don't match: DT-001 belongs to CR-001, which isn't released yet. Its words differ each time.
 
 ## Part 2: people release a change
 
