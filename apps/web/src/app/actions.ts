@@ -6,7 +6,7 @@ import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
 import { kindBySlug, suggestedKind, type Kind } from '../lib/kinds.ts';
 import { lookups } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
-import type { AgentTask, Content, Preview, Problem } from '../lib/types.ts';
+import type { AgentTask, Assignment, Content, Preview, Problem, Procedure } from '../lib/types.ts';
 
 export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number; password?: { name: string; value: string } };
 type Data = FormData;
@@ -70,6 +70,8 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
       case 'drawing': return [f.name, value ? JSON.parse(value) : null]; // The API checks it.
       case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
       case 'texts': { const bodies = d.getAll('textBody').map(String); return [f.name, d.getAll('textPlace').map((blockId, i) => ({ blockId: String(blockId), content: typedText(bodies[i]!, pictures) }))]; }
+      case 'bom lines': return [f.name, rows(d, 'part', 'quantity', 'unit', 'lineNote').map(([partItemId, quantity, unit, note]) => ({ partItemId: partItemId!, quantity: quantity!.replace(',', '.'), unit: unit!, note: note! }))];
+      case 'procedure': case 'with the procedure': return [f.name, JSON.parse(value || '[]') as Procedure['sections']]; // The API checks it.
       case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
       case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
@@ -79,7 +81,7 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
     }
   }));
 }
-const kindOf = (d: Data) => { const kind = kindBySlug(text(d, 'kind')); if (!kind) throw new Refusal('Unknown kind of record.'); return kind; };
+const kindOf = (d: Data) => { const kind = kindBySlug(text(d, 'recordKind')); if (!kind) throw new Refusal('Unknown kind of record.'); return kind; };
 
 export async function createRecord(_: FormState, d: Data) {
   return attempt(async () => { const kind = kindOf(d); return `/items/${(await api<{ itemId: string }>('POST', kind.slug, await contentFrom(kind, d))).itemId}`; });
@@ -103,10 +105,23 @@ export async function createPackage(_: FormState, d: Data) { return attempt(asyn
 const request = (d: Data) => ({
   ...Object.fromEntries(['title', 'description', 'reason', 'origin', 'replayOf', 'questionsRevisionId'].map((f) => [f, text(d, f)])),
   answers: { settings: d.get('settings'), administrative: d.get('administrative'), major: Array.from({ length: Number(text(d, 'majorQuestions')) }, (_, i) => d.get(`major-${i}`)) },
+  answersReason: text(d, 'answersReason'), plannedOn: text(d, 'plannedOn') || null, responsibleId: text(d, 'responsibleId') || null,
+  affected: d.getAll('affected').map(String).flatMap((value, i) => { const [itemId, revisionId] = value.split('|'), decision = String(d.getAll('affectedDecision')[i]); return itemId && decision ? [{ itemId, revisionId: String(d.get(`affected-now-${itemId}`) ?? revisionId), changes: decision === 'changes', note: String(d.getAll('affectedNote')[i] ?? '') }] : []; }),
 });
 const step = (d: Data, name: string) => `change-requests/${text(d, 'requestId')}/${name}`;
 export async function submitRequest(_: FormState, d: Data) { return attempt(async () => `/changes/${(await api<{ id: string }>('POST', 'change-requests', request(d))).id}`); }
 export async function editRequest(_: FormState, d: Data) { return attempt(() => api('PUT', `change-requests/${text(d, 'requestId')}`, { content: request(d), basedOn: text(d, 'basedOn') })); }
+export async function submitPrepared(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'submission'), { content: request(d), basedOn: text(d, 'basedOn') })); }
+export async function withdrawPrepared(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'withdrawal'), { reason: text(d, 'reason') })); }
+/** Only questions that were answered here are sent, so an agent's answer stays an agent's answer until a person gives their own. */
+export async function answerProcedures(_: FormState, d: Data) {
+  const answers = d.getAll('question').map(String).flatMap((name) => { const [procedureRevisionId, question] = name.split('|'), answer = text(d, `answer-${name}`); return answer ? [{ procedureRevisionId, question, answer, reason: text(d, `why-${name}`) }] : []; });
+  return answers.length ? attempt(() => api('POST', step(d, 'assessment/answers'), { answers })) : { error: 'Answer at least one question.' };
+}
+export async function decideActivity(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'assessment/decisions'), { activity: text(d, 'activity'), applies: text(d, 'applies') === 'yes', reason: text(d, 'reason'), seen: text(d, 'seen') })); }
+export async function confirmAssessment(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'assessment/confirmation'), { hash: text(d, 'hash') })); }
+export async function recordActivity(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'assessment/outcomes'), { activity: text(d, 'activity'), text: text(d, 'outcome'), evidence: text(d, 'evidence').split(/[\s,]+/).filter(Boolean) })); }
+export async function makeDraftPdf(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'draft-pdfs'), { kind: text(d, 'kind') }); }); }
 export async function decideRequest(_: FormState, d: Data) {
   const [decision, path] = text(d, 'decision').split(':'), intoId = text(d, 'intoId');
   if (decision === 'merged' && !intoId) return { error: 'Choose the request it is merged into.' };
@@ -299,3 +314,20 @@ export async function declareHelp(_: FormState, d: Data) { return attempt(() => 
 export async function removeHelp(_: FormState, d: Data) { return attempt(() => api('POST', `ai-help/${text(d, 'helpId')}/removal`, { reason: text(d, 'reason') })); }
 export async function markPersonalData(_: FormState, d: Data) { return attempt(() => api('POST', `items/${text(d, 'itemId')}/personal-data`)); }
 export async function unmarkPersonalData(_: FormState, d: Data) { return attempt(() => api('POST', `items/${text(d, 'itemId')}/personal-data/removal`, { reason: text(d, 'reason') })); }
+
+const assignment = (d: Data) => `assignments/${text(d, 'assignmentId')}`;
+export async function requestAssignment(_: FormState, d: Data) { return attempt(async () => `/assignments/${(await api<{ id: string }>('POST', 'assignments', { objective: text(d, 'objective'), productItemId: text(d, 'productItemId'), firstAssessment: text(d, 'firstAssessment'), noPersonalData: d.has('noPersonalData') })).id}`); }
+export async function makeAssignmentKey(_: KeyState, d: Data): Promise<KeyState> {
+  let made: KeyState['made'];
+  const { error } = await attempt(async () => { made = await api<{ key: string; address: string }>('POST', `assignments/${text(d, 'taskId')}/key`); });
+  return error ? { error } : { made: made! };
+}
+export async function endAssignmentKey(_: FormState, d: Data) { return attempt(() => api('POST', `${assignment(d)}/key/end`)); }
+export async function answerAgent(_: FormState, d: Data) { return attempt(() => api('POST', `${assignment(d)}/questions/${text(d, 'number')}/answer`, { answer: text(d, 'answer'), noPersonalData: d.has('noPersonalData') })); }
+export async function reviewAssignment(_: FormState, d: Data) { return attempt(() => api('POST', `${assignment(d)}/reviews`, { decision: text(d, 'decision'), note: text(d, 'note'), noPersonalData: d.has('noPersonalData') })); }
+const nextPrepared = async (d: Data) => { const next = (await api<Assignment>('GET', assignment(d))).prepared.find((p) => !p.decision && !p.replacedBy); return `/assignments/${text(d, 'assignmentId')}${next ? `/${next.number}` : ''}`; };
+export async function acceptPrepared(_: FormState, d: Data) {
+  const content = Object.fromEntries([...d.entries()].filter(([name]) => name.startsWith('field-')).map(([name, value]) => [name.slice(6), String(value).replaceAll('\r\n', '\n').trim()]));
+  return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/acceptance`, { content, basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') }); return nextPrepared(d); });
+}
+export async function rejectPrepared(_: FormState, d: Data) { return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/rejection`, { reason: text(d, 'reason') }); return nextPrepared(d); }); }

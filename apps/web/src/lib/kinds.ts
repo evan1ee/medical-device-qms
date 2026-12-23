@@ -1,6 +1,6 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | /** Sections, questions and activities of a procedure, edited together. */ 'procedure' | 'with the procedure' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
@@ -24,6 +24,8 @@ export const kinds: Kind[] = [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' }] },
   { slug: 'parts', type: 'product.part', group: 'Product', one: 'Part', many: 'Parts', title: 'partNumber', fields: [
     product, { name: 'partNumber', label: 'Part number', input: 'text', required: true }, { name: 'name', label: 'Name', input: 'text' }] },
+  { slug: 'boms', type: 'product.bom', group: 'Product', one: 'BOM', many: 'BOMs', title: 'name', fields: [
+    product, { name: 'assemblyItemId', label: 'Assembly', input: 'record', from: 'parts', help: 'The part that this list builds. Leave empty if it builds the product.' }, { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'lines', label: 'Parts', input: 'bom lines' }] },
   { slug: 'user-needs', type: 'design.user_need', group: 'Design', one: 'User need', many: 'User needs', title: 'statement', fields: [
     product, { name: 'statement', label: 'Need', input: 'long', required: true }, { name: 'source', label: 'Source', input: 'text', help: 'Where the need comes from, such as an interview or study.' }] },
   { slug: 'design-inputs', type: 'design.input', group: 'Design', one: 'Design input', many: 'Design inputs', title: 'statement',
@@ -37,6 +39,10 @@ export const kinds: Kind[] = [
     { name: 'documentNumber', label: 'Drawing or document number', input: 'text' }, { name: 'documentRevision', label: 'Exact document revision', input: 'text' },
     { name: 'documentLocation', label: 'Location', input: 'text', help: 'The folder where this exact revision is kept. Not needed if the drawing is stored here.' },
     { name: 'drawing', label: 'Drawing', input: 'drawing' }] },
+  { slug: 'design-transfers', type: 'design.transfer', group: 'Design', one: 'Design transfer', many: 'Design transfers', title: 'title', fields: [
+    product, { name: 'partItemId', label: 'Part', input: 'record', from: 'parts' }, { name: 'title', label: 'Title', input: 'text', required: true },
+    { name: 'manufacturingDocuments', label: 'Manufacturing documents', input: 'long', help: 'Drawings, specifications and programs that manufacturing needs, with their exact revisions.' }, { name: 'workInstructions', label: 'Work instructions', input: 'long', help: 'Which ones change or are new. If none, why.' },
+    { name: 'inspection', label: 'Inspection', input: 'long', help: 'What is inspected, how often, and with which equipment.' }, { name: 'readiness', label: 'Readiness', input: 'long', help: 'What shows that manufacturing can make it: process, tools, training and supplier.' }] },
   { slug: 'risk-plans', type: 'risk.plan', group: 'Risk', one: 'Risk Plan', many: 'Risk Plans', title: 'scope', fields: [
     product, { name: 'scope', label: 'Scope', input: 'long', required: true }, { name: 'reviewNeeds', label: 'Review needs', input: 'long', help: 'When and by whom risks are reviewed.' },
     { name: 'severityLevels', label: 'Severity of harm', input: 'levels', help: oneLine }, { name: 'situationLevels', label: 'Probability of the hazardous situation', input: 'levels', help: oneLine },
@@ -93,6 +99,9 @@ export const kinds: Kind[] = [
     { name: 'concernsRisk', label: 'It concerns product risks, so the Risk Owner must approve it too', input: 'check' }] },
   { slug: 'document-templates', type: 'documents.template', group: 'Documents', one: 'Template', many: 'Templates', title: 'name', fields: [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'purpose', label: 'Purpose', input: 'long', help: 'When this template is used.' }, { name: 'blocks', label: 'Parts', input: 'template parts' }] },
+  { slug: 'procedures', type: 'documents.procedure', group: 'Documents', one: 'Procedure', many: 'Procedures', title: 'title', fields: [
+    { name: 'kind', label: 'Kind', input: 'choice', options: [['qsp', 'QSP: quality system procedure'], ['wi', 'WI: work instruction']] }, { name: 'number', label: 'Number', input: 'text', required: true, help: 'The number people know it by, such as QSP-07.' }, { name: 'title', label: 'Title', input: 'text', required: true },
+    { name: 'purpose', label: 'Purpose and scope', input: 'long' }, { name: 'sections', label: 'Sections', input: 'procedure', later: true }, { name: 'questions', label: 'Questions', input: 'with the procedure', later: true }, { name: 'activities', label: 'Activities', input: 'with the procedure', later: true }] },
   { slug: 'classification-questions', type: 'change.questions', group: 'Change', one: 'Classification questions', many: 'Classification questions', title: 'administrative', fields: [
     { name: 'settings', label: 'Is it only about settings?', input: 'long', required: true, help: 'A yes means the settings path.' }, { name: 'administrative', label: 'Is it only wording?', input: 'long', required: true, help: 'A yes means the administrative path, unless a question below is answered with yes or "not sure".' },
     { name: 'major', label: 'What makes it major?', input: 'levels', help: 'One question per line, each about one possible effect. One yes or "not sure" makes the change major.' }] },
@@ -100,7 +109,7 @@ export const kinds: Kind[] = [
     { name: 'taskType', label: 'Kind of task', input: 'choice', options: taskTypes },
     { name: 'text', label: 'Instructions', input: 'long', required: true, help: 'What makes a good result in this company. The system always adds its own rules, such as never inventing a value and naming every source.' }] },
 ];
-export const settings = ['classification-questions', 'document-templates', 'task-instructions'];
+export const settings = ['classification-questions', 'document-templates', 'procedures', 'task-instructions'];
 /** What accepting a possible impact writes into the Change Plan. */
 export const suggestedImpact: Kind = { slug: '', type: '', group: 'AI', one: 'Possible impact', many: '', title: 'note', fields: [
   { name: 'decision', label: 'Decision', input: 'choice', options: [['changes', 'Will change'], ['stays', 'Not affected']] },
@@ -118,7 +127,7 @@ export function titleOf(kind: Kind | undefined, content: Record<string, unknown>
   return field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value;
 }
 
-const words: Record<string, string> = { submitted: 'Waiting for triage', accepted: 'In progress', open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
+const words: Record<string, string> = { submitted: 'Waiting for triage', prepared: 'Prepared, not submitted', accepted: 'In progress', open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
 export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
 export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
 export const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);

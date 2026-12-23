@@ -5,7 +5,7 @@ import { kinds } from '../../lib/kinds.ts';
 import type { Me } from '../../lib/types.ts';
 import { signOut } from '../actions.ts';
 
-const more: Partial<Record<string, [href: string, name: string][]>> = { Design: [['/reviews', 'Design reviews']], Testing: [['/tests', 'Tests'], ['/deviations', 'Deviations']], Documents: [['/evidence', 'Stored files']], Change: [['/changes', 'Change Requests']], AI: [['/ai-tasks', 'AI tasks']] };
+const more: Partial<Record<string, [href: string, name: string][]>> = { Design: [['/reviews', 'Design reviews']], Testing: [['/tests', 'Tests'], ['/deviations', 'Deviations']], Documents: [['/evidence', 'Stored files']], Change: [['/changes', 'Change Requests']], AI: [['/assignments', 'Assignments'], ['/ai-tasks', 'AI tasks']] };
 
 export default async function SignedIn({ children }: { children: ReactNode }) {
   const me = await get<Me>('me');

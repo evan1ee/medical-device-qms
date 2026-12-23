@@ -69,7 +69,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
           {draft && kind ? (
             // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
-            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ kind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
+            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ recordKind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
           ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
           {draft && draft.facts.length > 0 && <dl className="after">{draft.facts.map((x) => <div key={x.label} className="fact"><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>}
           {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" quiet hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}

@@ -36,7 +36,9 @@ export function HelpList({ help }: { help: Help[] }) {
   if (help.length === 0) return null;
   return <><p>AI helped with this</p><ul>{help.map((h) => <li key={h.id}><HelpText help={h} /></li>)}</ul></>;
 }
-const HelpText = ({ help: h }: { help: Help }) => (h.task
+const HelpText = ({ help: h }: { help: Help }) => (h.assignment
+  ? <><Link href={`/assignments/${h.assignment.id}/${h.assignment.number}`}>{h.assignment.key}, prepared record {h.assignment.number}</Link>, accepted {h.assignment.edited && 'with changes '}by {h.byName}</>
+  : h.task
   ? <><Link href={`/ai-tasks/${h.task.id}/${h.task.suggestion}`}>{h.task.key}, suggestion {h.task.suggestion}</Link> from {h.tool}, accepted {h.task.edited && 'with changes '}by {h.byName}</>
   : <>{h.tool}: {h.use} <span className="soft">(declared by {h.byName}, {time(h.at)})</span></>);
 
@@ -47,7 +49,7 @@ export async function AiHelp({ itemId, revision: r }: { itemId: string; revision
   return (
     <section>
       <h2>AI help with revision {r.label}</h2>
-      {help.length === 0 ? <p className="soft">None declared.</p> : <ul>{help.map((h) => <li key={h.id}><HelpText help={h} />{draft && !h.task && <details><summary>Remove this entry</summary><ActionForm action={removeHelp} submit="Remove entry" quiet hidden={{ helpId: h.id }}><Reason id={`help-${h.id}`} /></ActionForm></details>}</li>)}</ul>}
+      {help.length === 0 ? <p className="soft">None declared.</p> : <ul>{help.map((h) => <li key={h.id}><HelpText help={h} />{draft && !h.task && !h.assignment && <details><summary>Remove this entry</summary><ActionForm action={removeHelp} submit="Remove entry" quiet hidden={{ helpId: h.id }}><Reason id={`help-${h.id}`} /></ActionForm></details>}</li>)}</ul>}
       {draft && (
         <details>
           <summary>Declare AI help</summary>
