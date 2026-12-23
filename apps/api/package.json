@@ -1,0 +1,41 @@
+{
+  "name": "@qms/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "qms-source": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@nestjs/common": "12.7.4",
+    "@nestjs/core": "12.7.4",
+    "@nestjs/platform-express": "12.7.4",
+    "@nestjs/swagger": "12.1.3",
+    "@qms/access": "0.0.0",
+    "@qms/ai-work": "0.0.0",
+    "@qms/change": "0.0.0",
+    "@qms/design": "0.0.0",
+    "@qms/documents": "0.0.0",
+    "@qms/kernel": "0.0.0",
+    "@qms/product": "0.0.0",
+    "@qms/risk": "0.0.0",
+    "@qms/verification": "0.0.0",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
+    "pg": "8.23.1",
+    "read-excel-file": "9.3.28",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "write-excel-file": "4.1.18",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0"
+  }
+}

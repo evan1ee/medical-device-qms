@@ -1,0 +1,10 @@
+[Unit]
+Description=QMS nightly jobs: seal, checks and backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/qms/deploy/trial
+ExecStart=/usr/bin/docker compose run --rm -T jobs

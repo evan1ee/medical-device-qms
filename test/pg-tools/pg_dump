@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the PostgreSQL 17 program of this file's name in a container, for machines that have an older version.
+exec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE postgres:17 "$(basename "$0")" "$@"

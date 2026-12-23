@@ -1,0 +1,42 @@
+# Restores a backup into a temporary installation on this machine, to prove that it works and to look at it. See docs/installation.md.
+name: qms-restore-test
+x-program: &program
+  image: qms:trial
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+x-files: &files { FILE_S3_ENDPOINT: 'http://files:7070', FILE_S3_REGION: eu-central-1, FILE_S3_BUCKET: restored, FILE_S3_KEY: restore-test, FILE_S3_SECRET: restore-test-only }
+
+services:
+  database:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: restore-test-only }
+    configs: [{ source: roles, target: /docker-entrypoint-initdb.d/roles.sql }]
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres], interval: 2s, retries: 30 }
+  files:
+    image: versity/versitygw:v1.12.0
+    entrypoint: [sh, -c, 'mkdir -p /data/restored && exec versitygw --port :7070 --access restore-test --secret restore-test-only --region eu-central-1 posix /data']
+  restore:
+    <<: *program
+    entrypoint: [node, apps/worker/dist/main.js, restore]
+    env_file: [{ path: settings/restore.env, format: raw }]
+    environment: { <<: *files, RESTORE_DATABASE_URL: 'postgresql://postgres:restore-test-only@database/postgres' }
+    depends_on: { database: { condition: service_healthy }, files: { condition: service_started } }
+  api:
+    <<: *program
+    profiles: [look]
+    command: [node, apps/api/dist/main.js]
+    environment: { <<: *files, HOST: 0.0.0.0, DATABASE_URL: 'postgresql://qms_app_login:restore-test-only@database/postgres', MALWARE_SCANNING: 'off' }
+  web:
+    <<: *program
+    profiles: [look]
+    working_dir: /qms/apps/web
+    command: [node, ../../node_modules/next/dist/bin/next, start, -H, 0.0.0.0, -p, '3000']
+    environment: { API_URL: 'http://api:3001' }
+    ports: ['127.0.0.1:3100:3000']
+    depends_on: [api]
+
+configs:
+  roles:
+    content: |
+      create role qms_app nologin; create role qms_sealer nologin; create role qms_backup nologin;
+      create role qms_app_login login password 'restore-test-only' in role qms_app;

@@ -1,0 +1,37 @@
+import { actionProblems, type FollowUpAction } from './closing.ts';
+
+/** One record the plan decides on, as the person saw it. */
+export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; /** What will change, or why it is not affected. */ note: string };
+export const firstViews = ['needed', 'not_needed', 'unclear'] as const;
+/** The Regulatory Lead's first view on telling the notified body. `planHash` shows which plan it was given for. */
+export type FirstView = { view: (typeof firstViews)[number]; reason: string; userId: string; name: string; actingForName: string | null; planHash: string };
+/** What the plan answers: one decision at triage, and every request merged into it by then. */
+export type Basis = { decisionId: number; requests: string[] };
+export type PlanText = { goal: string; risk: string; tests: string };
+export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: Impact[]; /** What must happen before the change can be closed. */ actions: FollowUpAction[]; firstView: FirstView | null };
+
+/** A current record next to one that will change. `because` reads like "depends on DI-012". */
+export type Neighbor = { itemId: string; key: string; because: string };
+export type Surroundings = { basis: Basis | null; neighbors: Neighbor[]; /** The revision to judge now, by item. None if it was withdrawn. */ current: Map<string, string>; /** Hash of the plan without the first view. */ planHash: string };
+
+export const sameBasis = (a: Basis, b: Basis | null): boolean => b !== null && a.decisionId === b.decisionId && a.requests.join() === b.requests.join();
+
+/** Readable reasons why Gate 1 cannot approve this plan yet (CHG-9, CHG-10). */
+export function planProblems(plan: Plan, now: Surroundings): string[] {
+  const problems: string[] = [], decided = new Set(plan.impacts.map((i) => i.itemId)), open = new Map<string, string[]>();
+  for (const [text, name] of [[plan.goal, 'what will change'], [plan.risk, 'the effect on risk'], [plan.tests, 'how it will be tested']] as const) if (!text.trim()) problems.push(`the plan does not say ${name}`);
+  if (!sameBasis(plan.basis, now.basis)) problems.push('triage decided again, or another request was merged, after this plan was saved; read the request and save the plan again (CHG-9)');
+  if (!plan.impacts.some((i) => i.changes)) problems.push('the plan names no record that will change (CHG-9)');
+  for (const i of plan.impacts) {
+    if (!i.note.trim()) problems.push(`${i.key} needs ${i.changes ? 'a description of what will change' : 'a reason why it is not affected'} (CHG-9)`);
+    const current = now.current.get(i.itemId);
+    if (!current) problems.push(`${i.key} was withdrawn; remove it from the plan`);
+    else if (current !== i.revisionId) problems.push(`${i.key} has a newer revision than the one that was judged (CHG-9)`);
+  }
+  for (const n of now.neighbors) if (!decided.has(n.itemId)) open.set(n.key, [...(open.get(n.key) ?? []), n.because]);
+  for (const [key, because] of open) problems.push(`${key} ${[...new Set(because)].join(' and ')}, so the plan must say whether it changes (CHG-9)`);
+  problems.push(...plan.actions.flatMap(actionProblems));
+  if (!plan.firstView) problems.push('the Regulatory Lead has not given a first view on the notified body (CHG-10)');
+  else if (plan.firstView.planHash !== now.planHash) problems.push('the plan changed after the Regulatory Lead gave their first view, so they must confirm it (CHG-10)');
+  return problems;
+}

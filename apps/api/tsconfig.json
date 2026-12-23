@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "dist", "tsBuildInfoFile": "dist/.tsbuildinfo" },
+  "include": ["src"],
+  "references": [{ "path": "../../packages/kernel" }, { "path": "../../packages/contexts/access" }, { "path": "../../packages/contexts/product" }, { "path": "../../packages/contexts/design" }, { "path": "../../packages/contexts/risk" }, { "path": "../../packages/contexts/verification" }, { "path": "../../packages/contexts/documents" }, { "path": "../../packages/contexts/change" }, { "path": "../../packages/contexts/ai-work" }]
+}

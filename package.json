@@ -1,0 +1,33 @@
+{
+  "name": "medical-device-qms",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/kernel",
+    "packages/contexts/*",
+    "packages/testing",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "tsc -b && npm run build -w @qms/web",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "vitest run",
+    "test:screens": "vitest run --config vitest.screens.config.ts",
+    "check": "npm run typecheck && npm run build && npm test && npm run test:screens",
+    "evidence": "node --no-warnings test/evidence/make.ts",
+    "db:generate": "drizzle-kit generate --config db/drizzle.config.ts",
+    "db:migrate": "node apps/api/dist/migrate.js",
+    "db:setup": "node apps/api/dist/setup.js"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,63 @@
+# The cloud trial on one server. The database, files, sealed digests and backups are elsewhere. See docs/installation.md.
+name: qms
+x-program: &program
+  image: qms:trial
+  build: { context: ../.., dockerfile: deploy/trial/Dockerfile, args: { QMS_COMMIT: '${QMS_COMMIT:-}' } }
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  volumes: ['./settings/database-ca.crt:/settings/database-ca.crt:ro']
+  logging: &logging { driver: json-file, options: { max-size: 10m, max-file: '5' } }
+
+services:
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment: { QMS_DOMAIN: '${QMS_DOMAIN:?set it in deploy/trial/.env}' }
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'https-data:/data', 'https-config:/config']
+    depends_on: [web]
+    logging: *logging
+  web:
+    <<: *program
+    restart: unless-stopped
+    volumes: []
+    tmpfs: [/tmp, '/qms/apps/web/.next/cache:uid=1000']
+    working_dir: /qms/apps/web
+    command: [node, ../../node_modules/next/dist/bin/next, start, -H, 0.0.0.0, -p, '3000']
+    environment: { API_URL: 'http://api:3001' }
+    depends_on: [api]
+  api: # Not reachable from outside: only the screens use it.
+    <<: *program
+    restart: unless-stopped
+    init: true
+    command: [node, apps/api/dist/main.js]
+    env_file: [{ path: settings/app.env, format: raw }]
+    # Chromium's own sandbox can't run in a container with so few rights. The container takes its place.
+    environment: { HOST: 0.0.0.0, NO_COLOR: '1', CHROME_PATH: /usr/bin/chromium, CHROME_SANDBOX: 'off' }
+    shm_size: 512m
+  jobs:
+    <<: *program
+    profiles: [jobs]
+    entrypoint: [node, apps/worker/dist/main.js]
+    command: [nightly]
+    init: true
+    environment: { CHROME_PATH: /usr/bin/chromium, CHROME_SANDBOX: 'off' } # Only for check-installation.
+    shm_size: 512m
+    env_file: [{ path: settings/app.env, format: raw }, { path: settings/nightly.env, format: raw }]
+  owner: # For installing and updating only. Remove settings/owner.env afterwards.
+    <<: *program
+    profiles: [owner]
+    command: [node, apps/api/dist/migrate.js]
+    env_file: [{ path: settings/owner.env, format: raw, required: false }]
+
+  restore: # Into the new database and file storage named in settings/restore.env.
+    <<: *program
+    profiles: [restore]
+    entrypoint: [node, apps/worker/dist/main.js, restore]
+    env_file: [{ path: settings/restore.env, format: raw, required: false }]
+
+volumes:
+  https-data:
+  https-config:

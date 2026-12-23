@@ -1,0 +1,35 @@
+# Architecture decision records
+
+**Accepted** means the project owner stated or chose the main decision. **Proposed** means it was presented but not explicitly confirmed. Each ADR also lists details that remain proposed.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [001](ADR-001-scope-and-architecture.md) | Single-company modular monolith; design change slice first | Accepted |
+| [002](ADR-002-controlled-items-and-packages.md) | Controlled Items approved and released in Change Packages | Accepted |
+| [003](ADR-003-document-content-model.md) | Template-based documents with live linked data | Accepted |
+| [004](ADR-004-fmea-risk-model.md) | FMEA as master risk record | Accepted |
+| [005](ADR-005-change-workflow.md) | Two gates for minor changes, three for major | Accepted |
+| [006](ADR-006-external-agents.md) | External agents first; risk-based human review | Accepted |
+| [007](ADR-007-electronic-signatures.md) | Re-authentication for every signature | Accepted; identity provider part superseded by 011 |
+| [008](ADR-008-audit-integrity.md) | Daily sealed digest of the audit trail | Accepted |
+| [009](ADR-009-database-and-storage.md) | Portable PostgreSQL and independent file storage | Accepted; identity provider part superseded by 011 |
+| [010](ADR-010-approval-and-independence.md) | Approval matrix by change path; author not sole approver | Accepted; quality lead to confirm |
+| [011](ADR-011-local-accounts-and-regional-deployment.md) | Local accounts first; region-independent deployment | Accepted |
+| [012](ADR-012-postgresql-17.md) | PostgreSQL 17 everywhere | Accepted |
+| [013](ADR-013-approvers-for-other-packages.md) | Approvers for baselines, protocols, Risk Plan and settings | Accepted; quality lead to confirm |
+| [014](ADR-014-kernel-implementation.md) | How the kernel enforces its rules | Accepted; quality lead to confirm permissions |
+| [015](ADR-015-design-risk-and-testing-scope.md) | Scope of design, risk and testing | Accepted |
+| [016](ADR-016-risk-records.md) | How risk records are structured and released | Accepted |
+| [017](ADR-017-tests-evidence-and-reviews.md) | How tests, evidence, control conclusions and design reviews work | Accepted |
+| [018](ADR-018-excel-import-and-pilot-data.md) | How existing records are imported and the pilot baseline is loaded | Accepted; rule on numeric old ratings superseded by 019 |
+| [019](ADR-019-old-fmea-ratings.md) | Old FMEA ratings are history, explained by an approved mapping | Accepted |
+| [020](ADR-020-malware-scanning.md) | Uploaded files are checked for malware with ClamAV | Accepted; partly superseded by 026 |
+| [021](ADR-021-documents-and-controlled-files.md) | How documents, templates and controlled files work | Accepted; built |
+| [022](ADR-022-frozen-pdfs.md) | How linked tables and frozen PDFs work | Accepted, built |
+| [023](ADR-023-how-changes-work.md) | How Change Requests, plans and gates work | Accepted, all four parts built |
+| [024](ADR-024-how-agent-work-works.md) | How agent tasks, proposals and reviews work | Accepted, all four parts built |
+| [025](ADR-025-audit-package-trial-and-go-live.md) | Audit package, cloud trial, backups and approval of the validation | Accepted, all four parts built; point 6 partly superseded by 027 |
+| [026](ADR-026-files-without-malware-check.md) | Files may be stored without a malware check | Accepted, built |
+| [027](ADR-027-trial-server-and-backup.md) | The trial's own server and its backup | Accepted, built |
+
+Accepted ADRs are not rewritten. A new ADR supersedes an old one.

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.next/
+next-env.d.ts
+test-report*.xml
+
+# Settings with passwords
+deploy/trial/settings/
+setup.json
+/evidence/

@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "Remove daily backups after their lock has ended. Files are kept, because newer backups need them.",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "backups/" },
+      "Expiration": { "Days": 36 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 }
+    }
+  ]
+}
