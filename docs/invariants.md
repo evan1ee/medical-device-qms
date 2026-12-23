@@ -23,7 +23,7 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **SIG-2** | Any change to signed content stops its signatures from counting. |
 | **SIG-3** | Every signature requires fresh re-authentication, usable once. |
 | **SIG-4** | The [IND and DEL rules](domain/roles-and-permissions.md) are checked at signing and again at release. |
-| **ACC-1** | Only an active IT Admin manages accounts, and never their own. |
+| **ACC-1** | Only an active IT Admin manages accounts, and never their own. The one exception is a command on the server that unlocks one IT Admin when all of them are locked out. |
 | **ACC-2** | One person has one account for good. It is never deleted; someone who returns gets the old one back. |
 
 ## Traceability

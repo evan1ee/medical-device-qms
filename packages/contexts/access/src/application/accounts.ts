@@ -60,14 +60,35 @@ export class Accounts implements IdentityConfirmations {
   async reactivate(actor: Actor, userId: string, temporaryPassword: string, reason: string): Promise<void> {
     await this.#newPassword(actor, userId, false, temporaryPassword, reason, 'user reactivated');
   }
+  /**
+   * The only exception to ACC-1, for someone with access to the server: when every active IT Admin is locked out, nobody could help on screen.
+   * It must not be offered through the API.
+   */
+  async unlockAdministrator(username: string, temporaryPassword: string, reason: string): Promise<void> {
+    this.#checkPassword(temporaryPassword);
+    ensure(reason.trim(), 'a reason is required');
+    const passwordHash = await hashPassword(temporaryPassword);
+    await this.#uow.run({ kind: 'system', name: 'Emergency unlock on the server' }, async (tx) => {
+      const administrators = await tx.db.select().from(users).where(and(eq(users.active, true), eq(users.systemAdministrator, true))).orderBy(users.fullName);
+      const user = administrators.find((u) => u.username === username.trim().toLowerCase());
+      ensure(user, 'there is no active IT Admin with this username', 'ACC-1');
+      const free = administrators.filter((u) => u.failedAttempts < signInRules.maxFailedAttempts).map((u) => u.fullName);
+      ensure(free.length === 0, `${free.join(', ')} is not locked out. An IT Admin who can sign in resets passwords on the Accounts page`, 'ACC-1');
+      await this.#setTemporary(tx, user!.id, passwordHash);
+      await tx.audit({ action: 'password reset on the server', objectType: 'user', objectId: user!.id, reason: reason.trim() });
+    });
+  }
+  async #setTemporary(tx: Tx, userId: string, passwordHash: string): Promise<void> {
+    await tx.db.update(users).set({ passwordHash, active: true, mustChangePassword: true, failedAttempts: 0 }).where(eq(users.id, userId));
+    await this.#endAccess(tx, userId);
+  }
   async #newPassword(actor: Actor, userId: string, active: boolean, temporaryPassword: string, reason: string, action: string): Promise<void> {
     this.#checkPassword(temporaryPassword);
     ensure(reason.trim(), 'a reason is required');
     const passwordHash = await hashPassword(temporaryPassword);
     await this.#uow.run(actor, async (tx) => {
       await this.#toManage(tx, userId, active);
-      await tx.db.update(users).set({ passwordHash, active: true, mustChangePassword: true, failedAttempts: 0 }).where(eq(users.id, userId));
-      await this.#endAccess(tx, userId);
+      await this.#setTemporary(tx, userId, passwordHash);
       await tx.audit({ action, objectType: 'user', objectId: userId, reason });
     });
   }

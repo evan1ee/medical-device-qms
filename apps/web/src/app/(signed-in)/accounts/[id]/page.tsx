@@ -48,4 +48,4 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     </>
   );
 }
-const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password changed': 'Own password set', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated' };
+const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password reset on the server': 'Emergency unlock on the server', 'password changed': 'Own password set', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated' };

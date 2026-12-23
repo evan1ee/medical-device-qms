@@ -28,7 +28,7 @@ ADR-025 decided on a cloud trial with invented data and at most one day of loss.
 
 ## Details added while building
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these.
 
 - **The database is copied first, then the files.** Files are stored before the database names them and never change, so a backup always holds every file its database names.
 - **Files are copied once and kept,** because newer backups need them. Their lock starts again every night. Only the daily copies of the database are removed.
@@ -40,3 +40,13 @@ The owner has not reviewed these yet.
 - **The result of the nightly jobs is on the Overview** for everyone, because nobody reads a server's log.
 - **The direct connection for AI assistants is off** and can't be reached. Handing over a task as a file works.
 - **Chromium's own sandbox is off in the container.** The container has almost no rights, and PDFs are made without scripts or a network.
+
+## Added after the owner's review: emergency unlock
+
+The owner decided to add a way out when all IT Admins are locked out.
+
+- **A command on the server gives one IT Admin a new temporary password.** It is the only exception to ACC-1 and is not part of the API or the screens.
+- **It works only while every active IT Admin is locked out.** Otherwise an IT Admin resets the password on screen.
+- **It is an ordinary reset:** sessions end, the password must be changed before signing in, and the audit trail and the history of the account show it with a reason.
+- **The audit trail can't prove who ran it,** only what they wrote as the reason. Whoever has access to the server could also misuse the application's database account, so that access must stay with very few people.
+- **It doesn't stop an attack.** Someone who keeps trying passwords locks the account again. Then the hosting provider's firewall must limit who can connect.

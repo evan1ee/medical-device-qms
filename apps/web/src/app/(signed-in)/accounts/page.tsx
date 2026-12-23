@@ -10,7 +10,7 @@ export default async function Accounts() {
   return (
     <>
       <h1>Accounts</h1>
-      {admins.length < 2 && <p role="note"><strong>There is only one IT Admin.</strong> If that person is locked out or away, nobody can reset a password. Create a second one.</p>}
+      {admins.length < 2 && <p role="note"><strong>There is only one IT Admin.</strong> If that person is away, nobody can reset a password. Create a second one.</p>}
       {approving.length > 0 && <p role="note"><strong>{approving.map((a) => a.name).join(', ')}</strong> can reset passwords and also approve. An IT Admin should be someone who never signs records.</p>}
       <section className="scroll">
         <table><thead><tr><th>Name</th><th>Username</th><th>State</th><th>Approves for</th></tr></thead>

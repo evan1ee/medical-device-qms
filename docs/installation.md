@@ -32,7 +32,7 @@ IT also:
 
 - keeps a second key for the backup bucket that may also use `s3:GetObjectVersion`. It is needed only for a restore.
 
-**Server:** Linux in the EU with 4 processor cores, 8 GB of memory, 40 GB of disk, systemd, Docker and Docker Compose 2.30 or later. Open only ports 80 and 443, and SSH with keys for administrators. Turn on automatic security updates. Point a domain name to it.
+**Server:** Linux in the EU with 4 processor cores, 8 GB of memory, 40 GB of disk, systemd, Docker and Docker Compose 2.30 or later. In the hosting provider's firewall, open only ports 80 and 443, and SSH with keys for administrators. A firewall on the server itself, such as `ufw`, doesn't control the ports that Docker opens. Turn on automatic security updates. Point a domain name to it.
 
 ## 2. Install
 
@@ -64,7 +64,7 @@ IT also:
    ```
 
 6. Delete `settings/owner.env`. Keep the owner's password outside the server.
-7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords lock an account. Choose usernames that strangers can't guess, such as `ada-7k2`. The program prints the temporary passwords once.
+7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords lock an account. Choose usernames that strangers can't guess, such as `ada-7k2`. If all IT Admins are locked out, see [below](#6-all-it-admins-are-locked-out). The program prints the temporary passwords once.
 
    ```bash
    docker compose run --rm -v ./setup.json:/setup.json:ro api node apps/api/dist/setup.js /setup.json
@@ -154,7 +154,23 @@ It restores the newest backup into a temporary installation on the server and co
 
 The restore is recorded in the audit trail.
 
-## 6. Update
+## 6. All IT Admins are locked out
+
+One IT Admin can normally unlock the other on the **Accounts** page. Only if all are locked out, someone with access to the server runs this command:
+
+1. Make sure outside the QMS that you are dealing with the right person.
+2. If the lockout looks like an attack, first let only your own addresses reach ports 80 and 443 in the hosting provider's firewall. Otherwise the account is soon locked again.
+3. Run it with the username, your name and the reason. It prints a temporary password once.
+
+   ```bash
+   docker compose run --rm api node apps/api/dist/unlock.js USERNAME "Your name: why"
+   ```
+
+4. The IT Admin changes the password, signs in, and unlocks the others on the **Accounts** page.
+
+The audit trail and the history of the account show the unlock.
+
+## 7. Update
 
 ```bash
 docker compose run --rm jobs backup

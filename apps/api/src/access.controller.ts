@@ -17,7 +17,7 @@ const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, ap
 const delegation = z.strictObject({ approvalFunction: rosterFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
 
 /** Sign-ins and signatures stay out: this shows how an account was managed, not what its owner does. */
-const accountSteps = ['user created', 'password reset by administrator', 'password changed', 'user deactivated', 'user reactivated'];
+const accountSteps = ['user created', 'password reset by administrator', 'password reset on the server', 'password changed', 'user deactivated', 'user reactivated'];
 
 @ApiBearerAuth()
 @Controller()
