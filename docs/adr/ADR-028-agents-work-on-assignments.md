@@ -1,6 +1,6 @@
 # ADR-028: Agents work on assignments
 
-**Status:** Built at the owner's request. The details below wait for the owner's review · **Date:** 2026-12-23 · **Partly supersedes:** ADR-006 and ADR-024, where they limit agents to a frozen context and three operations
+**Status:** Accepted, built · **Date:** 2026-12-23 · **Partly supersedes:** ADR-006 and ADR-024, where they limit agents to a frozen context and three operations
 
 ## Context
 
@@ -33,7 +33,7 @@ Tasks give an agent a fixed set of records and take one answer. The owner wants 
 
 ## Details added while building
 
-These wait for the owner's review.
+The owner reviewed and accepted these after the build.
 
 **Assignments**
 
