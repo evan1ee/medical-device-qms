@@ -23,3 +23,12 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 
 An architectural change needs a new or superseding ADR. Update the affected document in the same change.
+
+## Third-party skills
+
+The skills in `.claude/skills` are general web advice, not project rules. These instructions, the invariants and the ADRs win over them.
+
+- Don't cache API data across requests or in browser storage. Permissions and record status must be current.
+- Don't move audit entries or other record writes after the response, such as with `after()`.
+- Don't add a dependency only because a skill suggests it.
+- The screens use sentence case, not Title Case.
