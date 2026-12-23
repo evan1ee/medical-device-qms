@@ -70,6 +70,7 @@ export type FileBlock = {
   id: string; file: { kind: 'evidence' | 'import'; id: string; key: string; name: string }; finding: string; foundAt: string;
   lifted: { by: string; at: string; reason: string } | null; usedBy: { kind: 'item' | 'record'; id: string; key: string; label: string; status: string }[];
 };
+export type NightlyRun = { lastRun: { finishedAt: string; jobs: { job: string; ok: boolean; message: string }[] } | null; overdue: boolean };
 export type FileBlocks = { blocks: FileBlock[]; lastCheck: { checkedAt: string; files: number; clean: number; scanned: boolean; problems: string[] } | null; overdue: boolean };
 export type QualityRecord = { id: string; type: string; key: string; createdBy: string; createdAt: string; cancelledAt: string | null; cancelReason: string | null };
 export type Version<C = unknown> = { id: string; number: number; status: 'open' | 'complete'; contentHash: string; correctionReason: string | null; completedAt: string | null; content: C; facts: Fact[]; signatures: Signature[] };

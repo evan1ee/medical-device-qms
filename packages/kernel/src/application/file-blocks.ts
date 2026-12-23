@@ -9,7 +9,7 @@ import type { ItemService } from './items.ts';
 import type { ApprovalPolicy } from './ports.ts';
 import type { RecordService } from './records.ts';
 
-type Stored = { kind: 'evidence' | 'import'; id: string; key: string; name: string; sha256: string };
+export type Stored = { kind: 'evidence' | 'import'; id: string; key: string; name: string; sha256: string };
 type FileUse = { kind: 'item' | 'record'; id: string; key: string; label: string; status: string };
 export type FileBlock = {
   id: string; file: Omit<Stored, 'sha256'>; finding: string; signatures: string; foundAt: Date;
@@ -153,7 +153,8 @@ export class FileBlocks {
   }
 }
 
-async function storedFiles(db: Db): Promise<Stored[]> {
+/** Everything people uploaded. PDFs and audit packages, which the system makes, are listed by their contexts. */
+export async function storedFiles(db: Db): Promise<Stored[]> {
   const evidence = await db.select({ id: evidenceFiles.id, key: evidenceFiles.key, name: evidenceFiles.name, sha256: evidenceFiles.sha256 }).from(evidenceFiles).orderBy(evidenceFiles.key);
   const imported = await db.select({ id: imports.id, key: imports.key, name: imports.fileName, sha256: imports.sha256 }).from(imports).orderBy(imports.key);
   return [...evidence.map((f) => ({ kind: 'evidence' as const, ...f })), ...imported.map((f) => ({ kind: 'import' as const, ...f }))];

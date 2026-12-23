@@ -19,6 +19,7 @@ The company is responsible for validating this software for its intended use. Th
 
 | Group | Main test type |
 |---|---|
+| BKP | Backup and restore with real storage and PostgreSQL's own programs, plus the restore test on each installation |
 | REL, SIG, IND, DEL, AUD | Integration tests on PostgreSQL, including direct write attempts and concurrency |
 | TRC, DES, TST, RSK, CHG | Domain tests, plus integration tests at release |
 | AIW | API and MCP tests, including forbidden operations and hostile file content |

@@ -7,9 +7,11 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser and PDF tests need Chrome; set `CHROME_PATH` if it is not found. The PDF tests also need `pdftotext` from Poppler (`poppler-utils` on Ubuntu). The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program. The trial with a real [Claude Code](#direct-connection-for-claude-code) runs only on request.
+`npm run check` runs the type check, build and all tests, including a browser test of the screens. The browser and PDF tests need Chrome; set `CHROME_PATH` if it is not found. The PDF tests also need `pdftotext` from Poppler (`poppler-utils` on Ubuntu). The tests of digest and evidence storage are skipped unless `VERSITYGW` holds the path of a [Versity S3 Gateway](https://github.com/versity/versitygw) program. CI always runs them. The backup tests also need the programs of PostgreSQL 17: set `PG_TOOLS` to their folder, or to [`test/pg-tools`](../test/pg-tools), which runs them with Docker. The tests with the real ClamAV are skipped unless `CLAMD` holds the path of its `clamd` program. The trial with a real [Claude Code](#direct-connection-for-claude-code) runs only on request.
 
 ## Running the API
+
+For the cloud trial, follow the [installation guide](installation.md) instead.
 
 1. Build with `npm run build`.
 2. Create the tables using the database owner's account:
@@ -18,7 +20,7 @@ npm run check
    MIGRATION_DATABASE_URL=postgres://owner@localhost/qms npm run db:migrate
    ```
 
-3. Create two login accounts, one in the role `qms_app` and one in `qms_sealer`. The application never uses the owner's account.
+3. Create three login accounts, one each in the roles `qms_app`, `qms_sealer` and `qms_backup`. The application never uses the owner's account.
 4. Enter the first users and approvers, and set `testInstallation` to `true` or `false`. This works only once, and a test installation can never become the official one. The program prints temporary passwords, which each person must change.
 
    ```bash
@@ -88,8 +90,8 @@ CLAUDE_TRIAL=claude npx vitest run apps/api/test/claude-trial.test.ts
 Real pilot data is loaded only on a computer or server inside the company (ADR-018). Before the first real record:
 
 1. Install as described above, with `"testInstallation": true` in `setup.json`, a new database, storage bucket and passwords. Allow access only from the company network, over HTTPS.
-2. Back up the database with `pg_dump` and the storage bucket every day, to another machine. The two belong together: the database holds the hash of every file.
-3. Restore both to a second, empty installation once and open a record and a file there. A backup that was never restored doesn't count.
+2. Run the [nightly jobs](#nightly-jobs), with the backup on another machine. The two belong together: the database holds the hash of every file.
+3. Do the [restore test](installation.md#4-restore-test) once. A backup that was never restored doesn't count.
 4. Settle OD-1, OD-2 and OD-3 in [open decisions](open-decisions.md).
 5. Enter the product, Risk Plan and FMEAs on screen and release them. Then import the template from the **Import** page.
 
@@ -107,7 +109,7 @@ Never copy this database or its files to a development workspace or the code rep
 
 After every signature update, the QMS first sends harmless test files to the scanner. If it misses one of them, no file is accepted, and the message says what it missed.
 
-Every night, after the signature update, run the check of all stored files. A non-zero exit code means that a file was blocked or could not be checked.
+The [nightly jobs](#nightly-jobs) check all stored files. To run only this check, use the command below. A non-zero exit code means that a file was blocked or could not be checked.
 
 ```bash
 node apps/worker/dist/main.js check-files
@@ -123,9 +125,15 @@ Set `MALWARE_SCANNING=off` for the API and the nightly check, and leave `CLAMAV_
 
 To turn scanning on, set up the scanner, remove the setting, and run `check-files` once. It checks every stored file and ends the marks.
 
-## Daily digest
+## Nightly jobs
 
-Run `node apps/worker/dist/main.js seal` once a day, and `verify` on a schedule. A non-zero exit code from either needs attention. The settings are listed in [`main.ts`](../apps/worker/src/main.ts).
+Run this once a night, after the scanner's signature update. It seals the audit trail, checks it, checks all stored files and makes a backup. The Overview shows failures.
+
+```bash
+node apps/worker/dist/main.js nightly
+```
+
+Each job can also run alone; [`main.ts`](../apps/worker/src/main.ts) lists them. The settings are in [`nightly.env`](../deploy/trial/settings.example/nightly.env) and [`app.env`](../deploy/trial/settings.example/app.env). The digest and backup storage need S3 buckets with versioning and Object Lock.
 
 ## Changing the database
 

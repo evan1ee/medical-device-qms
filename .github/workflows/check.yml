@@ -9,7 +9,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,10 +25,16 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends clamav-daemon poppler-utils
           echo "CLAMD=/usr/sbin/clamd" >> "$GITHUB_ENV"
+      - name: Get PostgreSQL 17's programs for the backup tests
+        run: |
+          docker pull -q postgres:17
+          echo "PG_TOOLS=$GITHUB_WORKSPACE/test/pg-tools" >> "$GITHUB_ENV"
       - run: npm run typecheck
       - run: npm run build
       - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-report.xml
       - run: npm run test:screens -- --reporter=default --reporter=junit --outputFile.junit=test-report-screens.xml
+      - name: Build the image of the trial installation
+        run: docker build -q -f deploy/trial/Dockerfile .
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "test-report-${{ github.sha }}", path: "test-report*.xml" }

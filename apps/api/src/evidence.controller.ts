@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
 import { z } from 'zod';
 import { approvalFunctions } from '@qms/access';
-import { maxCadBytes, maxFileBytes } from '@qms/kernel';
+import { lastNightlyRun, maxCadBytes, maxFileBytes } from '@qms/kernel';
 import { CurrentSession, type Session } from './http.ts';
 import { attachment, id, main } from './records.ts';
 import { Services } from './services.ts';
@@ -48,6 +48,8 @@ export class EvidenceController {
 
   /** Files in which malware was found after they were stored, and the last nightly check. */
   @Get('file-blocks') blocks() { return this.s.uow.read((db) => this.s.fileBlocks.overview(db)); }
+  /** Seal, check of the audit trail, file check and backup. */
+  @Get('nightly-run') nightlyRun() { return this.s.uow.read(lastNightlyRun); }
   @Post('file-blocks/:id/lifting') @HttpCode(204) lift(@CurrentSession() u: Session, @Param('id', { schema: id }) blockId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.fileBlocks.lift(tx, blockId, b.reason)); }
 
   @Get('evidence-files') files() { return this.s.uow.read((db) => this.s.files.list(db)); }

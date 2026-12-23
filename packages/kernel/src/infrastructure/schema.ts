@@ -274,3 +274,10 @@ export const fileChecks = kernel.table('file_checks', {
   /** Files that could not be checked, and why. */
   problems: text().array().notNull(),
 });
+
+/** Each run of the nightly jobs: seal, check of the sealed audit trail, file check and backup. */
+export const nightlyRuns = kernel.table('nightly_runs', {
+  id: uuid().primaryKey(),
+  finishedAt: at('finished_at').notNull().defaultNow(),
+  jobs: jsonb().$type<{ job: string; ok: boolean; message: string }[]>().notNull(),
+});

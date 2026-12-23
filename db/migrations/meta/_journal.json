@@ -316,6 +316,20 @@
       "when": 1797990612657,
       "tag": "0044_unchecked_files_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797992113137,
+      "tag": "0045_nightly_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797992113754,
+      "tag": "0046_nightly_runs_rules",
+      "breakpoints": true
     }
   ]
 }

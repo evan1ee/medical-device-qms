@@ -10,7 +10,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
-import { EvidenceFiles, FileChecks, FileIntake } from '@qms/kernel';
+import { EvidenceFiles, FileChecks, FileIntake, recordNightlyRun } from '@qms/kernel';
 import { holder, importFile } from '../../api/test/import-file.ts';
 import { ChromePrinter } from '@qms/documents';
 import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, testScanner } from '@qms/testing';
@@ -18,12 +18,13 @@ import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, 
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
 const errors: string[] = [], stored = new Map<string, Uint8Array>(), scanner = testScanner();
-let control: string, checkFiles: () => Promise<unknown>, scanningOff: (off: boolean) => void, storeUnchecked: () => Promise<unknown>;
+let control: string, checkFiles: () => Promise<unknown>, scanningOff: (off: boolean) => void, storeUnchecked: () => Promise<unknown>, nightly: (ok: boolean) => Promise<void>;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   const apiPort = await freePort(), store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }), `http://127.0.0.1:${apiPort}/mcp`);
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
+  nightly = (ok) => recordNightlyRun(services.uow, [{ job: 'seal', ok: true, message: 'Sealed' }, { job: 'backup', ok, message: ok ? 'Done' : 'storage does not answer' }]);
   scanningOff = (off) => { (services as { malwareScanning: boolean }).malwareScanning = !off; };
   storeUnchecked = async () => new EvidenceFiles(services.uow, store, new FileIntake(services.uow, 'off')).upload({ kind: 'user', name: 'Eva Engineer', id: (await services.accounts.list()).find((u) => u.name === 'Eva Engineer')!.id }, { name: 'unchecked.csv', description: 'Force curve', origin: 'Laboratory' }, Buffer.from('force;31'));
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
@@ -935,6 +936,15 @@ test('while malware scanning is off, the screens say so and mark the files', asy
     const row = ada.getByRole('row', { name: /unchecked\.csv/ }); await row.getByText('Not checked for malware').waitFor(); await shot(ada, 'scanning-off');
   } finally { scanningOff(false); }
   await checkFiles(); await ada.reload(); await ada.getByText('Every file is checked for malware.').waitFor(); expect(await ada.getByText('Not checked for malware').count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('the overview warns until the nightly jobs have run and worked', async () => {
+  const heading = ada.getByRole('heading', { name: 'Nightly backup and checks' });
+  await nav(ada, 'Overview'); await ada.getByText('They have never run on this installation, so there is no backup.').waitFor();
+  await nightly(false); await ada.reload(); await ada.getByText('Backup: storage does not answer').waitFor(); await ada.getByText('Failed in the last run').waitFor(); await shot(ada, 'nightly-failed');
+  expect(await ada.getByText('Sealing the audit trail').count()).toBe(0);
+  await nightly(true); await ada.reload(); await ada.getByRole('heading', { name: 'Packages in progress' }).waitFor(); expect(await heading.count()).toBe(0);
   expect(errors).toEqual([]);
 });
 

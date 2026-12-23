@@ -2,15 +2,18 @@ import Link from 'next/link';
 import { Due } from '../../components/change-request.tsx';
 import { Badge } from '../../components/content.tsx';
 import { get } from '../../lib/api.ts';
-import { recordName } from '../../lib/kinds.ts';
-import type { AgentTaskSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
+import { recordName, time } from '../../lib/kinds.ts';
+import type { AgentTaskSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, ListedRecord, NightlyRun, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
+
+const jobNames: Record<string, string> = { seal: 'Sealing the audit trail', verify: 'Checking the sealed audit trail', 'check-files': 'Checking the stored files', backup: 'Backup' };
 
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps] = await Promise.all([
+  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly] = await Promise.all([
     get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
-    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests'), get<AgentTaskSummary[]>('agent-tasks'), get<Gap[]>('traceability-gaps')]);
+    get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests'), get<AgentTaskSummary[]>('agent-tasks'), get<Gap[]>('traceability-gaps'), get<NightlyRun>('nightly-run')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
+  const failed = nightly.lastRun?.jobs.filter((j) => !j.ok) ?? [];
   const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'notified_body'].includes(r.plan ?? ''));
   const followUps = requests.flatMap((r) => r.openActions.map((a) => ({ ...a, request: r }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn)), toClose = requests.filter((r) => r.released && !r.closed && r.openActions.length === 0);
   const proposed = tasks.filter((t) => t.status === 'proposed');
@@ -19,6 +22,13 @@ export default async function Overview() {
   return (
     <>
       <h1>Overview</h1>
+      {(nightly.overdue || failed.length > 0) && (
+        <section>
+          <h2>Nightly backup and checks</h2>
+          {nightly.overdue && <p className="error">{nightly.lastRun ? `They last ran on ${time(nightly.lastRun.finishedAt)}, so there may be no recent backup.` : 'They have never run on this installation, so there is no backup.'} Tell IT.</p>}
+          {failed.length > 0 && <><p>Failed in the last run, {time(nightly.lastRun!.finishedAt)}. Tell IT.</p><ul>{failed.map((j) => <li key={j.job}><strong>{jobNames[j.job] ?? j.job}:</strong> <span className="exact">{j.message}</span></li>)}</ul></>}
+        </section>
+      )}
       {(blocked.length > 0 || files.overdue || unchecked > 0) && (
         <section>
           <h2>Problems with stored files</h2>

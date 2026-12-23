@@ -130,3 +130,10 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **AUD-2** | The application cannot change or delete audit entries. |
 | **AUD-3** | Sealed audit entries can be checked against a digest held outside the database. |
 | **AUD-4** | An exported file can be checked against the hash recorded in its audit package, and the package against the hash recorded in the audit trail. |
+
+## Backup and restore
+
+| ID | Rule |
+|---|---|
+| **BKP-1** | A backup holds the database and every file it names, each matching its hash. Anything missing is reported. |
+| **BKP-2** | A restore goes only into an empty database. It succeeds only if every file matches its hash and the audit trail matches its sealed digests. |

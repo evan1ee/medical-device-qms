@@ -3,8 +3,6 @@ import { chownSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { freePort } from './free-port.ts';
 
@@ -27,11 +25,6 @@ export async function startPostgres(): Promise<{ url: string; stop(): void }> {
   return { url: `postgres://owner@127.0.0.1:${port}/postgres`, stop() { run('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']); rmSync(dir, { recursive: true, force: true }); } };
 }
 
-export async function applyMigrations(url: string, folder: string): Promise<void> {
-  const pool = new pg.Pool({ connectionString: url });
-  try { await migrate(drizzle(pool), { migrationsFolder: folder }); } finally { await pool.end(); }
-}
-
 /** A fresh, migrated database for one test file, with one pool per database role. */
 export async function testDatabase(serverUrl: string) {
   const name = `t_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -47,7 +40,7 @@ export async function testDatabase(serverUrl: string) {
     pools.push(p);
     return p;
   };
-  return { owner: pool('owner'), app: pool('qms_app_login'), sealer: pool('qms_sealer_login'), close: async () => { await Promise.all(pools.map((p) => p.end())); } };
+  return { owner: pool('owner'), app: pool('qms_app_login'), sealer: pool('qms_sealer_login'), backup: pool('qms_backup_login'), close: async () => { await Promise.all(pools.map((p) => p.end())); } };
 }
 export * from './free-port.ts';
 export * from './object-store.ts';

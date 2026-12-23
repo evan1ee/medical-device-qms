@@ -1,6 +1,6 @@
 # ADR-025: Audit package, cloud trial and go-live
 
-**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
+**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
 
 ## Context
 
@@ -77,7 +77,7 @@ The owner reviewed and accepted these before part 2.
 
 ## Details added while building part 2: accounts
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 3.
 
 - **The QMS makes the temporary password** and shows it once. The IT Admin cannot choose one.
 - **An IT Admin cannot reset, deactivate or reactivate their own account.** Another one does it, so one always remains. The screen warns when there is only one, because nobody could help that person after a lockout.

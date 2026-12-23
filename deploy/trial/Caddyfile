@@ -1,0 +1,8 @@
+# Gets and renews the certificate by itself. Only the screens are reachable; the API and the connection for AI assistants are not.
+{$QMS_DOMAIN} {
+	header Strict-Transport-Security max-age=31536000
+	request_body {
+		max_size 110MB
+	}
+	reverse_proxy web:3000
+}
