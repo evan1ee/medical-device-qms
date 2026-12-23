@@ -15,7 +15,7 @@ The team repeats one finished change in the system and compares the result with 
 1. Submit the Change Request. Enter the number of the original file under "Replay of this past change".
 2. Answer the classification questions from what was known then, not from what was learned later.
 3. Go through triage, plan, gates, release, follow-up actions and closing. Everyone signs with their own account and today's date.
-4. Enter original test results as they were, and name the original report in the test. Never invent a missing result. If one is missing, that is a difference to record.
+4. Enter original test results as they were, and name the original report in the test. Never invent a missing result. If one is missing, that is a difference to record. The same holds for a regulatory decision and its reason: record the gap, don't justify it after the fact.
 5. Fill in the comparison below while you work.
 
 ## Comparison
