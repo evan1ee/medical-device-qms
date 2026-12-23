@@ -6,7 +6,6 @@ import { itemRevisions, items, linkAssessments, traceLinks } from '../infrastruc
 import { once, rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { Item, ItemService, Revision } from './items.ts';
-import type { LinkOrder } from './ports.ts';
 
 export type LinkView = {
   id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string;
@@ -70,11 +69,11 @@ export class TraceService {
   }
 
   /** Links by dependent revision or upstream item. `projected` maps an item to the hash it would have after a release. */
-  async links(db: Db, filter: { dependentRevisionIds: string[] } | { upstreamItemIds: string[] }, projected: Map<string, string | null> = new Map(), order: LinkOrder = 'fixed'): Promise<LinkView[]> {
+  async links(db: Db, filter: { dependentRevisionIds: string[] } | { upstreamItemIds: string[] }, projected: Map<string, string | null> = new Map()): Promise<LinkView[]> {
     const from = 'dependentRevisionIds' in filter, column = from ? traceLinks.dependentRevisionId : traceLinks.upstreamItemId, wanted = Object.values(filter)[0]!;
     const read = (ids: string[]) => db.select({ link: traceLinks, dependent: itemRevisions, dependentKey: items.key }).from(traceLinks)
       .innerJoin(itemRevisions, eq(itemRevisions.id, traceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(inArray(column, ids)).orderBy(items.key, traceLinks.type);
-    const rows = order === 'as signed' ? await read(wanted) : [...(await rowsBy(db, from ? 'links from' : 'links to', wanted, read, (r) => (from ? r.link.dependentRevisionId : r.link.upstreamItemId))).values()].flat();
+    const rows = [...(await rowsBy(db, from ? 'links from' : 'links to', wanted, read, (r) => (from ? r.link.dependentRevisionId : r.link.upstreamItemId))).values()].flat();
     if (rows.length === 0) return [];
     // Assessments of a draft that was later discarded no longer say anything.
     const assessed = await rowsBy(db, 'assessments', rows.map((r) => r.link.id), (ids) => db.select({ linkId: linkAssessments.linkId, revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
@@ -93,7 +92,7 @@ export class TraceService {
         upstreamItemId: upstream.id, upstreamKey: upstream.key, lastAssessment: last ? { revisionId: last.revisionId, hash: last.hash } : null, rationale: last?.rationale ?? null, state: linkState(last?.hash ?? null, { released, draft }),
         upstreamReleased: releasedRevision ? { revisionId: releasedRevision.id, hash: releasedRevision.contentHash } : null, upstreamOpen: openRevision ? { revisionId: openRevision.id, hash: openRevision.contentHash } : null });
     }
-    return order === 'as signed' ? views : views.sort((a, b) => compare(a.dependentKey, b.dependentKey) || compare(a.type, b.type) || compare(a.upstreamKey, b.upstreamKey) || compare(a.dependentRevisionId, b.dependentRevisionId));
+    return views.sort((a, b) => compare(a.dependentKey, b.dependentKey) || compare(a.type, b.type) || compare(a.upstreamKey, b.upstreamKey) || compare(a.dependentRevisionId, b.dependentRevisionId));
   }
 
   /** Links of every draft, reviewed or released revision. */

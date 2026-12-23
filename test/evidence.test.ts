@@ -512,6 +512,15 @@ describe('malware', () => {
     expect((await f.blockOf(file.id)).usedBy).toMatchObject([{ kind: 'record', id: t.recordId, status: 'complete' }]);
     expect(await isApproved(t.recordId)).toBe(true); // What was approved stays approved.
   });
+  test('SIG-1: the manifest lists the evidence of a record in one order, however it was linked', async () => {
+    const first = await finished(), second = await finished();
+    await approveAll(first.recordId, second.recordId);
+    const c = await run((tx) => risk.createConclusion(tx, { aspect: 'effective', result: 'yes', rationale: 'Shown', fileIds: [] }));
+    for (const t of [second, first]) await run(async (tx) => w.evidence.rely(tx, { dependentRevisionId: c.revisionId, recordId: t.recordId, evidenceHash: await w.evidence.evidenceHash(tx.db, t.recordId), rationale: 'Shows it' }));
+    const id = await w.pack([c.revisionId]), { manifest } = await read((db) => w.packages.manifest(db, id));
+    expect((manifest as { entries: { evidence: { recordKey: string }[] }[] }).entries[0]!.evidence.map((e) => e.recordKey)).toEqual([first.key, second.key]);
+  });
+
   test('FIL-3: a blocked file stops package approval and release; released records stay valid and are listed', async () => {
     const f = fileSystem(), file = await f.upload(), control = await run((tx) => risk.controls.create(tx, { productItemId: s.productItemId, description: 'Second clip', type: 'design', newHazards: 'none', newHazardsAssessment: 'Same material' }));
     const c = await run((tx) => risk.createConclusion(tx, { aspect: 'effective', result: 'yes', rationale: 'Shown', fileIds: [file.id] }));

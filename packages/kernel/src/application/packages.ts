@@ -202,16 +202,19 @@ export class PackageService {
     if (pkg.signedManifest) return { manifest: pkg.signedManifest, hash: contentHash(pkg.signedManifest) };
     const entries = await this.#entries(db, packageId), frozen = new Map<string, Json>();
     for (const { entry, item, revision } of entries) { const fixed = entry.action === 'release' ? await this.#items.handler(item.type).frozen?.(db, revision.id) : null; if (fixed) frozen.set(revision.id, fixed); }
-    const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) }, new Map(), 'as signed');
-    const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) }, 'as signed');
+    const links = await this.#trace.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
+    const evidence = await this.#evidence.links(db, { dependentRevisionIds: entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id) });
     const sources = await sourcesOf(db, entries.map((e) => e.revision.id));
     const sourceOf = (revisionId: string) => { const s = sources.get(revisionId); return s && { importKey: s.importKey, oldNumber: s.oldNumber, document: s.document, documentRevision: s.documentRevision, place: s.place, oldRatings: s.oldRatings }; };
-    const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
+    // Signatures cover these lists in order, so the manifest sorts them itself. By code point, which no setting of a server changes.
+    const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const linksOf = (revisionId: string) => links.filter((l) => l.dependentRevisionId === revisionId).sort((a, b) => byCode(a.type, b.type) || byCode(a.upstreamKey, b.upstreamKey));
+    const evidenceOf = (revisionId: string) => evidence.filter((l) => l.dependentRevisionId === revisionId).sort((a, b) => byCode(a.recordKey, b.recordKey)).map((l) => ({ recordId: l.recordId, recordKey: l.recordKey, assessedHash: l.assessedHash }));
     const manifest: Json = {
       package: { id: pkg.id, number: pkg.number, round: pkg.round, kind: pkg.kind, path: pkg.path, title: pkg.title, changeRequestRef: pkg.changeRequestRef, ...(pkg.changeRequestId ? { changeRequestId: pkg.changeRequestId } : {}) },
       entries: entries.map(({ entry, item, revision }) => ({
         action: entry.action, reason: entry.reason, itemId: item.id, key: item.key, type: item.type, revisionId: revision.id, number: revision.number, contentHash: revision.contentHash,
-        links: links.filter((l) => l.dependentRevisionId === revision.id).map((l) => ({ type: l.type, upstreamItemId: l.upstreamItemId, upstreamKey: l.upstreamKey, assessedRevisionId: l.lastAssessment?.revisionId ?? null, assessedHash: l.lastAssessment?.hash ?? null })),
+        links: linksOf(revision.id).map((l) => ({ type: l.type, upstreamItemId: l.upstreamItemId, upstreamKey: l.upstreamKey, assessedRevisionId: l.lastAssessment?.revisionId ?? null, assessedHash: l.lastAssessment?.hash ?? null })),
         // Present only where used, so packages signed before evidence existed keep their hash.
         ...(evidenceOf(revision.id).length ? { evidence: evidenceOf(revision.id) } : {}),
         ...(sourceOf(revision.id) ? { source: sourceOf(revision.id)! } : {}), // IMP-2

@@ -14,6 +14,16 @@ test('SIG-1: a signature covers the exact content shown, with one meaning', asyn
   expect((await w.view(id)).signatures).toMatchObject([{ signerName: 'Full qual', meaning: 'approved', approvalFunction: 'quality', counts: true }]);
 });
 
+test('SIG-1: the manifest lists the links of a record in one order, however they were made', async () => {
+  const upstream = [], dependent = await w.draft();
+  for (let i = 0; i < 5; i++) upstream.push(await w.draft());
+  for (const u of [...upstream].reverse()) await w.link(dependent.revisionId, u.revisionId);
+  const id = await w.pack([...upstream, dependent].map((d) => d.revisionId));
+  const { manifest } = await w.uow.read((d) => w.packages.manifest(d, id));
+  const entry = (manifest as { entries: { key: string; links: { upstreamKey: string }[] }[] }).entries.find((e) => e.key === dependent.key)!;
+  expect(entry.links.map((l) => l.upstreamKey)).toEqual(upstream.map((u) => u.key).sort());
+});
+
 describe('SIG-2: changed content stops signatures from counting', () => {
   test('content under review cannot be edited', async () => {
     const { revisionId, id } = await inReview();

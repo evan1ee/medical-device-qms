@@ -3,11 +3,6 @@ import type { Json } from '../domain/hash.ts';
 import type { RecordMeaning } from '../domain/record.ts';
 import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
-/**
- * Links come in one fixed order, so that whatever is built from them is the same each time. A manifest is 'as signed' instead:
- * it keeps the order of the database, on which the hashes of existing signatures rest.
- */
-export type LinkOrder = 'fixed' | 'as signed';
 export type Fact = { label: string; value: string };
 /** Tells the approval policy which approvers content needs. */
 export type ApprovalClass = 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'settings';
