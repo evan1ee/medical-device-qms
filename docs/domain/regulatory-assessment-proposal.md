@@ -1,6 +1,6 @@
 # Proposed recording of the regulatory assessment
 
-**Status:** PROPOSED. Neither the Quality and Regulatory Leads nor the project owner has confirmed it. It was written from the code and not tried on screen. It comes from the Quality Lead's request of 2026-12-23 and decides nothing about [OD-1](../open-decisions.md#open-questions-for-od-1).
+**Status:** PROPOSED. Neither the Quality and Regulatory Leads nor the project owner has confirmed it. The rule was [tried](#what-the-trial-showed) once through the application's services, not on screen. It comes from the Quality Lead's request of 2026-12-23 and decides nothing about [OD-1](../open-decisions.md#open-questions-for-od-1).
 
 ## Need
 
@@ -35,7 +35,7 @@ This needs no change to the software. Quality releases a procedure with one rule
 | **Evidence** | A controlled file holding the assessment, and the documents it relies on |
 | **Completion** | Every row of the form below is answered or marked as a gap |
 
-The assessment is a form that the company keeps as a controlled file:
+**The Change Plan must also list the assessment file as a record that changes,** so that it is released with the change. Otherwise the audit package does not contain it. The assessment is a form:
 
 | Question | Answer | Source (document and revision) | Status |
 |---|---|---|---|
@@ -58,11 +58,28 @@ A gap does not block the change by itself, and it is no proof of non-compliance.
 
 ### Limits
 
-- The system checks that the named records exist. It does not check that they are released, or what they say.
+- Any record that exists counts as evidence. It does not have to be released, and nothing reads what it says.
+- Someone without the Regulatory Lead function can record the outcome.
+- Documents that the assessment relies on, and that were released earlier, are named in the audit package but not included. The assessment must quote what matters from them, with document and revision.
 - The gaps are inside the file, so the QMS can't list them or count them across changes.
 - The rule asks for the assessment only once the procedure is in force, and not for administrative or settings changes.
 - The activity is checked at release. Triage, Gate 1 and Gate 2 do not wait for it. The Regulatory Lead's first view at Gate 1 stays as it is.
-- The activity names a responsible role. Whether only that role can record its outcome was not checked.
+
+## What the trial showed
+
+Run on 2026-12-23 with invented data, on a throwaway database, for one minor change:
+
+| Tried | Result |
+|---|---|
+| Gate 1 without an outcome | Passed |
+| Release without an outcome | Refused (CHG-17), naming the activity |
+| Outcome naming a record that does not exist | Refused |
+| Outcome by someone without the Regulatory Lead function, naming an unreleased file | Accepted, and the change could be released |
+| Assessment file not listed in the Change Plan | Still a draft after release. The audit package showed only its number |
+| Assessment file listed in the Change Plan | Released with the change. The audit package held its signed content and the PDF |
+| Source document released earlier and named as evidence | Only its number in the audit package |
+
+Not tried: the screens, a major change, and whether an approval by Regulatory is asked for.
 
 ## Later, only if the trial shows the need
 
@@ -73,13 +90,14 @@ Each item is new development and needs a roadmap step from the project owner, an
 | Fields for framework and risk class on the Change Plan, signed at Gate 1 | Approvers overlook them in the file |
 | A list of evidence gaps, each with source searched, owner and follow-up | Gaps need to be followed up or reported across changes |
 | Require released records as evidence of an outcome | Unreleased or wrong records get named |
+| Let only the responsible role record an outcome | The wrong person records it |
+| Put all evidence files of outcomes into the audit package | Auditors need the sources, not only the assessment |
 
-## How to try it
+## Next steps
 
 1. Confirm the form and the rule (Quality and Regulatory Leads).
-2. Try it with invented data on a test installation, including one gap.
-3. Check that the audit package shows the outcome and lets an outsider open the assessment. This was not checked.
-4. Use it in the [replay](../replay.md), and record what did not work.
+2. Try it on screen on a test installation, with one gap.
+3. Use it in the [replay](../replay.md), and record what did not work.
 
 ## Points to decide
 
