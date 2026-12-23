@@ -4,6 +4,7 @@ import type { ControlledFile } from '../domain/controlled-file.ts';
 import type { ShownState } from '../domain/changes.ts';
 import type { ShownData } from '../domain/shown.ts';
 import type { TemplateBlock } from '../domain/template.ts';
+import type { Procedure } from '../domain/procedure.ts';
 
 export const documentsSchema = pgSchema('documents');
 
@@ -67,3 +68,16 @@ export const controlledFiles = documentsSchema.table('controlled_files', {
   concernsRisk: boolean('concerns_risk').notNull(),
   validUntil: date('valid_until'),
 }, (t) => [index('controlled_files_product').on(t.productItemId)]);
+
+/** Procedures (QSP) and work instructions (WI), with the rules that say which activities a change needs. */
+export const procedures = documentsSchema.table('procedures', {
+  revisionId: uuid('revision_id').primaryKey(),
+  kind: text().$type<Procedure['kind']>().notNull(),
+  /** The company's own number, such as QSP-07. */
+  number: text().notNull(),
+  title: text().notNull(),
+  purpose: text().notNull(),
+  sections: jsonb().$type<Procedure['sections']>().notNull(),
+  questions: jsonb().$type<Procedure['questions']>().notNull(),
+  activities: jsonb().$type<Procedure['activities']>().notNull(),
+});

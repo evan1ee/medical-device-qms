@@ -12,7 +12,7 @@ afterAll(() => db?.close());
 const unlock = (...args: string[]) => new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/unlock.ts'), ...args],
   { env: { ...process.env, DATABASE_URL: (db.app as unknown as { options: { connectionString: string } }).options.connectionString } }, (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })));
 
-test('ACC-1: the command on the server unlocks one IT Admin, only when all are locked out, and leaves a trace', { timeout: 60_000 }, async () => { // It starts the command eight times and checks many passwords, which are slow on purpose.
+test('ACC-1: the command on the server unlocks one IT Admin, only when all are locked out, and leaves a trace', async () => { // Slow: it starts the command eight times and checks many passwords.
   const setup: Actor = { kind: 'system', name: 'test setup' }, make = (username: string, systemAdministrator: boolean) => accounts.createUser(setup, { username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator });
   const ada = await make('ada', true), ben = await make('ben', true), gone = await make('gone', true); await make('eva', false);
   await Promise.all(['ada', 'ben', 'eva', 'gone'].map((name) => accounts.changePassword(name, 'temporary-password', `${name}-own-password`)));

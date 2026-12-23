@@ -35,3 +35,10 @@ export const outputProblems = (o: DesignOutput): string[] => [
   ...(o.drawing?.cadFileIds.length && !o.drawing.fileId ? ['its CAD files need the drawing as a PDF, because the PDF is what is approved (DES-3)'] : []),
   ...(o.drawing?.cadFileIds.length && o.drawing.fileId && !o.drawing.madeFromCad ? ['the author has not confirmed that the drawing was made from these CAD files (DES-3)'] : []),
 ];
+
+/** What manufacturing needs before it can make the design: its documents, work instructions and inspections, and why it is ready. */
+export type DesignTransfer = { productItemId: string; partItemId: string | null; title: string; manufacturingDocuments: string; workInstructions: string; inspection: string; readiness: string };
+export const transferProblems = (t: DesignTransfer): string[] => [
+  ...missing(t.title, 'the title'), ...missing(t.manufacturingDocuments, 'which manufacturing documents change, or why none do'), ...missing(t.workInstructions, 'which work instructions change, or why none do'),
+  ...missing(t.inspection, 'the inspection requirements'), ...missing(t.readiness, 'why manufacturing is ready'),
+];

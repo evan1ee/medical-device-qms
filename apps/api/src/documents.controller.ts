@@ -1,9 +1,12 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Put, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
+import { withIdentifiers } from '@qms/documents';
 import { findByNumber } from '@qms/kernel';
 import { CurrentSession, type Session } from './http.ts';
 import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { typeName } from './audit-package/labels.ts';
+import { recordKinds } from './record-kinds.ts';
 import { Services } from './services.ts';
 
 const key = z.string().regex(/^[A-Z]{1,5}-\d{1,9}$/), line = z.string().max(5000).regex(/^[^\p{Cc}]*$/u, 'text cannot contain line breaks or control characters');
@@ -22,6 +25,17 @@ const template = z.strictObject({ name: main, purpose: optional, blocks: z.array
   z.strictObject({ id: id.nullable(), type: z.literal('table'), table: z.string().max(100) }),
 ])).max(200) });
 const document = z.strictObject({ productItemId: id, templateRevisionId: id, title: main, existingNumber: z.string().trim().max(100), texts: z.array(z.strictObject({ blockId: id, content: text })).max(200) });
+const short = z.string().trim().max(300), local = z.string().trim().min(1).max(100), kinds = z.array(z.string().max(100)).max(50);
+const procedure = z.strictObject({
+  kind: z.enum(['qsp', 'wi']), number: short.min(1), title: main, purpose: optional, sections: z.array(z.strictObject({ number: z.string().trim().max(20), title: short, text: z.string().trim().max(20_000) })).max(200),
+  /** New questions and activities bring any identifier of their own, so that rules can name them. */
+  questions: z.array(z.strictObject({ id: local, text: z.string().trim().max(1000) })).max(100),
+  activities: z.array(z.strictObject({
+    id: local, title: short, personDecides: z.boolean(), role: short, evidence: optional, approvals: optional, completion: optional, section: z.string().trim().max(20), dependsOn: z.array(local).max(50),
+    when: z.strictObject({ match: z.enum(['any', 'all']), tests: z.array(z.discriminatedUnion('type', [z.strictObject({ type: z.literal('always') }), z.strictObject({ type: z.literal('changes'), kinds }), z.strictObject({ type: z.literal('next_to'), kinds }), z.strictObject({ type: z.literal('yes'), question: local })])).max(50) }),
+  })).max(100),
+});
+const procedureEdit = edit(procedure);
 const templateEdit = edit(template), controlledFileEdit = edit(controlledFile), documentEdit = edit(document);
 
 const pdf = ({ name, bytes }: { name: string; bytes: Uint8Array }) => new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${name}"` });
@@ -35,6 +49,11 @@ export class DocumentsController extends RecordRoutes {
   @Get('document-templates') templates() { return this.listOf(this.s.documents.templates); }
   @Post('document-templates') createTemplate(@CurrentSession() u: Session, @Body({ schema: template }) b: z.infer<typeof template>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.createTemplate(tx, b)); }
   @Put('document-templates/drafts/:id') @HttpCode(204) editTemplate(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: templateEdit }) b: z.infer<typeof templateEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.documents.editTemplate(tx, r, b.content, b.basedOn, b.reason)); }
+
+  @Get('procedures') procedures() { return this.listOf(this.s.procedures.procedures); }
+  @Get('procedures/record-kinds') recordKinds() { return recordKinds.map((type) => ({ type, name: typeName(type) })); }
+  @Post('procedures') createProcedure(@CurrentSession() u: Session, @Body({ schema: procedure }) b: z.infer<typeof procedure>) { return this.s.uow.run(u.actor, (tx) => this.s.procedures.create(tx, withIdentifiers(b))); }
+  @Put('procedures/drafts/:id') @HttpCode(204) editProcedure(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: procedureEdit }) b: z.infer<typeof procedureEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.procedures.edit(tx, r, withIdentifiers(b.content), b.basedOn, b.reason)); }
 
   @Get('document-tables') tables() { return this.s.documents.tables(); }
 

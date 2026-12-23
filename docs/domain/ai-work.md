@@ -1,8 +1,8 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). The three task types, both ways of handing over, review and declared AI help are built. Agent work on hazards and on prose is described as planned.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md), [ADR-024](../adr/ADR-024-how-agent-work-works.md) and [ADR-028](../adr/ADR-028-agents-work-on-assignments.md). There are two kinds of work: a **task** has fixed content and one answer, and on an **assignment** the agent looks things up and prepares a whole change. The three task types, both ways of handing over, review and declared AI help are built. Agent work on hazards and on prose is described as planned.
 
-## Objects
+## Objects of a task
 
 | Object | Contains |
 |---|---|
@@ -40,9 +40,37 @@ A traceability gap that a person confirms stays on a list until someone marks it
 
 Claude Code connects over MCP. The other Claude apps and other assistants use file download and upload. Both use the same formats and checks. The key of a task opens only that task and ends after 24 hours, after the first valid proposal, or on cancellation.
 
-The first release needs three MCP operations: **get task**, **get context** and **submit proposal**. General search and object retrieval come later, because extra retrieval would make the frozen context incomplete. When added, everything retrieved must be logged to the task.
+A task has three MCP operations: **get task**, **get context** and **submit proposal**.
+
+## Assignments
+
+```mermaid
+stateDiagram-v2
+  [*] --> Requested: person writes objective and first assessment
+  Requested --> InProgress: agent starts
+  InProgress --> AwaitingInput: agent asks
+  AwaitingInput --> InProgress: person answers
+  InProgress --> ReadyForReview: agent hands in
+  ReadyForReview --> InProgress: person returns it
+  ReadyForReview --> Approved
+  ReadyForReview --> Rejected
+  Approved --> Completed: change is over
+```
+
+| Tools | What they do |
+|---|---|
+| **Read** | The product, parts, drawings, BOMs, design context, change history, procedures, work instructions, affected records, risk impact, required activities and status |
+| **Assess** | Answer the questions of the procedures. A person must confirm each "no" |
+| **Ask** | Put a question to the person |
+| **Prepare** | One Change Request, its plan, impacts, design inputs and outputs, protocols, design transfer and the package for a design review |
+| **Draft PDFs** | The Change Request, the assessment and the design control records, always marked as drafts |
+| **Hand in** | Send the work to a person |
+
+No tool submits a request, confirms an assessment, accepts a record, enters a result, signs, approves or releases (AIW-1, AIW-2). An assignment keeps the objective, questions and answers, every call with what it read and wrote, the prepared records with their sources, and the decisions of people.
 
 ## Proposal contract
+
+Prepared records of an assignment follow the same rules for sources, outdated content and decisions. A source must be something the agent has read.
 
 **Proposal:** task, snapshot hash, unique submission key, declared agent and model, declared extra sources, suggestions, open questions.
 
@@ -77,7 +105,8 @@ A valid source reference shows that the source exists, not that it supports the 
 |---|---|
 | Context issued, proposal received, human decisions | Recorded by the QMS |
 | Agent, model version and extra sources | Declared by the agent or user |
-| Everything the agent saw or did | Not known |
+| Everything read through an assignment | Recorded by the QMS |
+| Anything else the agent saw or did | Not known |
 
 Agent output is preserved, not reproducible. Validation relies on human review and QMS controls, not on model behavior.
 

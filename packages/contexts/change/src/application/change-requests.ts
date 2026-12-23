@@ -1,23 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
+import { ChangeAssessments, type Catalogue } from './change-assessments.ts';
+import { DraftDocuments } from './draft-documents.ts';
 import { AuditPackageRegister } from './audit-package-register.ts';
 import { ChangeClosing } from './change-closing.ts';
 import { ChangePlans, OWN, PLAN } from './change-plans.ts';
 import { ChangeReleases, DECISION, REVIEW } from './change-releases.ts';
 import type { Basis } from '../domain/plan.ts';
-import { changeRequests, drafts, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
+import { isDate } from '../domain/release.ts';
+import { affectedRecords, changeRequests, drafts, questionSets, triageDecisions, type RequestStatus } from '../infrastructure/schema.ts';
 
-export type RequestInput = { title: string; description: string; reason: string; origin: string; /** The past change that this one repeats, only on a test installation. */ replayOf?: string; questionsRevisionId: string; answers: Answers };
+export type RequestInput = { title: string; description: string; reason: string; origin: string; /** The past change that this one repeats, only on a test installation. */ replayOf?: string; questionsRevisionId: string; answers: Answers; /** Why the questions were answered this way. */ answersReason?: string; plannedOn?: string | null; responsibleId?: string | null; affected?: Affected[] };
+/** A record that a request names. `changes` is false if it is only to be checked. */
+export type Affected = { itemId: string; revisionId: string; changes: boolean; note: string };
 export type { RequestStatus };
 type Request = typeof changeRequests.$inferSelect;
 export type Decision = { basedOn: string; reason: string } & ({ decision: 'accepted'; path: Path } | { decision: 'rejected' } | { decision: 'merged'; intoId: string });
 const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'administrative', minor: 'minor', major: 'major' };
 
 /** What the submitter wrote. Its hash shows that a decision was made on exactly this content. */
-const written = ({ title, description, reason, origin, replayOf = '', questionsRevisionId, answers }: RequestInput) => ({ title, description, reason, origin, replayOf, questionsRevisionId, answers });
-const hashOf = (r: RequestInput): string => contentHash(written(r));
+const written = ({ title, description, reason, origin, replayOf = '', questionsRevisionId, answers, answersReason = '', plannedOn = null, responsibleId = null }: RequestInput) => ({ title, description, reason, origin, replayOf, questionsRevisionId, answers, answersReason, plannedOn, responsibleId });
+const inOrder = (affected: Affected[]) => affected.map(({ itemId, revisionId, changes, note }) => ({ itemId, revisionId, changes, note })).sort((a, b) => a.itemId.localeCompare(b.itemId));
+/** Fields that did not exist from the start are left out while they are empty, so earlier decisions keep their hash. */
+const hashOf = (r: RequestInput, affected: Affected[]): string => {
+  const { answersReason, plannedOn, responsibleId, ...first } = written(r);
+  return contentHash({ ...first, ...(answersReason ? { answersReason } : {}), ...(plannedOn ? { plannedOn } : {}), ...(responsibleId ? { responsibleId } : {}), ...(affected.length ? { affected: inOrder(affected) } : {}) });
+};
+const decided = (r: Request) => !['prepared', 'submitted'].includes(r.status);
 
 /** Change Requests, their questions, triage, drafts and gates (ADR-005, ADR-023). */
 export class ChangeRequests {
@@ -25,14 +36,20 @@ export class ChangeRequests {
   readonly plans: ChangePlans;
   readonly releases: ChangeReleases;
   readonly closing: ChangeClosing;
+  /** Which activities a change needs (ADR-028). */
+  readonly assessments: ChangeAssessments;
+  readonly draftDocuments: DraftDocuments;
   readonly auditPackages: AuditPackageRegister;
   readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
 
-  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService) {
+  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService, catalogue: Catalogue = { rules: async () => [], kindName: (t) => t }) {
     this.#items = items; this.#packages = packages; this.#policy = policy;
-    this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id));
+    const ensureOpen = async (db: Db, id: string) => { const r = await this.#request(db, id); ensure(['prepared', 'submitted', 'accepted'].includes(r.status), `${r.key} was ${r.status}`); ensure(!(await this.#isReleased(db, id)), `${r.key} was already released`); };
+    this.assessments = new ChangeAssessments(items, trace, catalogue, { scope: (db, id) => this.#scope(db, id), ensureOpen, noteInPlan: (tx, id, ref) => this.plans.noteAssessment(tx, id, ref) });
+    this.draftDocuments = new DraftDocuments(ensureOpen);
+    this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id), (db, id) => this.assessments.forPlan(db, id));
     this.releases = new ChangeReleases(items, evidence, policy, this.plans, {
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       ensureInProgress: async (db, id) => { const r = await this.#inProgress(db, id); ensure(!hasOnePackage(r.path!), `${r.key} is not a design change`); },
@@ -63,21 +80,86 @@ export class ChangeRequests {
   // --- Submitting ---
   async submit(tx: Tx, input: RequestInput): Promise<string> {
     await this.#checkInput(tx.db, input);
-    const id = randomUUID(), key = await nextKey(tx, changeRequests, 'CR'), values = { ...written(input), minimumPath: minimumPath(input.answers) };
+    const id = randomUUID(), key = await nextKey(tx, changeRequests, 'CR'), values = { ...written(input), minimumPath: minimumPath(input.answers) }, affected = input.affected ?? [];
     await tx.db.insert(changeRequests).values({ id, key, ...values, submittedBy: userId(tx), status: 'submitted' });
-    await tx.audit({ action: 'change request submitted', objectType: 'change_request', objectId: id, after: { key, ...values } });
+    await this.#writeAffected(tx, id, affected);
+    await tx.audit({ action: 'change request submitted', objectType: 'change_request', objectId: id, after: { key, ...values, affected } });
     return id;
+  }
+  /** Writes a request for someone else. It has its number at once, but it goes to triage only when a person submits it as their own (AIW-1). One assignment prepares one request. */
+  async prepare(tx: Tx, input: RequestInput, assignmentId: string): Promise<string> {
+    ensure(!(await this.preparedFor(tx.db, assignmentId)), 'this assignment already has a Change Request');
+    await this.#checkInput(tx.db, input);
+    const id = randomUUID(), key = await nextKey(tx, changeRequests, 'CR'), values = { ...written(input), minimumPath: minimumPath(input.answers) }, affected = input.affected ?? [];
+    await tx.db.insert(changeRequests).values({ id, key, ...values, preparedByName: tx.actor.name, assignmentId, submittedBy: null, status: 'prepared' });
+    await this.#writeAffected(tx, id, affected);
+    await tx.audit({ action: 'change request prepared', objectType: 'change_request', objectId: id, after: { key, assignmentId, ...values, affected } });
+    return id;
+  }
+  async preparedFor(db: Db, assignmentId: string): Promise<{ id: string; key: string; status: RequestStatus } | null> {
+    return (await db.select({ id: changeRequests.id, key: changeRequests.key, status: changeRequests.status }).from(changeRequests).where(eq(changeRequests.assignmentId, assignmentId)))[0] ?? null;
+  }
+  /** Only while no person has submitted it. */
+  async editPrepared(tx: Tx, id: string, input: RequestInput, basedOn: string): Promise<void> {
+    const r = await this.#request(tx.db, id);
+    ensure(r.status === 'prepared', `${r.key} is no longer only prepared, so only its submitter can change it`, 'AIW-1');
+    await this.#rewrite(tx, r, input, basedOn, 'prepared change request edited');
+  }
+  /** A person has read everything, corrected what was wrong, and takes it over as their own request. */
+  async submitPrepared(tx: Tx, id: string, input: RequestInput, basedOn: string): Promise<void> {
+    const submittedBy = userId(tx), r = await this.#request(tx.db, id);
+    ensure(r.status === 'prepared', `${r.key} was already ${r.status === 'withdrawn' ? 'withdrawn' : 'submitted'}`);
+    await this.#rewrite(tx, r, input, basedOn, 'change request submitted', { submittedBy, submittedAt: new Date(), status: 'submitted' });
+  }
+  /** A prepared request that nobody wants. Its number is not used again. */
+  async withdraw(tx: Tx, id: string, reason: string): Promise<void> {
+    userId(tx); const r = await this.#request(tx.db, id);
+    ensure(r.status === 'prepared', `${r.key} was already submitted, so it is decided at triage`); ensure(reason.trim(), 'a reason is required');
+    await tx.db.update(changeRequests).set({ status: 'withdrawn' }).where(eq(changeRequests.id, id));
+    await tx.audit({ action: 'prepared change request withdrawn', objectType: 'change_request', objectId: id, before: { status: r.status }, after: { status: 'withdrawn' }, reason: reason.trim() });
   }
   /** Only while it waits for a decision. Afterwards it must come back to triage first. */
   async edit(tx: Tx, id: string, input: RequestInput, basedOn: string): Promise<void> {
     const before = await this.#request(tx.db, id);
     if (before.submittedBy !== userId(tx)) throw new DomainError('only the person who submitted a request can change it', { kind: 'forbidden' });
     ensure(before.status === 'submitted', `${before.key} was already decided`);
-    ensure(basedOn === hashOf(before), 'this request changed after you opened it; reload it and try again');
+    await this.#rewrite(tx, before, input, basedOn, 'change request edited');
+  }
+  async #rewrite(tx: Tx, before: Request, input: RequestInput, basedOn: string, action: string, step: Partial<Request> = {}): Promise<void> {
+    const old = await this.#affected(tx.db, before.id), values = { ...written(input), minimumPath: minimumPath(input.answers) }, affected = input.affected ?? [];
+    ensure(!decided(before) && basedOn === hashOf(before, old), 'this request changed after you opened it; reload it and try again');
     await this.#checkInput(tx.db, input);
-    const values = { ...written(input), minimumPath: minimumPath(input.answers) };
-    await tx.db.update(changeRequests).set(values).where(eq(changeRequests.id, id));
-    await tx.audit({ action: 'change request edited', objectType: 'change_request', objectId: id, before: { ...written(before), minimumPath: before.minimumPath }, after: values });
+    await this.#writeAffected(tx, before.id, affected); // First, because a request that is decided on can no longer change its records.
+    await tx.db.update(changeRequests).set({ ...values, ...step }).where(eq(changeRequests.id, before.id));
+    await tx.audit({ action, objectType: 'change_request', objectId: before.id, before: { ...written(before), minimumPath: before.minimumPath, affected: old }, after: { ...values, affected, ...(step.status ? { status: step.status } : {}) } });
+  }
+  async #affected(db: Db, id: string): Promise<Affected[]> { return (await db.select().from(affectedRecords).where(eq(affectedRecords.changeRequestId, id)).orderBy(affectedRecords.itemId)).map(({ changeRequestId: _, ...a }) => a); }
+  async #writeAffected(tx: Tx, id: string, affected: Affected[]): Promise<void> {
+    await tx.db.delete(affectedRecords).where(eq(affectedRecords.changeRequestId, id));
+    if (affected.length) await tx.db.insert(affectedRecords).values(affected.map((a) => ({ ...a, note: a.note.trim(), changeRequestId: id })));
+  }
+  /** Other changes in work that concern one of these records, which may be the same change asked for twice. */
+  async similar(db: Db, itemIds: string[], except: string | null): Promise<{ id: string; key: string; title: string; status: RequestStatus; records: string[] }[]> {
+    const found = [];
+    for (const r of await db.select().from(changeRequests).where(inArray(changeRequests.status, ['prepared', 'submitted', 'accepted'])).orderBy(changeRequests.key)) {
+      if (r.id === except || (await this.#isReleased(db, r.id))) continue;
+      const own = new Set([...(await this.#affected(db, r.id)).filter((a) => a.changes).map((a) => a.itemId), ...(await this.#planned(db, r.id)), ...(await this.#draftsOf(db, r)).map((d) => d.itemId)]), records = [];
+      for (const id of new Set(itemIds)) if (own.has(id)) records.push((await this.#items.item(db, id)).key);
+      if (records.length) found.push({ id: r.id, key: r.key, title: r.title, status: r.status, records });
+    }
+    return found;
+  }
+  async #planned(db: Db, id: string): Promise<string[]> { const p = await this.plans.find(db, id); return p ? (await this.plans.content.load(db, (p.draft ?? p.released)!.id)).impacts.filter((i) => i.changes).map((i) => i.itemId) : []; }
+  /** What the change changes: the plan decides once it exists, before that its requests. */
+  async #scope(db: Db, id: string): Promise<{ itemId: string }[]> {
+    if (await this.plans.find(db, id)) return (await this.#planned(db, id)).map((itemId) => ({ itemId }));
+    const ids = new Set<string>(); for (const r of await this.#together(db, await this.#request(db, id))) for (const a of await this.#affected(db, r.id)) if (a.changes) ids.add(a.itemId);
+    return [...ids].map((itemId) => ({ itemId }));
+  }
+  /** Starts the Change Plan with the records that the requests already name. */
+  async startPlan(tx: Tx, id: string): Promise<void> {
+    const named: Affected[] = []; for (const r of await this.#together(tx.db, await this.#request(tx.db, id))) named.push(...(await this.#affected(tx.db, r.id)).filter((a) => a.changes));
+    await this.plans.start(tx, id, named);
   }
   async #checkInput(db: Db, r: RequestInput): Promise<void> {
     for (const [name, value] of [['title', r.title], ['description', r.description], ['reason', r.reason]] as const) ensure(value.trim(), `a ${name} is required`);
@@ -86,12 +168,20 @@ export class ChangeRequests {
     ensure(now, 'the classification questions are not released yet, so no change can be requested', 'CHG-2');
     ensure(r.questionsRevisionId === now.revisionId, 'the classification questions changed after you opened this page; reload it and answer them again', 'CHG-2');
     ensure(r.answers.major.length === now.questions.major.length, 'every classification question needs an answer', 'CHG-2');
+    ensure(!r.plannedOn || isDate(r.plannedOn), 'the planned completion date is not a valid date');
+    for (const a of r.affected ?? []) {
+      const item = await this.#items.item(db, a.itemId), revision = await this.#items.revision(db, a.revisionId);
+      ensure(!OWN.includes(item.type), `${item.key} belongs to one change and cannot be affected by another`);
+      ensure(revision.itemId === item.id && ['draft', 'in_review', 'released'].includes(revision.status), `${item.key} has changed; choose its current revision`);
+      ensure(a.note.trim(), `say what changes in ${item.key}, or why to check it`);
+    }
+    ensure(new Set((r.affected ?? []).map((a) => a.itemId)).size === (r.affected ?? []).length, 'a record is named twice');
   }
 
   // --- Triage ---
   /** One Quality approver, who did not submit the request, decides on exactly what they were shown (CHG-6). */
   async decide(tx: Tx, id: string, d: Decision): Promise<void> {
-    const r = await this.#request(tx.db, id), hash = hashOf(r), approver = await this.#policy.eligibility(tx.db, userId(tx), 'quality');
+    const r = await this.#request(tx.db, id), hash = hashOf(r, await this.#affected(tx.db, id)), approver = await this.#policy.eligibility(tx.db, userId(tx), 'quality');
     if (!approver) throw new DomainError('only a Quality approver decides at triage', { kind: 'forbidden', rule: 'CHG-6' });
     if (r.submittedBy === userId(tx)) throw new DomainError('you submitted this request, so another Quality approver must decide on it', { kind: 'forbidden', rule: 'CHG-6' });
     ensure(r.status === 'submitted', `${r.key} is not waiting for a decision`);
@@ -118,7 +208,7 @@ export class ChangeRequests {
     if (r.submittedBy !== userId(tx) && !(await this.#policy.mayReturn(tx.db, userId(tx)))) throw new DomainError('only its submitter or an approver can return a request to triage', { kind: 'forbidden' });
     ensure(!(await this.#isReleased(tx.db, id)), `${r.key} was already released; submit a new request`);
     await tx.db.update(changeRequests).set({ status: 'submitted', path: null }).where(eq(changeRequests.id, id));
-    await this.#record(tx, r, { decision: 'returned', requestHash: hashOf(r), minimumPath: null, path: null, mergedIntoId: null, reason: reason.trim(), actingForName: null });
+    await this.#record(tx, r, { decision: 'returned', requestHash: hashOf(r, await this.#affected(tx.db, id)), minimumPath: null, path: null, mergedIntoId: null, reason: reason.trim(), actingForName: null });
   }
   async #record(tx: Tx, r: Request, d: Omit<typeof triageDecisions.$inferInsert, 'changeRequestId' | 'decidedBy'>): Promise<void> {
     await tx.db.insert(triageDecisions).values({ ...d, changeRequestId: r.id, decidedBy: userId(tx) });
@@ -268,6 +358,7 @@ export class ChangeRequests {
     // Protocols are released before the tests, so before the evidence can be judged.
     if (content.length && content.length === p.entries.length && !p.withdrawn.length && content.every((e) => this.#items.handler(e.item.type).approvalClass === 'protocol')) return problems;
     if (!decision) problems.push('the Release Decision with effectivity and the notified body is missing (CHG-5)');
+    problems.push(...(await this.assessments.releaseProblems(db, r.id, plan.assessment)));
     if (major) problems.push(...(await this.releases.gate2Problems(db, r.id)));
     else if (!review) problems.push('the Evidence Review is missing, which a minor change approves together with its release (CHG-4)');
     const here = new Set([...content.map((e) => e.item.id), ...p.withdrawn.map((i) => i.id)]);
@@ -290,8 +381,8 @@ export class ChangeRequests {
   async list(db: Db) {
     const result = [];
     for (const r of await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key))) {
-      const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf } = r, open = status === 'accepted';
-      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [] });
+      const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn } = r, open = status === 'accepted';
+      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [] });
     }
     return result;
   }
@@ -308,7 +399,7 @@ export class ChangeRequests {
     const plan = await this.plans.find(db, id);
     const minimum = await this.#minimum(db, r).catch((e: unknown) => { if (e instanceof DomainError) return null; throw e; });
     return {
-      ...r, ...(await this.closing.view(db, id)), hash: hashOf(r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
+      ...r, ...(await this.closing.view(db, id)), hash: hashOf(r, await this.#affected(db, id)), affected: await this.#shownAffected(db, r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
       /** Empty if merged requests do not fit together any more. */
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),
@@ -317,6 +408,17 @@ export class ChangeRequests {
       packages: (await this.#packagesOf(db, id)).map(({ id, number, title, status }) => ({ id, number, title, status })),
       mayOpenPackage: r.status === 'accepted' && !released && !(hasOnePackage(r.path!) && (await this.#packagesOf(db, id)).some((p) => p.status !== 'cancelled')),
     };
+  }
+  /** With the revision that this change makes or would make. */
+  async #shownAffected(db: Db, r: Request) {
+    const rows = [];
+    for (const a of await this.#affected(db, r.id)) {
+      const { item, revisions } = await this.#items.history(db, a.itemId), seen = revisions.find((x) => x.id === a.revisionId)!, now = revisions.find((x) => x.status === 'released') ?? revisions.find((x) => ['draft', 'in_review'].includes(x.status));
+      // A record that was never released keeps its first revision. Otherwise it is the one that follows, or will follow.
+      const next = ['draft', 'in_review'].includes(seen.status) ? seen : revisions.filter((x) => x.number > seen.number && x.status !== 'discarded').at(-1) ?? { number: revisions[0]!.number + 1 };
+      rows.push({ ...a, key: item.key, type: item.type, label: seen.label, content: seen.content, changed: now?.id !== a.revisionId && !(r.status === 'accepted'), nextLabel: a.changes ? revisionLabel(next.number) : null });
+    }
+    return rows.sort((a, b) => a.key.localeCompare(b.key));
   }
   async #draftsOf(db: Db, r: Request) {
     const result: { itemId: string; key: string }[] = [];

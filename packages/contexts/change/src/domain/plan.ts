@@ -7,12 +7,14 @@ export const firstViews = ['needed', 'not_needed', 'unclear'] as const;
 export type FirstView = { view: (typeof firstViews)[number]; reason: string; userId: string; name: string; actingForName: string | null; planHash: string };
 /** What the plan answers: one decision at triage, and every request merged into it by then. */
 export type Basis = { decisionId: number; requests: string[] };
+/** The confirmed assessment of activities behind a plan. Its hash is part of what Gate 1 signs. */
+export type AssessmentRef = { id: string; number: number; hash: string };
 export type PlanText = { goal: string; risk: string; tests: string };
-export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: Impact[]; /** What must happen before the change can be closed. */ actions: FollowUpAction[]; firstView: FirstView | null };
+export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: Impact[]; /** What must happen before the change can be closed. */ actions: FollowUpAction[]; firstView: FirstView | null; /** Left out if there is none, so that plans from before keep their hash. */ assessment?: AssessmentRef | null };
 
 /** A current record next to one that will change. `because` reads like "depends on DI-012". */
 export type Neighbor = { itemId: string; key: string; because: string };
-export type Surroundings = { basis: Basis | null; neighbors: Neighbor[]; /** The revision to judge now, by item. None if it was withdrawn. */ current: Map<string, string>; /** Hash of the plan without the first view. */ planHash: string };
+export type Surroundings = { basis: Basis | null; neighbors: Neighbor[]; /** The revision to judge now, by item. None if it was withdrawn. */ current: Map<string, string>; /** Hash of the plan without the first view. */ planHash: string; /** The current confirmed assessment, or why there is none. Null if no procedure with rules is in force. */ assessment?: AssessmentRef | string | null };
 
 export const sameBasis = (a: Basis, b: Basis | null): boolean => b !== null && a.decisionId === b.decisionId && a.requests.join() === b.requests.join();
 
@@ -31,6 +33,8 @@ export function planProblems(plan: Plan, now: Surroundings): string[] {
   for (const n of now.neighbors) if (!decided.has(n.itemId)) open.set(n.key, [...(open.get(n.key) ?? []), n.because]);
   for (const [key, because] of open) problems.push(`${key} ${[...new Set(because)].join(' and ')}, so the plan must say whether it changes (CHG-9)`);
   problems.push(...plan.actions.flatMap(actionProblems));
+  if (typeof now.assessment === 'string') problems.push(`${now.assessment} (CHG-16)`);
+  else if (now.assessment && plan.assessment?.hash !== now.assessment.hash) problems.push('the plan does not contain the confirmed assessment of activities; confirm it again (CHG-16)');
   if (!plan.firstView) problems.push('the Regulatory Lead has not given a first view on the notified body (CHG-10)');
   else if (plan.firstView.planHash !== now.planHash) problems.push('the plan changed after the Regulatory Lead gave their first view, so they must confirm it (CHG-10)');
   return problems;

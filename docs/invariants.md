@@ -109,18 +109,22 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **CHG-12** | The evidence is approved for the exact drafts and tests that were reviewed. Every test made for the change is approved as evidence, and a later test took the place of each failure. A later edit or test needs a new review. |
 | **CHG-13** | A change is closed once, after its release, when every follow-up action has an outcome, by a Quality approver or their delegate. A closed change cannot change. |
 | **CHG-14** | Past changes are replayed only on a test installation. That choice is made at the first setup and never changes, and every page and PDF there says so. |
+| **CHG-15** | The activities of a change follow from the rules of released procedures. Missing information never makes one "not applicable", and nobody can remove one that a rule requires. |
+| **CHG-16** | When a procedure with rules is in force, Gate 1 needs an assessment that a person confirmed and that is still current. It is signed with the plan. |
+| **CHG-17** | A change is released only when every required activity of the signed assessment has an outcome that names its evidence. |
 
 ## AI work
 
 | ID | Rule |
 |---|---|
-| **AIW-1** | Agents submit proposals only. A named person accepts content into a draft. |
+| **AIW-1** | Agents submit proposals only. A named person accepts content into a draft. A Change Request that an agent prepared has no effect until a person submits it. |
 | **AIW-2** | Agents cannot enter results or evidence, clear links, close deviations, sign, approve or release. |
-| **AIW-3** | A context snapshot is frozen before issue and limited to what the requester may see. |
+| **AIW-3** | A context snapshot is frozen before issue and limited to what the requester may see. On an assignment, the agent reads only one product, within the same limits, and each read keeps the exact revision. |
 | **AIW-4** | An outdated suggestion cannot be accepted until a person reassesses it. |
-| **AIW-5** | Hazard and impact context is issued only after a human first assessment. |
+| **AIW-5** | Hazard and impact context is issued only after a human first assessment. An assignment starts only after one. |
 | **AIW-6** | Unsourced suggestions cannot be accepted in bulk. |
 | **AIW-7** | A record marked as containing personal data never goes to an agent. |
+| **AIW-8** | Every call of an agent on an assignment is logged with what it read and wrote, refused calls too. The log never changes. |
 
 ## Audit
 

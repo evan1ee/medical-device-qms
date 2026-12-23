@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { Content, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
+import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
 import { DecisionContent, ReviewContent } from './change-release.tsx';
 import { DrawingFields } from './drawing.tsx';
+import { ProcedureEditor } from './procedure-editor.tsx';
+import { ProcedureView } from './procedure.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
 
@@ -48,6 +50,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     if (f.input === 'drawing') return <DrawingView drawing={value as Drawing | null | undefined} names={names} />;
     if (f.input === 'check') return value ? 'Yes' : 'No';
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
+    if (f.input === 'bom lines') return ((value ?? []) as BomLine[]).map((l) => `${l.quantity} ${l.unit} ${names.parts.find((p) => p.value === l.partItemId)?.text ?? l.partItemId}${l.note && ` (${l.note})`}`.replace(/  +/g, ' ')).join('\n') || <em>empty</em>;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
     if (f.input === 'choice') return f.options.find(([v]) => v === value)?.[1] ?? String(value);
@@ -58,16 +61,16 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     const text = (v: string | undefined) => (f.input === 'probabilities' ? (v === '0' || !v ? 'Not decided' : v) : results[v ?? '']);
     return <Grid field={f} content={content} cell={(i) => (same && before[i] !== now[i] ? <span className="changed"><del>{text(before[i])}</del> → {text(now[i])}</span> : text(now[i]))} />;
   };
-  const written = (f: Field) => (f.input === 'texts'
+  const written = (f: Field) => (f.input === 'procedure' ? <ProcedureView now={content as unknown as Procedure} before={previous as unknown as Procedure | undefined} kinds={names.recordKinds} /> : f.input === 'texts'
     ? <TextChanges now={content[f.name] as DocumentText[]} before={previous?.[f.name] as DocumentText[] | undefined} files={pictureFiles(names.files)} />
     : <TemplateChanges now={content[f.name] as TemplateBlock[]} before={previous?.[f.name] as TemplateBlock[] | undefined} tables={names.tables} />);
   return (
     <dl>
-      {kind.fields.filter((f) => f.input !== 'plan revision' && f.input !== 'template').map((f) => { // The facts name the revision.
-        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability', isWritten = f.input === 'texts' || f.input === 'template parts';
+      {kind.fields.filter((f) => f.input !== 'plan revision' && f.input !== 'template' && f.input !== 'with the procedure').map((f) => { // The facts name the revision.
+        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability', isWritten = f.input === 'texts' || f.input === 'template parts' || f.input === 'procedure';
         return (
           <div key={f.name} className={`${changed ? 'changed' : ''} ${isTable || isWritten ? 'wide' : ''}`}>
-            <dt>{f.label}{changed && ' (changed)'}</dt>
+            <dt>{f.input === 'procedure' ? 'Sections, questions and activities' : f.label}{changed && ' (changed)'}</dt>
             <dd>{isTable ? table(f) : isWritten ? written(f) : <>{changed && <><del>{show(f, previous)}</del> → </>}{show(f, content)}</>}</dd>
           </div>
         );
@@ -94,6 +97,9 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
       );
     }
     if (f.input === 'plan revision') return mapping?.plan ? <div key={f.name} className="field"><span>{f.label}: {mapping.plan.name}</span><input type="hidden" name={f.name} value={mapping.plan.id} />{stored !== mapping.plan.id && <p role="alert" className="error">The Risk Plan changed since this mapping was saved. Choose every level again.</p>}</div> : null;
+    if (f.input === 'procedure') return <ProcedureEditor key={f.name} stored={content as unknown as Procedure} kinds={names.recordKinds} />;
+    if (f.input === 'with the procedure') return null;
+    if (f.input === 'bom lines') return <BomLines key={f.name} lines={(stored ?? []) as BomLine[]} parts={names.parts} />;
     if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} tables={names.tables} />;
     if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
@@ -121,6 +127,20 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : f.input === 'count' ? 'numeric' : undefined} />;
     return <div key={f.name} className="field"><label htmlFor={f.name}>{f.label}{f.required && ' *'}</label>{control}{f.help && <small id={help}>{f.help}</small>}</div>;
   });
+}
+/** The value is text, so 0.1 stays 0.1. */
+function BomLines({ lines, parts }: { lines: BomLine[]; parts: { value: string; text: string }[] }) {
+  return (
+    <fieldset className="rows">
+      <legend>Parts</legend>
+      <div className="scroll"><table><thead><tr><th>Part</th><th>Quantity</th><th>Unit</th><th>Note</th></tr></thead><tbody>
+        {[...lines, ...Array.from({ length: 3 }, () => ({ partItemId: '', quantity: '', unit: '', note: '' }))].map((l, i) => (
+          <tr key={i}><td><select name="part" aria-label={`Part ${i + 1}`} defaultValue={l.partItemId}><option value="">None</option>{parts.map((p) => <option key={p.value} value={p.value}>{p.text}</option>)}</select></td>
+            <td><input name="quantity" inputMode="decimal" aria-label={`Quantity ${i + 1}`} defaultValue={l.quantity} /></td><td><input name="unit" aria-label={`Unit ${i + 1}`} defaultValue={l.unit} /></td><td><input name="lineNote" aria-label={`Note ${i + 1}`} defaultValue={l.note} /></td></tr>))}
+      </tbody></table></div>
+      <small>Save to get more rows. To remove a part, choose None.</small>
+    </fieldset>
+  );
 }
 /** One text area for each place in the template, and for texts that lost their place. */
 function Texts({ outline, names }: { outline: Outline; names: Lookups }) {

@@ -1,4 +1,4 @@
-import { eq, getTableColumns } from 'drizzle-orm';
+import { asc, eq, getTableColumns } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { ensure, found } from '../domain/errors.ts';
 import type { Json } from '../domain/hash.ts';
@@ -9,6 +9,9 @@ import type { Fact, ItemTypeHandler } from './ports.ts';
 export type Content = { [field: string]: Json };
 /** A field that names another item without a trace link, such as the product a requirement belongs to. */
 export type Reference = { field: string; type: string; label: string };
+/** A list inside the content that has a table of its own, one row per entry, with the columns `revisionId` and `position`. */
+export type RowsOf = { field: string; table: PgTable; references: Reference[] };
+const columnOf = (table: PgTable, field: string): AnyPgColumn => { const column = getTableColumns(table)[field]; if (!column) throw new Error(`no column for ${field}`); return column; };
 
 /**
  * One item type whose content is one row per revision in a table of the owning context.
@@ -22,6 +25,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #revisionId: AnyPgColumn;
   readonly #prefix: string;
   readonly #references: Reference[];
+  readonly #rows: RowsOf | undefined;
   readonly #problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
 
   readonly #check: ((db: Db, content: C) => Promise<void>) | undefined;
@@ -55,10 +59,11 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     check?: (db: Db, content: C) => Promise<void>;
     /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
     addedLater?: (keyof C & string)[];
+    rows?: RowsOf;
   }) {
     this.type = options.type; this.approvalClass = options.approvalClass;
-    this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems;
-    this.#revisionId = this.#column('revisionId');
+    this.#items = items; this.#table = options.table; this.#prefix = options.prefix; this.#references = options.references ?? []; this.#problems = options.problems; this.#rows = options.rows;
+    this.#revisionId = columnOf(this.#table, 'revisionId');
     this.wording = options.wording ?? [];
     this.#normalize = options.normalize ?? ((content) => content);
     this.#check = options.check; this.#addedLater = options.addedLater ?? [];
@@ -82,7 +87,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     ensure(item.type === this.type, `${item.key} is a different kind of record`);
     await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content);
     const empty = Object.fromEntries(this.#addedLater.map((f) => [f, null]));
-    await this.#items.edit(tx, revisionId, async () => { await tx.db.update(this.#table).set({ ...empty, ...this.#normalize(content) } as never).where(eq(this.#revisionId, revisionId)); }, reason, basedOn);
+    await this.#items.edit(tx, revisionId, async () => { const tidy = this.#normalize(content); await tx.db.update(this.#table).set({ ...empty, ...this.#own(tidy) } as never).where(eq(this.#revisionId, revisionId)); await this.#writeRows(tx, revisionId, tidy); }, reason, basedOn);
   }
   list(db: Db) { return this.#items.list(db, this.type); }
 
@@ -90,15 +95,13 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   async copyContent(tx: Tx, from: string, to: string): Promise<void> { await this.#insert(tx, to, await this.load(tx.db, from)); }
   async releaseProblems(db: Db, revisionId: string): Promise<string[]> {
     const content = await this.load(db, revisionId), problems = [...(await this.#problems(content, db, revisionId))];
-    for (const r of this.#references) {
-      const target = content[r.field];
-      if (typeof target === 'string' && !(await this.#items.inForceWith(db, target, revisionId))) problems.push(`its ${r.label} ${(await this.#items.item(db, target)).key} is neither released nor in this package`);
-    }
+    for (const { target, label } of this.#targets(content)) if (!(await this.#items.inForceWith(db, target, revisionId))) problems.push(`its ${label} ${(await this.#items.item(db, target)).key} is neither released nor in this package`);
     return problems;
   }
   async referrers(db: Db, itemId: string): Promise<string[]> {
     const ids: string[] = [];
-    for (const r of this.#references) ids.push(...(await db.select({ id: this.#revisionId }).from(this.#table).where(eq(this.#column(r.field), itemId))).map((row) => row.id as string));
+    for (const [table, references] of [[this.#table, this.#references], ...(this.#rows ? [[this.#rows.table, this.#rows.references] as const] : [])] as const) for (const r of references)
+      ids.push(...(await db.select({ id: columnOf(table, 'revisionId') }).from(table).where(eq(columnOf(table, r.field), itemId))).map((row) => row.id as string));
     return [...new Set(ids)];
   }
 
@@ -106,18 +109,23 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     const [row] = await db.select().from(this.#table).where(eq(this.#revisionId, revisionId));
     const { revisionId: _, ...content } = found(row, 'content') as Content;
     for (const field of this.#addedLater) if (content[field] === null) delete content[field];
+    if (this.#rows) content[this.#rows.field] = (await db.select().from(this.#rows.table).where(eq(columnOf(this.#rows.table, 'revisionId'), revisionId)).orderBy(asc(columnOf(this.#rows.table, 'position')))).map(({ revisionId: _r, position: _p, ...entry }) => entry as Content);
     return content as C;
   }
-  async #insert(tx: Tx, revisionId: string, content: C) { await tx.db.insert(this.#table).values({ ...content, revisionId } as never); }
-  async #checkReferences(db: Db, content: C) {
-    for (const r of this.#references) {
-      const target = content[r.field];
-      if (typeof target === 'string') ensure((await this.#items.item(db, target)).type === r.type, `that is not a ${r.label}`);
-    }
+  async #insert(tx: Tx, revisionId: string, content: C) { await tx.db.insert(this.#table).values({ ...this.#own(content), revisionId } as never); await this.#writeRows(tx, revisionId, content); }
+  async #writeRows(tx: Tx, revisionId: string, content: C): Promise<void> {
+    if (!this.#rows) return;
+    const { table, field } = this.#rows, entries = content[field] as Content[];
+    await tx.db.delete(table).where(eq(columnOf(table, 'revisionId'), revisionId));
+    if (entries.length) await tx.db.insert(table).values(entries.map((entry, i) => ({ ...entry, revisionId, position: i + 1 })) as never);
   }
-  #column(field: string): AnyPgColumn {
-    const column = getTableColumns(this.#table)[field];
-    if (!column) throw new Error(`no column for ${field}`);
-    return column;
+  /** The content without the list that has its own table. */
+  #own(content: C): Content { if (!this.#rows) return content; const { [this.#rows.field]: _, ...own } = content as Content; return own; }
+  #targets(content: C): { target: string; type: string; label: string }[] {
+    const of = (c: Content, references: Reference[]) => references.flatMap((r) => { const target = c[r.field]; return typeof target === 'string' ? [{ target, type: r.type, label: r.label }] : []; });
+    return [...of(content, this.#references), ...(this.#rows ? (content[this.#rows.field] as Content[]).flatMap((entry) => of(entry, this.#rows!.references)) : [])];
+  }
+  async #checkReferences(db: Db, content: C) {
+    for (const { target, type, label } of this.#targets(content)) ensure((await this.#items.item(db, target)).type === type, `that is not a ${label}`);
   }
 }

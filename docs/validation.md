@@ -56,4 +56,4 @@ The [template](validation-report-template.docx) is a Word file, because the repo
 
 ## After go-live
 
-Every production release has a change assessment, targeted regression testing and approval. Changes to agent instructions are tested on the reference cases. External model changes cannot be fully controlled, which is why human review is required.
+Every production release has a change assessment, targeted regression testing and approval. Changes to agent instructions, and to the rules of assignments, are tested on the reference cases. External model changes cannot be fully controlled, which is why human review is required.

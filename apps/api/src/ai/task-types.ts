@@ -8,7 +8,7 @@ import type { RiskManagement } from '@qms/risk';
 import type { Verification } from '@qms/verification';
 
 type InputFields = Omit<DesignInput, 'productItemId'>;
-type Reads = TaskType['reads'];
+export type Reads = TaskType['reads'];
 type Contexts = { items: ItemService; trace: TraceService; product: ProductDefinition; design: Design; risk: RiskManagement; verification: Verification; documents: Documents; controlledFiles: ControlledFiles; changes: ChangeRequests; evidence: EvidenceService };
 
 const designReads = ({ product, design }: Pick<Contexts, 'product' | 'design'>): Reads => ({
@@ -54,7 +54,7 @@ export const draftDesignInputs = ({ items, product, design, risk }: Pick<Context
 const inputFields = (c: Fields): InputFields => ({ statement: c.statement ?? '', otherSource: c.otherSource ?? '', acceptanceCriterion: c.acceptanceCriterion ?? '', lowerLimit: c.lowerLimit ?? null, upperLimit: c.upperLimit ?? null, unit: c.unit ?? '' });
 
 /** Every kind of record that a task can be about, with only the texts an agent needs. Ratings and acceptability stay with people. */
-const allReads = ({ items, product, design, risk, verification, documents, controlledFiles }: Omit<Contexts, 'trace' | 'changes' | 'evidence'>): Reads => {
+export const allReads = ({ items, product, design, risk, verification, documents, controlledFiles }: Omit<Contexts, 'trace' | 'changes' | 'evidence'>): Reads => {
   const ofFmea = async (db: Db, fmeaItemId: string) => (await risk.fmeas.load(db, found((await items.released(db, fmeaItemId)) ?? (await items.open(db, fmeaItemId)), 'FMEA').id)).productItemId;
   return {
     ...designReads({ product, design }),

@@ -6,6 +6,6 @@ export default defineConfig({
   test: {
     include: ['packages/**/test/**/*.test.ts', 'apps/*/test/**/*.test.ts', 'test/**/*.test.ts'],
     globalSetup: ['test/global-setup.ts'],
-    testTimeout: 20_000, hookTimeout: 30_000,
+    testTimeout: 60_000, hookTimeout: 60_000, // To end a test that hangs. It says nothing about speed: GitHub's machines can be much slower than ours.
   },
 });

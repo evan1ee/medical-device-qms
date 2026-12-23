@@ -1,7 +1,11 @@
 /** What the API returns, as far as the screens use it. */
-export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[];
+export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[] | BomLine[] | Procedure['sections'] | Procedure['questions'] | Procedure['activities'];
 /** What one old FMEA rating corresponds to on the current scales. */
 export type MappingEntry = { rating: string; old: string; scale: string; level: number };
+export type BomLine = { partItemId: string; quantity: string; unit: string; note: string };
+export type RuleTest = { type: 'always' } | { type: 'changes' | 'next_to'; kinds: string[] } | { type: 'yes'; question: string };
+export type ActivityRule = { id: string; title: string; when: { match: 'any' | 'all'; tests: RuleTest[] }; personDecides: boolean; role: string; evidence: string; approvals: string; completion: string; section: string; dependsOn: string[] };
+export type Procedure = { sections: { number: string; title: string; text: string }[]; questions: { id: string; text: string }[]; activities: ActivityRule[] };
 export type OldRating = { rating: string; old: string; lines: number };
 export type Fact = { label: string; value: string };
 export type Content = Record<string, Value>;
@@ -40,10 +44,11 @@ export type Answer = 'yes' | 'no' | 'not_sure';
 export type Answers = { settings: Answer; administrative: Answer; major: Answer[] };
 export type Questions = { settings: string; administrative: string; major: string[] };
 export type FollowUpAction = { id: string; text: string; ownerId: string; dueOn: string };
-export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; submittedBy: string; submittedAt: string; plan: string | null; released: boolean; replayOf: string; closed: boolean; openActions: FollowUpAction[] };
+export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; /** Null until a person submits what an agent prepared. */ submittedBy: string | null; preparedByName: string | null; assignmentId: string | null; plannedOn: string | null; submittedAt: string; plan: string | null; released: boolean; replayOf: string; closed: boolean; openActions: FollowUpAction[] };
 export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'> & {
   actions: (FollowUpAction & { planned: boolean; finished: { outcome: string; byName: string; at: string } | null })[]; actionsHash: string; closed: { note: string; byName: string; actingForName: string | null; at: string } | null;
   description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null; drafts: { itemId: string; key: string }[];
+  answersReason: string; responsibleId: string | null; affected: { itemId: string; revisionId: string; key: string; type: string; label: string; content: Content; changes: boolean; note: string; changed: boolean; nextLabel: string | null }[];
   mergedInto: { id: string; key: string; title: string } | null; merged: { id: string; key: string; title: string }[]; packages: { id: string; number: number; title: string; status: string }[];
   decisions: { id: number; decision: string; path: string | null; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
 };
@@ -130,4 +135,24 @@ export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
   proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedVia: string; receivedByName: string; receivedAt: string } | null; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; suggestions: Suggestion[];
 };
 /** AI help with one revision. Without a task, a person declared it. */
-export type Help = { id: string; revisionId: string; tool: string; use: string; byName: string; at: string; task: { id: string; key: string; suggestion: number; edited: boolean } | null };
+export type Help = { id: string; revisionId: string; tool: string; use: string; byName: string; at: string; task: { id: string; key: string; suggestion: number; edited: boolean } | null; assignment?: { id: string; key: string; number: number; edited: boolean } };
+
+/** Quality work handed to an external agent. */
+export type AssignmentSummary = { id: string; key: string; objective: string; productItemId: string; status: string; requestedByName: string; requestedAt: string; change: { id: string; key: string; status: string } | null; prepared: number; decided: number; openQuestions: number };
+export type PreparedRecord = {
+  number: number; kind: string; name: string; target: { key: string; itemId: string } | null; content: Fields; before: Fields | null; now: Fields | null; result: Fields; claims: Suggestion['claims']; assumptions: string[]; unsourced: boolean; preparedByName: string; preparedAt: string;
+  outdated: string[]; basis: string; blocked: string | null; replacedBy: number | null; decision: { decision: string; reason: string; reassessment: string; content: Fields | null; itemId: string | null; recordId: string | null; byName: string; at: string } | null; sources: { key: string; label: string; itemId: string }[];
+};
+export type Assignment = Omit<AssignmentSummary, 'prepared' | 'decided' | 'openQuestions'> & {
+  firstAssessment: string; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; prepared: PreparedRecord[];
+  questions: { number: number; question: string; reason: string; answer: string | null; answeredByName: string | null; answeredAt: string | null }[]; reviews: { number: number; decision: string; note: string; decidedByName: string; decidedAt: string }[];
+  calls: { id: number; tool: string; input: unknown; outcome: string; message: string; reads: { key: string; label: string; itemId: string }[]; wrote: string[]; at: string }[];
+};
+/** Which activities the procedures ask for in one change. */
+export type Activity = { id: string; title: string; state: string; justification: string; source: { procedure: string; number: string; title: string; revision: string; section: string }; role: string; evidence: string; approvals: string; completion: string; dependsOn: string[]; decision: { applies: boolean; reason: string; name: string } | null };
+export type Assessment = {
+  applies: boolean; hash: string; problems: string[]; started: boolean; scope: { itemId: string; key: string; label: string }[]; next: { itemId: string; key: string; because: string }[]; activities: (Activity & { seen: string; byRule: string })[];
+  procedures: { key: string; number: string; title: string; label: string; itemId: string; revisionId: string; questions: { id: string; text: string; answer: { answer: Answer; reason: string; by: string; name: string } | null }[] }[];
+  confirmed: { number: number; byName: string; at: string; current: boolean; activities: Activity[]; outcomes: { activity: string; text: string; evidence: string[]; byName: string; at: string }[]; unfinished: string[] } | null; earlier: { number: number; byName: string; at: string }[];
+};
+export type DraftPdf = { id: string; kind: string; number: number; sha256: string; madeByName: string; madeAt: string };

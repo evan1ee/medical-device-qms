@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GetObjectCommand, ListObjectVersionsCommand, PutObjectCommand, PutObjectRetentionCommand, type S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
-import { auditPackageFiles } from '@qms/change';
+import { auditPackageFiles, draftFiles } from '@qms/change';
 import { frozenFiles } from '@qms/documents';
 import { AuditDigest, storedFiles, UnitOfWork, type Db, type DigestStore, type FileStore } from '@qms/kernel';
 import { dump, load } from './pg-tools.ts';
@@ -13,7 +13,7 @@ const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 type Kept = { id: string; key: string; sha256: string };
 /** Every file whose hash the database holds: uploads, signed PDFs and audit packages. */
-export const allFiles = async (db: Db): Promise<Kept[]> => [...(await storedFiles(db)), ...(await frozenFiles(db)), ...(await auditPackageFiles(db))].map(({ id, key, sha256 }) => ({ id, key, sha256 }));
+export const allFiles = async (db: Db): Promise<Kept[]> => [...(await storedFiles(db)), ...(await frozenFiles(db)), ...(await auditPackageFiles(db)), ...(await draftFiles(db))].map(({ id, key, sha256 }) => ({ id, key, sha256 }));
 
 type Manifest = { version: 1; madeAt: string; database: { sha256: string; bytes: number }; files: number; problems: string[] };
 

@@ -1,4 +1,8 @@
 export * from './domain/classification.ts';
+export { assess, confirmationProblems, factAnswers, openQuestions, unfinished, type Activity, type ActivityDecision, type Outcome, type ProcedureRef, type ActivityState, type FactAnswer, type NextRecord, type Rules, type ScopeRecord } from './domain/assessment.ts';
+export { draftKinds, type DraftKind } from './infrastructure/schema.ts';
+export * from './application/change-assessments.ts';
+export * from './application/draft-documents.ts';
 export * from './domain/plan.ts';
 export * from './domain/release.ts';
 export * from './domain/closing.ts';

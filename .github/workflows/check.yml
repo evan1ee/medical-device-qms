@@ -29,6 +29,10 @@ jobs:
         run: |
           docker pull -q postgres:17
           echo "PG_TOOLS=$GITHUB_WORKSPACE/test/pg-tools" >> "$GITHUB_ENV"
+      - name: Start Chrome once, because its first start on a new machine can be slow
+        run: |
+          time google-chrome --headless --print-to-pdf="$RUNNER_TEMP/first.pdf" about:blank
+          time google-chrome --headless --print-to-pdf="$RUNNER_TEMP/second.pdf" about:blank
       - name: Test this version and write the evidence
         run: npm run evidence
       - name: Build the image of the trial installation

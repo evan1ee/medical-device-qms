@@ -7,13 +7,13 @@ export const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) =>
 export type Page = { title: string; body: string; header: string; footer: string };
 export type PrintedDocument = { key: string; revision: string; title: string; existingNumber: string; template: string; /** Null for a draft. */ package: number | null; /** Made on a test installation (CHG-14). */ test: boolean; outline: Pick<Outline, 'parts'>; shown: ShownData };
 
-const lines = (text: string) => escaped(text).replaceAll('\n', '<br>');
-const table = (head: { title: string; width: number }[], rows: string[][]) => `<table><thead><tr>${head.map((c) => `<th style="width:${Number(c.width)}%">${escaped(c.title)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${lines(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-const details = (rows: [string, string][]) => `<dl>${rows.map(([name, value]) => `<div><dt>${escaped(name)}</dt><dd>${lines(value)}</dd></div>`).join('')}</dl>`;
-const small = (parts: string) => `<div style="font:7.5pt Document;width:100%;margin:0 15mm;display:flex;justify-content:space-between;gap:6mm;color:#333">${parts}</div>`;
-const cut = (text: string) => `<span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escaped(text)}</span>`;
-const testMark = '<b style="color:#b00020;font-size:10pt;white-space:nowrap">TEST, not an official record</b>';
-const pageNumber = '<span style="white-space:nowrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>';
+export const lines = (text: string) => escaped(text).replaceAll('\n', '<br>');
+export const table = (head: { title: string; width: number }[], rows: string[][]) => `<table><thead><tr>${head.map((c) => `<th style="width:${Number(c.width)}%">${escaped(c.title)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${lines(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+export const details = (rows: [string, string][]) => `<dl>${rows.map(([name, value]) => `<div><dt>${escaped(name)}</dt><dd>${lines(value)}</dd></div>`).join('')}</dl>`;
+export const small = (parts: string) => `<div style="font:7.5pt Document;width:100%;margin:0 15mm;display:flex;justify-content:space-between;gap:6mm;color:#333">${parts}</div>`;
+export const cut = (text: string) => `<span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escaped(text)}</span>`;
+export const testMark = '<b style="color:#b00020;font-size:10pt;white-space:nowrap">TEST, not an official record</b>';
+export const pageNumber = '<span style="white-space:nowrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>';
 
 function textOf(blocks: TextBlock[], names: ShownData['names'], pictures: Map<string, string>): string {
   const run = (r: Run) => {

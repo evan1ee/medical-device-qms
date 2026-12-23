@@ -1,6 +1,6 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
-import { auditPackageFiles } from '@qms/change';
+import { auditPackageFiles, draftFiles } from '@qms/change';
 import { frozenFiles } from '@qms/documents';
 import { AuditDigest, FileChecks, recordNightlyRun, S3DigestStore, S3FileStore, scanningFrom, UnitOfWork, utcDay } from '@qms/kernel';
 import { backUp, backups, BackupStore, restore } from './backup.ts';
@@ -40,7 +40,7 @@ const jobs = {
   }),
   'check-files': () => withDatabase('DATABASE_URL', async (pool): Promise<Result> => {
     const scanning = scanningFrom(process.env); if (!scanning) throw new Error('CLAMAV_HOST is not set');
-    const { files, clean, problems, newlyBlocked } = await new FileChecks(new UnitOfWork(pool), fileStore(), scanning).run({ kind: 'system', name: 'Nightly file check' }, async (db) => [...(await frozenFiles(db)), ...(await auditPackageFiles(db))]);
+    const { files, clean, problems, newlyBlocked } = await new FileChecks(new UnitOfWork(pool), fileStore(), scanning).run({ kind: 'system', name: 'Nightly file check' }, async (db) => [...(await frozenFiles(db)), ...(await auditPackageFiles(db)), ...(await draftFiles(db))]);
     return {
       done: scanning === 'off' ? `Checked ${files} files, ${clean} are unchanged. Malware scanning is off.` : `Checked ${files} files, ${clean} are clean.`,
       problems: [...(newlyBlocked.length ? [`MALWARE FOUND, NOW BLOCKED: ${newlyBlocked.join(', ')}`] : []), ...(problems.length ? [`NOT CHECKED\n${problems.join('\n')}`] : [])].join('\n'),

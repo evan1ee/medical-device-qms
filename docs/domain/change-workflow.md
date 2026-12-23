@@ -1,12 +1,15 @@
 # Change workflow
 
-A Change Request is the entry point for changes to anything already released. Work before the first baseline does not need one. The decisions are in [ADR-005](../adr/ADR-005-change-workflow.md) and [ADR-023](../adr/ADR-023-how-changes-work.md).
+A Change Request is the entry point for changes to anything already released. Work before the first baseline does not need one. The decisions are in [ADR-005](../adr/ADR-005-change-workflow.md) and [ADR-023](../adr/ADR-023-how-changes-work.md). [ADR-028](../adr/ADR-028-agents-work-on-assignments.md) adds the required activities and the work of agents.
 
 ## Change Request
 
 ```mermaid
 stateDiagram-v2
   [*] --> Submitted
+  [*] --> Prepared: by an agent
+  Prepared --> Submitted: by a person
+  Prepared --> Withdrawn
   Submitted --> Triage
   Triage --> Rejected
   Triage --> Merged
@@ -47,6 +50,19 @@ One Quality approver, who did not submit the request, decides at triage. Triage 
 For **minor** changes, Gates 2 and 3 become one review of the final package and its evidence. All checks from both still apply.
 
 Required approvers are defined in the [approval matrix](roles-and-permissions.md).
+
+## Required activities
+
+Released procedures can contain rules that say which activities a change needs. The **Change Impact Engine** applies them to the records that change, the records next to them and the answers of people. The same facts always give the same result.
+
+| State | Meaning |
+|---|---|
+| **Required** | A rule applies. Nobody can remove it |
+| **Not applicable** | No rule applies, or a person decided so where the procedure leaves it open. The reason is kept |
+| **Pending** | Information is missing |
+| **Needs a person** | The procedure leaves it to a person, an answer is "not sure", or an agent said no |
+
+Each activity names its procedure, revision and section, the responsible role, the evidence, the approvals, what must come first and when it is finished. A person confirms the result, and Gate 1 signs it with the plan (CHG-15, CHG-16). Before release, each required activity needs an outcome that names its evidence (CHG-17). A revised procedure ends the confirmation until Gate 1.
 
 ## Planning and execution
 

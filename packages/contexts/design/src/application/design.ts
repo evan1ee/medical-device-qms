@@ -1,6 +1,6 @@
 import { checkFiles, ControlledContent, fileFact, filesById, type Db, type ItemService, type Reference, type TraceService } from '@qms/kernel';
-import { DERIVED_FROM, inputProblems, needProblems, outputFiles, outputProblems, tidyOutput, type DesignInput, type DesignOutput, type UserNeed } from '../domain/rules.ts';
-import { designInputs, designOutputs, userNeeds } from '../infrastructure/schema.ts';
+import { DERIVED_FROM, inputProblems, needProblems, outputFiles, outputProblems, tidyOutput, transferProblems, type DesignInput, type DesignOutput, type DesignTransfer, type UserNeed } from '../domain/rules.ts';
+import { designInputs, designOutputs, transfers, userNeeds } from '../infrastructure/schema.ts';
 
 const product: Reference = { field: 'productItemId', type: 'product.product', label: 'product' };
 const part: Reference = { field: 'partItemId', type: 'product.part', label: 'part' };
@@ -11,6 +11,7 @@ export class Design {
   readonly userNeeds: ControlledContent<UserNeed>;
   readonly inputs: ControlledContent<DesignInput>;
   readonly outputs: ControlledContent<DesignOutput>;
+  readonly transfers: ControlledContent<DesignTransfer>;
   readonly #requirements: { [type: string]: (db: Db, revisionId: string) => Promise<Requirement> };
   constructor(items: ItemService, trace: TraceService) {
     this.userNeeds = new ControlledContent(items, { type: 'design.user_need', prefix: 'UN', approvalClass: 'standard', table: userNeeds, wording: ['statement', 'source'], references: [product], problems: needProblems });
@@ -23,6 +24,7 @@ export class Design {
       check: async (db, { drawing }) => { if (drawing) { await checkFiles(db, drawing.fileId ? [drawing.fileId] : [], 'pdf'); await checkFiles(db, drawing.cadFileIds, 'cad'); } },
       facts: async (o, db) => (await filesById(db, outputFiles(o))).map((f) => ({ label: f.kind === 'cad' ? 'CAD file' : 'Drawing file', value: fileFact(f) })),
     });
+    this.transfers = new ControlledContent(items, { type: 'design.transfer', prefix: 'DT', approvalClass: 'standard', table: transfers, wording: ['title', 'manufacturingDocuments', 'workInstructions', 'inspection', 'readiness'], references: [product, part], problems: transferProblems });
     this.#requirements = {
       [this.inputs.type]: async (db, id) => { const i = await this.inputs.load(db, id); return { statement: i.statement, criterion: i.acceptanceCriterion, lower: i.lowerLimit, upper: i.upperLimit, unit: i.unit }; },
       [this.userNeeds.type]: async (db, id) => ({ statement: (await this.userNeeds.load(db, id)).statement, criterion: '', lower: null, upper: null, unit: '' }),

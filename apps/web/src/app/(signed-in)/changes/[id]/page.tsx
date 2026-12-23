@@ -3,15 +3,18 @@ import { ActionForm } from '../../../../components/action-form.tsx';
 import { answerNames, Due, OwnerChoice, pathNames, RequestFields } from '../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
-import { label, size, time } from '../../../../lib/kinds.ts';
-import type { AuditPackage, Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
-import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, makeAuditPackage, openPackage, returnRequest, startPlan } from '../../../actions.ts';
+import { kindByType, label, size, time, titleOf } from '../../../../lib/kinds.ts';
+import type { Assessment, AuditPackage, DraftPdf, Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
+import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, makeAuditPackage, makeDraftPdf, openPackage, returnRequest, startPlan, submitPrepared, withdrawPrepared } from '../../../actions.ts';
+
+const draftNames: Record<string, string> = { change_record: 'Change record', assessment: 'Impact assessment', design_control: 'Design control package' };
 
 export default async function Change({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [r, all, people, me, { current }] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<RequestSummary[]>('change-requests'), get<Person[]>('users'), get<Me>('me'), get<{ current: { revisionId: string; questions: Questions } | null }>('classification-questions/in-force')]);
   const auditPackages = r.released ? await get<AuditPackage[]>(`change-requests/${id}/audit-packages`) : [];
-  const person = (userId: string) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
+  const [assessment, pdfs, similar, ofAgents] = await Promise.all([get<Assessment>(`change-requests/${id}/assessment`), get<DraftPdf[]>(`change-requests/${id}/draft-pdfs`), r.status === 'prepared' ? get<{ key: string; title: string; status: string }[]>(`change-requests/${id}/similar`) : [], get<{ id: string; key: string }[]>(`change-requests/${id}/assignments`)]), prepared = r.status === 'prepared', design = r.path === 'minor' || r.path === 'major' || (r.path === null && ['minor', 'major'].includes(r.minimumPath));
+  const person = (userId: string | null) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
   const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status));
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
   return (
@@ -23,20 +26,46 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           <div><dt>Why</dt><dd>{r.reason}</dd></div>
           {r.origin && <div><dt>NCR, CAPA or complaint</dt><dd>{r.origin}</dd></div>}
           {r.replayOf && <div><dt>Replay of</dt><dd>{r.replayOf}</dd></div>}
-          <div><dt>Submitted by</dt><dd>{person(r.submittedBy)}, {time(r.submittedAt)}</dd></div>
+          {r.preparedByName && <div><dt>Prepared by</dt><dd>{r.preparedByName}{ofAgents.map((a) => <span key={a.id}> (<Link href={`/assignments/${a.id}`}>{a.key}</Link>)</span>)}</dd></div>}
+          <div><dt>Submitted by</dt><dd>{r.submittedBy ? <>{person(r.submittedBy)}, {time(r.submittedAt)}</> : <em>nobody yet</em>}</dd></div>
+          {r.responsibleId && <div><dt>Responsible</dt><dd>{person(r.responsibleId)}</dd></div>}
+          {r.plannedOn && <div><dt>Planned completion</dt><dd>{r.plannedOn}</dd></div>}
           {r.path && <div><dt>Path</dt><dd>{pathNames[r.path]}</dd></div>}
           {r.mergedInto && <div><dt>Merged into</dt><dd><Link href={`/changes/${r.mergedInto.id}`}>{r.mergedInto.key} {r.mergedInto.title}</Link></dd></div>}
           {r.merged.length > 0 && <div><dt>Includes</dt><dd>{r.merged.map((m) => <div key={m.id}><Link href={`/changes/${m.id}`}>{m.key} {m.title}</Link></div>)}</dd></div>}
         </dl>
       </section>
+      {r.affected.length > 0 && (
+        <section>
+          <h2>Affected records</h2>
+          <div className="scroll"><table><thead><tr><th>Record</th><th>Revision</th><th>Decision</th><th>What changes</th></tr></thead><tbody>{r.affected.map((a) => (
+            <tr key={a.itemId}><td><Link href={`/items/${a.itemId}`}>{a.key}</Link></td><td>{a.label}{a.nextLabel && a.nextLabel !== a.label && ` → ${a.nextLabel}`}{a.changed && <><br /><span className="badge outdated">Changed since</span></>}</td><td>{a.changes ? 'Will change' : 'May be affected'}</td><td className="wrap">{titleOf(kindByType(a.type), a.content).slice(0, 120)}{a.note && <><br /><strong>{a.note}</strong></>}</td></tr>))}</tbody></table></div>
+        </section>
+      )}
       <section>
         <h2>Classification</h2>
         <div className="scroll"><table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody>{answers.map(([q, a], i) => <tr key={i}><td>{q}</td><td>{a === 'no' ? 'No' : <strong>{answerNames[a]}</strong>}</td></tr>)}</tbody></table></div>
+        {r.answersReason && <p>{r.answersReason}</p>}
         <p>Lowest path from these answers: <strong>{pathNames[r.minimumPath]}</strong>{r.merged.length > 0 && r.allowedPaths[0] && r.allowedPaths[0] !== r.minimumPath && <>. A merged request raises it to <strong>{pathNames[r.allowedPaths[0]]}</strong></>}</p>
         {waiting && !r.questionsCurrent && <p className="error">The questions were revised since. {person(r.submittedBy)} must answer them again.</p>}
         {waiting && r.allowedPaths.length === 0 && <p className="error">This request and the ones merged into it are different kinds of change, so it can only be rejected or answered again.</p>}
       </section>
 
+      {prepared && (
+        <section>
+          <h2>Check and submit</h2>
+          <p>An agent prepared this. Correct what is not right, answer the questions yourself and submit it. You are then its requester, so another person decides at triage.</p>
+          {similar.length > 0 && <p className="error">Already concerns the same records: {similar.map((x) => `${x.key} ${x.title}`).join('; ')}. Check that this is not the same change.</p>}
+          {current ? <ActionForm key={r.hash} action={submitPrepared} submit="Submit" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} test={me.testInstallation} /></ActionForm> : <p>There are no released classification questions.</p>}
+          <details><summary>Withdraw it</summary><p className="soft">Its number is not used again.</p><ActionForm action={withdrawPrepared} submit="Withdraw" quiet hidden={hidden}><Reason id="withdraw-reason" /></ActionForm></details>
+        </section>
+      )}
+      {design && assessment.applies && !['rejected', 'withdrawn', 'merged'].includes(r.status) && (
+        <section>
+          <h2>Required activities</h2>
+          <p><Link href={`/changes/${r.id}/assessment`}>Assessment from the procedures</Link>: {assessment.confirmed && (assessment.confirmed.current || r.released) ? `confirmed by ${assessment.confirmed.byName}${r.released ? '' : assessment.confirmed.unfinished.length ? `, ${assessment.confirmed.unfinished.length} required ${assessment.confirmed.unfinished.length === 1 ? 'activity has' : 'activities have'} no outcome yet` : ', all outcomes recorded'}` : assessment.confirmed ? 'must be confirmed again' : 'not confirmed yet'}</p>
+        </section>
+      )}
       {waiting && quality && !mine && (
         <section>
           <h2>Decide</h2>
@@ -117,6 +146,14 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           {r.mayOpenPackage && r.needsPlan && <p className="soft">Create one here for protocols, which are released before the tests. The release has its own package, prepared under Evidence and release.</p>}
           {r.mayOpenPackage && <ActionForm action={openPackage} submit="Create package" hidden={hidden}><div className="field"><label htmlFor="package-title">Title of the package *</label><input id="package-title" name="title" defaultValue={r.title} required /></div></ActionForm>}
           {r.mayReturn && (mine || me.approvalFunctions.length > 0) && <details><summary>Return to triage</summary><p className="soft">If it turned out to be another kind of change. Its packages stop until it is accepted again.</p><ActionForm action={returnRequest} submit="Return to triage" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
+        </section>
+      )}
+      {!['withdrawn', 'merged'].includes(r.status) && (
+        <section>
+          <h2>Draft PDFs</h2>
+          <p>Made from the records as they are now, for reading and discussion. They are marked as drafts and prove nothing. Signed PDFs come only from released packages.</p>
+          {pdfs.length > 0 && <div className="scroll"><table><thead><tr><th>Document</th><th>Draft</th><th>Made</th></tr></thead><tbody>{pdfs.map((p) => <tr key={p.id}><td><a href={`/pdfs/changes/${p.id}`} target="_blank">{draftNames[p.kind]}</a></td><td>{p.number}</td><td>{p.madeByName}, {time(p.madeAt)}</td></tr>)}</tbody></table></div>}
+          <ActionForm action={makeDraftPdf} submit="Make draft PDF" quiet keep hidden={hidden}><div className="field"><label htmlFor="pdf-kind">Document</label><select id="pdf-kind" name="kind">{Object.entries(draftNames).filter(([k]) => k !== 'assessment' || assessment.applies).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div></ActionForm>
         </section>
       )}
       {r.decisions.length > 0 && (

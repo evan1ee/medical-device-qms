@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
@@ -14,6 +14,7 @@ import { EvidenceFiles, FileChecks, FileIntake, recordNightlyRun } from '@qms/ke
 import { holder, importFile } from '../../api/test/import-file.ts';
 import { ChromePrinter } from '@qms/documents';
 import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, testScanner } from '@qms/testing';
+import { startWeb } from './web.ts';
 
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
@@ -35,12 +36,7 @@ beforeAll(async () => {
   ] });
   app = await createApp(services, false);
   await app.listen(apiPort, '127.0.0.1');
-  const port = await freePort(), root = join(import.meta.dirname, '..');
-  if (!existsSync(join(root, '.next/BUILD_ID'))) throw new Error('run "npm run build" first');
-  web = spawn(process.execPath, [join(root, '../../node_modules/next/dist/bin/next'), 'start', '-H', 'localhost', '-p', String(port)], { cwd: root, env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', API_URL: `http://127.0.0.1:${apiPort}` }, stdio: ['ignore', 'ignore', 'pipe'] });
-  web.stderr!.on('data', (d) => errors.push(String(d)));
-  base = `http://localhost:${port}`;
-  for (let i = 0; ; i++) { try { await fetch(`${base}/sign-in`); break; } catch (e) { if (i > 100) throw e; await new Promise((r) => setTimeout(r, 100)); } }
+  ({ web, base } = await startWeb(apiPort, (text) => errors.push(text)));
   browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
 });
 afterEach(() => { errors.length = 0; }); // Each test answers for its own errors.

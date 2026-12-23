@@ -20,7 +20,7 @@
 
 The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature. The Regulatory Lead is appointed in the approver list and can have a delegate.
 
-**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix and agent task instructions. If a package matches several rows, all their approvers are required.
+**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix, procedures and agent task instructions. If a package matches several rows, all their approvers are required.
 
 **First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package.
 
@@ -92,3 +92,5 @@ The following roles are candidates and remain OPEN (OD-4).
 ## Agents
 
 An agent acts for a named user and never has a role of its own. Its access is limited to one task, the frozen context for that task, and what that user may see. It can only submit a proposal.
+
+On an assignment, its access is limited to one product and what that user may see. It can read, ask, prepare and hand in. The key stops working when the user's account is deactivated.
