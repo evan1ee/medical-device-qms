@@ -7,6 +7,7 @@ import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
 import type { Me, ReleaseView, RequestView } from '../../../../../lib/types.ts';
 import { decideOnBody, openGate2, openRelease, saveEffectivity, saveEvidenceReview } from '../../../../actions.ts';
+import { Crumbs } from '../../../../../components/page.tsx';
 
 const Problems = ({ title, list }: { title: string; list: string[] }) => (list.length > 0 ? <div className="error"><p>{title}</p><ul>{list.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></div> : null);
 
@@ -28,6 +29,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
   );
   return (
     <>
+      <Crumbs trail={[['/changes', 'Change Requests'], [`/changes/${r.id}`, r.key]]} />
       <h1>Evidence and release of {r.key}{v.released && <> <Badge code="released" /></>}</h1>
       <p><Link href={`/changes/${r.id}`}>{r.key} {r.title}</Link></p>
       {!v.released && state.planRevisionId === null && <p className="error">Gate 1 has not approved the plan as it is now. Nothing here can go on until it has.</p>}

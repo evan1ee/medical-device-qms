@@ -5,12 +5,14 @@ import { get } from '../../../../lib/api.ts';
 import { kindByType, time } from '../../../../lib/kinds.ts';
 import type { FileBlocks, ImportView, Person } from '../../../../lib/types.ts';
 import { undoImport } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default async function ImportPage({ params }: { params: Promise<{ id: string }> }) {
   const [i, people, { blocks }] = await Promise.all([get<ImportView>(`imports/${(await params).id}`), get<Person[]>('users'), get<FileBlocks>('file-blocks')]);
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? 'Unknown';
   return (
     <>
+      <Crumbs trail={[['/imports', 'Import']]} />
       <h1>{i.key} {i.fileName}</h1>
       <section>
         <dl>
@@ -22,7 +24,7 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
       </section>
       {!i.undoneAt && <section><h2>Next step</h2><p>Finish the drafts and rate the FMEA lines. Then add all drafts of this import to a <Link href="/packages">package</Link> in one step.</p>
         <details><summary>Undo this import</summary><p className="soft">Discards all its drafts, so you can correct the file and import it again. This works until a draft is changed, used by another record or added to a package.</p>
-          <ActionForm action={undoImport} submit="Undo import" quiet hidden={{ importId: i.id }}><Reason id="undo-reason" /></ActionForm></details></section>}
+          <ActionForm action={undoImport} submit="Undo import" danger hidden={{ importId: i.id }}><Reason id="undo-reason" /></ActionForm></details></section>}
       <section className="scroll">
         <h2>Records ({i.records.length})</h2>
         <table><thead><tr><th>Number</th><th>Old number</th><th>Kind</th><th>Source</th><th>Row</th><th>Status</th></tr></thead>

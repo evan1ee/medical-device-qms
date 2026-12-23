@@ -4,6 +4,7 @@ import { kinds, label, time, titleOf } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import type { Deviation, Listed, Person, Review, Signature, Test, Version } from '../lib/types.ts';
 import { Badge, FileChoice, Files } from './content.tsx';
+import { factRows } from './status.tsx';
 
 const dispositions: [string, string][] = [['', 'Not decided yet'], ['results_valid', 'The results stay valid'], ['retest', 'Repeat the test'], ['design_change', 'Change the design']];
 const results: [string, string][] = [['', 'Not entered'], ['pass', 'Pass'], ['fail', 'Fail'], ['not_tested', 'Not tested']];
@@ -21,7 +22,7 @@ export function VersionView({ type, version, names, people }: Shared & { type: s
         {type === 'verification.test' && <TestView t={version.content as Test} names={names} people={people} />}
         {type === 'verification.deviation' && <DeviationView d={version.content as Deviation} names={names} />}
         {type === 'design.review' && <ReviewView r={version.content as Review} names={names} people={people} />}
-        {version.facts.map((f) => <div key={f.label} className="fact"><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+        {factRows(version.facts)}
       </dl>
       {type === 'verification.test' && <Results t={version.content as Test} />}
       <Signatures all={version.signatures} />

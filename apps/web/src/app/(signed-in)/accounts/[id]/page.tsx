@@ -7,6 +7,7 @@ import { get } from '../../../../lib/api.ts';
 import { time } from '../../../../lib/kinds.ts';
 import type { Account, AccountStep, Me } from '../../../../lib/types.ts';
 import { deactivateAccount, resetOrReactivate } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params, [accounts, me] = await Promise.all([get<Account[]>('accounts'), get<Me>('me')]), a = accounts.find((x) => x.id === id);
@@ -14,6 +15,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   const history = await get<AccountStep[]>(`accounts/${a.id}/history`), hidden = { userId: a.id, name: a.name, active: a.active ? 'yes' : 'no' };
   return (
     <>
+      <Crumbs trail={[['/accounts', 'Accounts']]} />
       <h1>{a.name}</h1>
       <section>
         <dl>
@@ -35,7 +37,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
             <section>
               <h2>Deactivate</h2>
               <p className="soft">For someone who leaves. They can no longer sign in, and keys they made for AI assistants stop working. Their records and signatures stay valid.{a.functions.length > 0 && ' They are in the approver list, so Quality should name someone else first.'}</p>
-              <ActionForm action={deactivateAccount} submit="Deactivate account" quiet hidden={hidden}><Reason id="deactivation-reason" /></ActionForm>
+              <ActionForm action={deactivateAccount} submit="Deactivate account" danger hidden={hidden}><Reason id="deactivation-reason" /></ActionForm>
             </section>
           )}
         </>

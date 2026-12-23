@@ -6,12 +6,14 @@ import type { AgentTask, Fields, Help, Suggestion } from '../lib/types.ts';
 import { planTexts } from './change-plan.tsx';
 import { ActionForm } from './action-form.tsx';
 import { Reason } from './content.tsx';
+import { StatusBadge } from './status.tsx';
+import type { Tone } from '../lib/status.ts';
 
-const states: Record<string, [text: string, look: string]> = {
-  ready: ['Not issued', ''], issued: ['Waiting for the answer', 'submitted'], proposed: ['Waiting for decisions', 'submitted'], reviewed: ['Decided', 'approved'], Open: ['Open', 'submitted'], cancelled: ['Cancelled', 'cancelled'],
-  accepted: ['Accepted', 'approved'], edited: ['Accepted with changes', 'approved'], rejected: ['Rejected', 'rejected'], gap: ['Open gap', 'rejected'], solved: ['Solved', 'approved'],
+const states: Record<string, [text: string, tone: Tone]> = {
+  ready: ['Not issued', 'neutral'], issued: ['Waiting for the answer', 'progress'], proposed: ['Waiting for decisions', 'pending'], reviewed: ['Decided', 'success'], Open: ['Open', 'pending'], cancelled: ['Cancelled', 'neutral'],
+  accepted: ['Accepted', 'success'], edited: ['Accepted with changes', 'success'], rejected: ['Rejected', 'critical'], gap: ['Open gap', 'warning'], solved: ['Solved', 'success'],
 };
-export const TaskBadge = ({ code }: { code: string }) => <span className={`badge ${states[code]?.[1] ?? ''}`}>{states[code]?.[0] ?? code}</span>;
+export const TaskBadge = ({ code }: { code: string }) => <StatusBadge code={code} tone={states[code]?.[1] ?? 'neutral'}>{states[code]?.[0] ?? code}</StatusBadge>;
 const planFields: Record<string, Field[]> = { 'Change Plan': planTexts.map(([name, label]) => ({ name, label, input: 'long' })) };
 /** Shown instead of a way to start agent work (AIW-9). */
 export const AgentsOff = () => <p className="soft">Agents work only on a test installation, because the company has not yet settled its rules for giving them real data.</p>;
@@ -27,10 +29,10 @@ export function namedFields(kindName: string, content: Fields): { name: string; 
 
 /** Where a claim comes from. A named source exists; whether it supports the claim is for the person to check. */
 export function Source({ source, task }: { source: string | null; task: AgentTask }) {
-  if (source === null) return <span className="badge rejected">No source</span>;
+  if (source === null) return <StatusBadge code="rejected">No source</StatusBadge>;
   if (source === 'notes' || source === 'answers') return <>Your {source}</>;
   const record = task.records.find((r) => r.key === source);
-  return record ? <Link href={`/items/${record.itemId}`} target="_blank">{source}</Link> : <><span className="badge outdated">Not in the task</span> {source}</>;
+  return record ? <Link href={`/items/${record.itemId}`} target="_blank">{source}</Link> : <><StatusBadge code="outdated">Not in the task</StatusBadge> {source}</>;
 }
 export const summaryOf = (s: Suggestion) => { const c = s.decision?.content ?? s.content; return c.statement ?? c.note ?? c.gap ?? ''; };
 
@@ -50,7 +52,7 @@ export async function AiHelp({ itemId, revision: r }: { itemId: string; revision
   const help = (await get<Help[]>(`items/${itemId}/ai-help`)).filter((h) => h.revisionId === r.id), draft = r.status === 'draft';
   if (help.length === 0 && !draft) return null;
   return (
-    <section>
+    <section className={help.length ? 'from-ai' : ''}>
       <h2>AI help with revision {r.label}</h2>
       {help.length === 0 ? <p className="soft">None declared.</p> : <ul>{help.map((h) => <li key={h.id}><HelpText help={h} />{draft && !h.task && !h.assignment && <details><summary>Remove this entry</summary><ActionForm action={removeHelp} submit="Remove entry" quiet hidden={{ helpId: h.id }}><Reason id={`help-${h.id}`} /></ActionForm></details>}</li>)}</ul>}
       {draft && (

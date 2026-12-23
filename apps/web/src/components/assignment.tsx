@@ -1,13 +1,15 @@
 import Link from 'next/link';
+import type { Tone } from '../lib/status.ts';
 import { namedFields } from './ai-work.tsx';
+import { StatusBadge } from './status.tsx';
 import type { Assignment, Fields, PreparedRecord } from '../lib/types.ts';
 
-const states: Record<string, [string, string]> = {
-  requested: ['Not started', ''], in_progress: ['Agent at work', 'submitted'], awaiting_input: ['Waits for your answer', 'outdated'], ready_for_review: ['Ready for review', 'submitted'], approved: ['Review finished', 'approved'], rejected: ['Rejected', 'rejected'], completed: ['Completed', 'approved'],
-  open: ['Open', 'submitted'], accepted: ['Accepted', 'approved'], edited: ['Accepted with changes', 'approved'], replaced: ['Replaced', 'cancelled'], returned: ['Returned to the agent', ''],
-  not_applicable: ['Not applicable', ''], required: ['Required', 'submitted'], pending: ['Information missing', 'outdated'], person: ['A person must decide', 'outdated'],
+const states: Record<string, [string, Tone]> = {
+  requested: ['Not started', 'neutral'], in_progress: ['Agent at work', 'progress'], awaiting_input: ['Waits for your answer', 'pending'], ready_for_review: ['Ready for review', 'pending'], approved: ['Review finished', 'success'], rejected: ['Rejected', 'critical'], completed: ['Completed', 'success'],
+  open: ['Open', 'pending'], accepted: ['Accepted', 'success'], edited: ['Accepted with changes', 'success'], replaced: ['Replaced', 'neutral'], returned: ['Returned to the agent', 'warning'],
+  not_applicable: ['Not applicable', 'neutral'], required: ['Required', 'progress'], pending: ['Information missing', 'pending'], person: ['A person must decide', 'pending'],
 };
-export const StateBadge = ({ code }: { code: string }) => <span className={`badge ${states[code]?.[1] ?? ''}`}>{states[code]?.[0] ?? code}</span>;
+export const StateBadge = ({ code }: { code: string }) => <StatusBadge code={code} tone={states[code]?.[1] ?? 'neutral'}>{states[code]?.[0] ?? code}</StatusBadge>;
 export const stateOf = (p: PreparedRecord) => (p.replacedBy ? 'replaced' : p.decision?.decision ?? 'open');
 
 /** Fields that an agent fills differently from the form of the record: numbers of records instead of a choice, and lists as text. */
@@ -26,7 +28,7 @@ export const shown = (p: PreparedRecord, name: string, value: string | null | un
 
 /** Where a claim comes from. A named source was read by the agent; whether it supports the claim is for the person to check. */
 export function PreparedSource({ source, of }: { source: string | null; of: Assignment }) {
-  if (source === null) return <span className="badge rejected">No source</span>;
+  if (source === null) return <StatusBadge code="rejected">No source</StatusBadge>;
   if (source === 'objective') return <>your objective</>; if (source === 'first assessment') return <>your first assessment</>;
   if (/^(answer|note) \d+$/.test(source)) return <>your {source}</>;
   const record = of.calls.flatMap((c) => c.reads).find((r) => r.key === source);

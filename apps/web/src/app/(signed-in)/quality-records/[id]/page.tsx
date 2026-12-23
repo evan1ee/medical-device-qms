@@ -3,10 +3,11 @@ import { ActionForm } from '../../../../components/action-form.tsx';
 import { Badge, ContentView, Credentials, Reason } from '../../../../components/content.tsx';
 import { DeviationFields, ReviewFields, TestFields, VersionView } from '../../../../components/records.tsx';
 import { get } from '../../../../lib/api.ts';
-import { kinds, label, recordName, time } from '../../../../lib/kinds.ts';
+import { kinds, recordName, time } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Deviation, Listed, Me, Person, RecordView, Review, ReviewAction, ReviewedRecord, Test } from '../../../../lib/types.ts';
 import { cancelRecord, closeAction, confirmChange, correctRecord, openDeviation, saveDeviation, saveReview, saveTest, signRecord } from '../../../actions.ts';
+import { AuditTrail, Crumbs } from '../../../../components/page.tsx';
 
 const statements: Record<string, string> = { performed: 'I performed this test, and this record is complete and correct.', closed: 'I have assessed this deviation and close it.', participated: 'I took part in this review, and this record is correct.' };
 
@@ -21,8 +22,11 @@ export default async function QualityRecordPage({ params, searchParams }: { para
   const changed = isReview && latest.status === 'complete' ? (await get<ReviewedRecord[]>(`design-reviews/${id}/reviewed-records`)).filter((x) => x.changed) : [];
   const edit = { versionId: latest.id, basedOn: latest.contentHash };
 
+  const list: [string, string] = isTest ? ['/tests', 'Tests'] : isReview ? ['/reviews', 'Design reviews'] : ['/deviations', 'Deviations'];
+
   return (
     <>
+      <Crumbs trail={[list]} />
       <h1>{recordName(record.type)} {record.key} <Badge code={record.cancelledAt ? 'cancelled' : latest.status} /></h1>
       {record.cancelledAt && <section className="problems">Cancelled: {record.cancelReason}</section>}
       {open && view.problems.length > 0 && <section className="problems"><h2>Before signing</h2><ul>{view.problems.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></section>}
@@ -90,9 +94,9 @@ export default async function QualityRecordPage({ params, searchParams }: { para
         <section>
           <h2>History</h2>
           {versions.slice(1).map((v) => <details key={v.id}><summary>Version {v.number}</summary><VersionView type={record.type} version={v} names={names} people={people} /></details>)}
-          <details><summary>Audit trail ({audit.length})</summary><div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Reason</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{time(a.at)}</td><td>{a.actorName}</td><td>{label(a.action)}</td><td>{a.reason}</td></tr>)}</tbody></table></div></details>
+          <AuditTrail entries={audit} />
           {latest.status === 'complete' && !record.cancelledAt && <details><summary>Correct this record</summary><p className="soft">This version stays visible. The corrected version must be signed again.</p><ActionForm action={correctRecord} submit="Start a correction" quiet hidden={{ recordId: id }}><Reason id="correction-reason" /></ActionForm></details>}
-          {open && versions.length === 1 && <details><summary>Cancel this record</summary><p className="soft">It stays visible as cancelled.</p><ActionForm action={cancelRecord} submit="Cancel record" quiet hidden={{ recordId: id }}><Reason id="cancel-reason" /></ActionForm></details>}
+          {open && versions.length === 1 && <details><summary>Cancel this record</summary><p className="soft">It stays visible as cancelled.</p><ActionForm action={cancelRecord} submit="Cancel record" danger hidden={{ recordId: id }}><Reason id="cancel-reason" /></ActionForm></details>}
         </section>
       )}
     </>

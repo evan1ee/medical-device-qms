@@ -5,19 +5,21 @@ import { get } from '../../../../lib/api.ts';
 import { kindBySlug, kinds, label, settings, taskTitle, titleOf } from '../../../../lib/kinds.ts';
 import type { AgentTask, Listed, Me, PlanView, Revision } from '../../../../lib/types.ts';
 import { createTask } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 /** First the product, then the records of that product. */
 export default async function NewTask({ searchParams }: { searchParams: Promise<{ product?: string; from?: string; change?: string; check?: string }> }) {
-  if (!(await get<Me>('me')).testInstallation) return <><h1>New AI task</h1><section><AgentsOff /></section></>;
+  if (!(await get<Me>('me')).testInstallation) return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task</h1><section><AgentsOff /></section></>;
   const { product, from, change, check } = await searchParams;
   const [instructions, products, earlier] = await Promise.all([get<Listed[]>('task-instructions'), get<Listed[]>('products'), from ? get<AgentTask>(`agent-tasks/${encodeURIComponent(from)}`) : null]);
   const changeRequestId = earlier?.changeRequestId ?? change, checked = earlier?.type === 'check_traceability' ? earlier.productItemId! : check, type = changeRequestId ? 'propose_change_impacts' : checked ? 'check_traceability' : 'draft_design_inputs';
-  if (!instructions.some((i) => i.released?.content.taskType === type)) return <><h1>New AI task</h1><section><p>Quality must first write and release the <Link href="/records/task-instructions">task instructions</Link> for “{taskTitle(type)}”.</p></section></>;
+  if (!instructions.some((i) => i.released?.content.taskType === type)) return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task</h1><section><p>Quality must first write and release the <Link href="/records/task-instructions">task instructions</Link> for “{taskTitle(type)}”.</p></section></>;
   if (changeRequestId) return <NewImpactTask changeRequestId={changeRequestId} earlier={earlier} />;
   if (checked) return <NewCheck product={products.find((p) => p.item.id === checked)} earlier={earlier} />;
   const chosen = products.find((p) => p.item.id === (earlier?.productItemId ?? product));
   if (!chosen) return (
     <>
+      <Crumbs trail={[['/ai-tasks', 'AI tasks']]} />
       <h1>New AI task: draft design inputs</h1>
       <section><form><div className="field"><label htmlFor="product">Product</label><select id="product" name="product" required defaultValue=""><option value="">Choose…</option>{products.map((p) => <option key={p.item.id} value={p.item.id}>{p.item.key} {String((p.open ?? p.released)!.content.name)}</option>)}</select></div><button>Continue</button></form></section>
       <p className="soft">To ask for further impacts of a change, start from its Change Plan. To look for gaps between records, start from <Link href="/trace">Traceability</Link>.</p>
@@ -33,6 +35,7 @@ export default async function NewTask({ searchParams }: { searchParams: Promise<
   const drafts = mine[2]!.filter((x) => x.open?.status === 'draft');
   return (
     <>
+      <Crumbs trail={[['/ai-tasks', 'AI tasks']]} />
       <h1>New AI task: draft design inputs</h1>
       {earlier && <p>Another round of <Link href={`/ai-tasks/${earlier.id}`}>{earlier.key}</Link>. Records are taken as they are now.</p>}
       <section>
@@ -64,14 +67,15 @@ function Common({ earlier, goal = '' }: { earlier: AgentTask | null; goal?: stri
 async function NewImpactTask({ changeRequestId, earlier }: { changeRequestId: string; earlier: AgentTask | null }) {
   const usable = kinds.filter((k) => !settings.includes(k.slug) && k.slug !== 'rating-mappings');
   const [{ plan: p }, marked, ...lists] = await Promise.all([get<{ plan: PlanView | null }>(`change-requests/${encodeURIComponent(changeRequestId)}/plan`), get<string[]>('personal-data'), ...usable.map((k) => get<Listed[]>(k.slug))]), back = <Link href={`/changes/${changeRequestId}/plan`}>Change Plan</Link>;
-  if (p?.revision.status !== 'draft') return <><h1>New AI task: further impacts of a change</h1><section><p>This change has no Change Plan in work.</p></section></>;
+  if (p?.revision.status !== 'draft') return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task: further impacts of a change</h1><section><p>This change has no Change Plan in work.</p></section></>;
   const c = p.content, ready = c.goal.trim() && c.risk.trim() && c.impacts.some((i) => i.note.trim()), decided = new Set(c.impacts.map((i) => i.itemId)), next = new Set(p.rows.map((r) => r.itemId)), before = earlier && new Set(earlier.records.map((r) => r.itemId));
-  if (!ready) return <><h1>New AI task: further impacts of a change</h1><section><p>First write your own assessment in the {back}: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing.</p></section></>;
+  if (!ready) return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task: further impacts of a change</h1><section><p>First write your own assessment in the {back}: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing.</p></section></>;
   // Only records of the products that the change touches. A record without a product is shown, because the system cannot tell.
   const all = lists.flat(), productOf = productFinder(all);
   const touched = new Set(all.filter((x) => next.has(x.item.id)).map(productOf));
   return (
     <>
+      <Crumbs trail={[['/ai-tasks', 'AI tasks']]} />
       <h1>New AI task: further impacts of a change</h1>
       {earlier && <p>Another round of <Link href={`/ai-tasks/${earlier.id}`}>{earlier.key}</Link>. The plan and the records are taken as they are now.</p>}
       <section>
@@ -97,12 +101,13 @@ function productFinder(all: Listed[]) {
 
 /** A check needs all records of a product, so all are ticked. The newest revision counts, as on the traceability page. */
 async function NewCheck({ product, earlier }: { product: Listed | undefined; earlier: AgentTask | null }) {
-  if (!product) return <><h1>New AI task: check traceability</h1><section><p>That product does not exist. Choose it under <Link href="/trace">Traceability</Link>.</p></section></>;
+  if (!product) return <><Crumbs trail={[['/ai-tasks', 'AI tasks']]} /><h1>New AI task: check traceability</h1><section><p>That product does not exist. Choose it under <Link href="/trace">Traceability</Link>.</p></section></>;
   const usable = kinds.filter((k) => !settings.includes(k.slug) && !['products', 'rating-mappings'].includes(k.slug)), [marked, ...lists] = await Promise.all([get<string[]>('personal-data'), ...usable.map((k) => get<Listed[]>(k.slug))]);
   const productOf = productFinder(lists.flat()), before = earlier && new Set(earlier.records.map((r) => r.itemId));
   const groups = usable.map((k, i) => ({ k, shown: lists[i]!.filter((x) => [undefined, product.item.id].includes(productOf(x))) })).filter((g) => g.shown.length > 0);
   return (
     <>
+      <Crumbs trail={[['/ai-tasks', 'AI tasks']]} />
       <h1>New AI task: check traceability</h1>
       {earlier && <p>Another round of <Link href={`/ai-tasks/${earlier.id}`}>{earlier.key}</Link>. Records and links are taken as they are now.</p>}
       <section>

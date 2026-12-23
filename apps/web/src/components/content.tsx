@@ -4,6 +4,7 @@ import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
 import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
+import { factRows, RiskBadge, StatusBadge } from './status.tsx';
 import { DecisionContent, ReviewContent } from './change-release.tsx';
 import { DrawingFields } from './drawing.tsx';
 import { ProcedureEditor } from './procedure-editor.tsx';
@@ -11,7 +12,7 @@ import { ProcedureView } from './procedure.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
 
-export const Badge = ({ code }: { code: string }) => <span className={`badge ${code}`}>{label(code)}</span>;
+export const Badge = ({ code }: { code: string }) => <StatusBadge code={code}>{label(code)}</StatusBadge>;
 
 const entriesOf = (value: Value | undefined) => (Array.isArray(value) ? (value as MappingEntry[]) : []);
 const scaleNames: Record<string, string> = { severity: 'Severity', situation: 'Probability of the hazardous situation', harm: 'Probability that it leads to harm', probability: 'Probability of harm' };
@@ -51,6 +52,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     if (f.input === 'check') return value ? 'Yes' : 'No';
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (f.input === 'bom lines') return ((value ?? []) as BomLine[]).map((l) => `${l.quantity} ${l.unit} ${names.parts.find((p) => p.value === l.partItemId)?.text ?? l.partItemId}${l.note && ` (${l.note})`}`.replace(/  +/g, ' ')).join('\n') || <em>empty</em>;
+    if (type === 'risk.evaluation' && f.name === 'result' && value) return <RiskBadge verdict={results[String(value)] ?? String(value)} />;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
     if (f.input === 'choice') return f.options.find(([v]) => v === value)?.[1] ?? String(value);
@@ -58,7 +60,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   };
   const table = (f: Field) => {
     const now = list(content[f.name]), before = previous ? list(previous[f.name]) : now, same = before.length === now.length;
-    const text = (v: string | undefined) => (f.input === 'probabilities' ? (v === '0' || !v ? 'Not decided' : v) : results[v ?? '']);
+    const text = (v: string | undefined): ReactNode => (f.input === 'probabilities' ? (v === '0' || !v ? 'Not decided' : v) : v ? <RiskBadge verdict={results[v]!} /> : results['']);
     return <Grid field={f} content={content} cell={(i) => (same && before[i] !== now[i] ? <span className="changed"><del>{text(before[i])}</del> → {text(now[i])}</span> : text(now[i]))} />;
   };
   const written = (f: Field) => (f.input === 'procedure' ? <ProcedureView now={content as unknown as Procedure} before={previous as unknown as Procedure | undefined} kinds={names.recordKinds} /> : f.input === 'texts'
@@ -75,7 +77,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
           </div>
         );
       })}
-      {facts.map((f) => <div key={f.label} className="fact"><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+      {factRows(facts)}
     </dl>
   );
 }

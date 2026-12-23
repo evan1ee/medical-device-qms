@@ -32,7 +32,7 @@ async function signIn(name: string): Promise<Page> {
 /** What a page shows when a step did not work, so that a failure in CI can be understood. */
 const pages: Page[] = [];
 afterEach(async ({ task }) => { if (task.result?.state === 'fail') for (const p of pages) console.error(p.url(), (await p.locator('main').innerText().catch(() => '')).slice(0, 3000), errors); pages.length = 0; errors.length = 0; });
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click(), press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click(), press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
 test('a person hands a change to an agent, answers it, checks what it prepared and confirms the required activities', async () => {
   const ada = await signIn('ada');
