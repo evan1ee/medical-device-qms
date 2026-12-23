@@ -90,7 +90,7 @@ The owner reviewed and accepted these before part 3.
 
 ## Details added while building part 4: validation evidence
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these after part 4.
 
 - **A version is one commit.** Evidence is made only for a version without uncommitted changes.
 - **One command makes one file** with every rule, its tests and the results. It opens in any browser without internet.
