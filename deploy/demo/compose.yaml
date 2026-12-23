@@ -1,0 +1,50 @@
+# A demo with invented data on one computer. Only this computer can reach it, so its passwords are no secrets. See docs/demo.md.
+name: qms-demo
+x-program: &program
+  image: qms:demo
+  build: { context: ../.., dockerfile: deploy/trial/Dockerfile }
+  init: true
+x-settings: &settings
+  DATABASE_URL: postgresql://demo_app:demo@database:5432/postgres
+  FILE_S3_ENDPOINT: http://files:7070
+  FILE_S3_REGION: us-east-1
+  FILE_S3_BUCKET: qms-demo
+  FILE_S3_KEY: demo
+  FILE_S3_SECRET: demo-secret
+  MALWARE_SCANNING: 'off'
+  NO_COLOR: '1'
+
+services:
+  database:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: demo }
+    volumes: ['database:/var/lib/postgresql/data']
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres], interval: 1s, retries: 60 }
+  files:
+    image: versity/versitygw:v1.12.0
+    command: [--access, demo, --secret, demo-secret, posix, /data]
+    volumes: ['files:/data']
+  load:
+    <<: *program
+    command: [node, --no-warnings, deploy/demo/load.ts]
+    environment: { <<: *settings, OWNER_DATABASE_URL: 'postgresql://postgres:demo@database:5432/postgres' }
+    volumes: ['.:/qms/deploy/demo:ro']
+    depends_on: { database: { condition: service_healthy }, files: { condition: service_started } }
+  api: # Reachable for Claude Code on this computer.
+    <<: *program
+    command: [node, apps/api/dist/main.js]
+    environment: { <<: *settings, HOST: 0.0.0.0, AGENT_ADDRESS: 'http://localhost:3001/mcp', CHROME_PATH: /usr/bin/chromium, CHROME_SANDBOX: 'off' }
+    ports: ['127.0.0.1:3001:3001']
+    shm_size: 512m
+    depends_on: { load: { condition: service_completed_successfully } }
+  web:
+    <<: *program
+    working_dir: /qms/apps/web
+    command: [node, ../../node_modules/next/dist/bin/next, start, -H, 0.0.0.0, -p, '3000']
+    environment: { API_URL: 'http://api:3001' }
+    ports: ['127.0.0.1:3000:3000']
+    depends_on: [api]
+
+volumes:
+  database:
+  files:
