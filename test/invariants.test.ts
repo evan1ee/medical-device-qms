@@ -1,21 +1,16 @@
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { names, procedures, rules } from './rules.ts';
 
 const root = join(import.meta.dirname, '..');
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
-/** Rules that belong to a later roadmap step. Remove each entry when its step adds the tests. */
-const later: Record<string, string[]> = {
-  'step 6': ['IND-7'], // IND-7 is a procedure outside the system.
-};
-
-test('every invariant has a test that names it, or is planned for a later step', () => {
-  const rules = ['docs/invariants.md', 'docs/domain/roles-and-permissions.md'].flatMap((f) => [...read(f).matchAll(/^\| \*\*([A-Z]{3}-\d+)\*\* \|/gm)].map((m) => m[1]!));
+test('every invariant has a test that names it, or is a procedure outside the system', () => {
+  const ids = rules().map((r) => r.id);
   const titles = globSync(['test/**/*.test.ts', 'packages/**/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'], { cwd: root, exclude: (f) => String(f).includes('node_modules') })
-    .filter((f) => !f.endsWith('invariants.test.ts')).flatMap((f) => read(f).split('\n').filter((l) => /\b(test|describe)\b|^\s*\['/.test(l))).join('\n');
-  const tested = rules.filter((id) => new RegExp(`\\b${id}\\b`).test(titles)), planned = Object.values(later).flat();
-  expect(rules.length).toBeGreaterThan(40);
-  expect({ untested: rules.filter((id) => !tested.includes(id) && !planned.includes(id)), alreadyTested: planned.filter((id) => tested.includes(id)), unknown: planned.filter((id) => !rules.includes(id)) })
+    .filter((f) => !/(invariants|evidence\/evidence)\.test\.ts$/.test(f)).flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => /\b(test|describe)\b|^\s*\['/.test(l))).join('\n');
+  const tested = ids.filter((id) => names(id, titles));
+  expect(ids.length).toBeGreaterThan(40);
+  expect({ untested: ids.filter((id) => !tested.includes(id) && !procedures.includes(id)), alreadyTested: procedures.filter((id) => tested.includes(id)), unknown: procedures.filter((id) => !ids.includes(id)) })
     .toEqual({ untested: [], alreadyTested: [], unknown: [] });
 });

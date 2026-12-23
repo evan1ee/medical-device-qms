@@ -57,7 +57,7 @@ All four parts are built, and a real Claude Code completed an invented task of e
 3. Cloud trial installation, daily backup, and a restore that checks every file hash
 4. Validation evidence for one exact build, and a template for the report
 
-Parts 1 to 3 are built. The team sets up the server and the cloud accounts itself with the [installation guide](installation.md), and does the restore test there. Go-live also needs the pilot acceptance criteria and the [open decisions](open-decisions.md).
+All four parts are built. The team sets up the server and the cloud accounts itself with the [installation guide](installation.md), does the restore test there, and fills in the [validation report](validation.md#the-report). Go-live also needs the pilot acceptance criteria and the [open decisions](open-decisions.md).
 
 ### Choosing the pilot (OD-2)
 

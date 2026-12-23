@@ -29,12 +29,10 @@ jobs:
         run: |
           docker pull -q postgres:17
           echo "PG_TOOLS=$GITHUB_WORKSPACE/test/pg-tools" >> "$GITHUB_ENV"
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-report.xml
-      - run: npm run test:screens -- --reporter=default --reporter=junit --outputFile.junit=test-report-screens.xml
+      - name: Test this version and write the evidence
+        run: npm run evidence
       - name: Build the image of the trial installation
-        run: docker build -q -f deploy/trial/Dockerfile .
+        run: docker build -q --build-arg QMS_COMMIT="$(git rev-parse HEAD)" -f deploy/trial/Dockerfile .
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "test-report-${{ github.sha }}", path: "test-report*.xml" }
+        with: { name: "qms-evidence-${{ github.sha }}", path: evidence/, retention-days: 90 }

@@ -1,6 +1,6 @@
 # ADR-025: Audit package, cloud trial and go-live
 
-**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
+**Status:** Accepted, all four parts built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
 
 ## Context
 
@@ -87,3 +87,15 @@ The owner reviewed and accepted these before part 3.
 - **The page of an account shows how it was managed,** with reasons, but not sign-ins or signatures.
 - **Names and the IT Admin role cannot be changed on an existing account.**
 - **The approver list and delegations still have no screens.** They are changed through the API and, for the list, a package that Quality approves.
+
+## Details added while building part 4: validation evidence
+
+The owner has not reviewed these yet.
+
+- **A version is one commit.** Evidence is made only for a version without uncommitted changes.
+- **One command makes one file** with every rule, its tests and the results. It opens in any browser without internet.
+- **Anything unclear makes the file unusable for a release:** a failed test, a test that could not run, or a rule without a passed test. Only the trials with a real AI assistant may be missing, and they are named.
+- **The server builds its programs itself from the same version.** They are not the very same files as in the test, and system packages such as Chromium can be newer. An installation check on the server covers this and shows the versions. The alternative was to test one image and copy it to the server. It is stricter, but needs an image store and about 600 MB for each version.
+- **Every page shows the version,** and so do audit packages. The audit trail records when another version started.
+- **The report template is a Word file.** It holds no results, only fields, ten steps for people, and the known limits for the company to accept or not.
+- **Someone who did not develop the QMS reads a sample of the tests,** because an AI assistant helped to write both the software and its tests.

@@ -13,8 +13,8 @@ The company is responsible for validating this software for its intended use. Th
 ## Requirements to tests
 
 - Every [invariant](invariants.md), including the [IND and DEL rules](domain/roles-and-permissions.md), is a requirement and maps to at least one automated test by ID.
-- CI produces a report for the exact build: ID, tests, results and software version.
-- An invariant without a passing test blocks a production release.
+- The [evidence file](#evidence-for-one-exact-version) shows them for one exact version: each rule, its tests and the results.
+- An invariant without a passing test blocks a production release. The evidence file then says that it is not usable.
 - Workflow requirements are covered by the pilot scenario below.
 
 | Group | Main test type |
@@ -23,6 +23,25 @@ The company is responsible for validating this software for its intended use. Th
 | REL, SIG, IND, DEL, AUD | Integration tests on PostgreSQL, including direct write attempts and concurrency |
 | TRC, DES, TST, RSK, CHG | Domain tests, plus integration tests at release |
 | AIW | API and MCP tests, including forbidden operations and hostile file content |
+
+## Evidence for one exact version
+
+A version is one commit. This command builds it, runs all tests and writes one file, `evidence/qms-evidence-….html`, which opens in any browser:
+
+```bash
+npm run evidence
+```
+
+- It refuses to run with changes that are not committed.
+- A failed test, a test that could not run, or a rule without a passed test makes the file unusable for a release. Only the trials with a real AI assistant may be missing; the file names them.
+- It prints the SHA-256 of the file. The report quotes it, so that nobody can exchange the file unnoticed.
+- It needs the tools listed in [development](development.md). CI has them and keeps the file with each run for 90 days. Keep the file of a released version with the report, in the company's document process.
+
+An installation shows its version at the bottom of every page, and the audit trail records when another version started. The [installation check](installation.md#5-check-for-the-validation-report) compares the rest.
+
+## The report
+
+The [template](validation-report-template.docx) is a Word file, because the report is approved in the company's current document process. It contains the steps that people carry out for the criteria below, and the known limits to accept or not.
 
 ## Pilot acceptance criteria
 

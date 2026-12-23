@@ -48,7 +48,7 @@ IT also:
 3. Build the programs. This takes a few minutes.
 
    ```bash
-   docker compose build
+   ./build.sh
    ```
 
 4. Create the tables.
@@ -64,7 +64,7 @@ IT also:
    ```
 
 6. Delete `settings/owner.env`. Keep the owner's password outside the server.
-7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords lock an account. Choose usernames that strangers can't guess, such as `ada-7k2`. If all IT Admins are locked out, see [below](#6-all-it-admins-are-locked-out). The program prints the temporary passwords once.
+7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords lock an account. Choose usernames that strangers can't guess, such as `ada-7k2`. If all IT Admins are locked out, see [below](#7-all-it-admins-are-locked-out). The program prints the temporary passwords once.
 
    ```bash
    docker compose run --rm -v ./setup.json:/setup.json:ro api node apps/api/dist/setup.js /setup.json
@@ -132,7 +132,15 @@ It restores the newest backup into a temporary installation on the server and co
    docker compose -f compose.restore-test.yaml --profile look down -v
    ```
 
-## 5. Real restore
+## 5. Check for the validation report
+
+This compares the installation with what is intended: version, programs, tables, rights of the database accounts, encryption, PDFs and the last nightly run. It changes nothing. Run it after installing and after each update, once the nightly jobs have run. Copy the whole output into the [report](validation.md#the-report).
+
+```bash
+docker compose run --rm jobs check-installation
+```
+
+## 6. Real restore
 
 1. Stop the QMS, so that nobody works in a damaged installation. Keep the damaged database.
 
@@ -154,7 +162,7 @@ It restores the newest backup into a temporary installation on the server and co
 
 The restore is recorded in the audit trail.
 
-## 6. All IT Admins are locked out
+## 7. All IT Admins are locked out
 
 One IT Admin can normally unlock the other on the **Accounts** page. Only if all are locked out, someone with access to the server runs this command:
 
@@ -170,16 +178,16 @@ One IT Admin can normally unlock the other on the **Accounts** page. Only if all
 
 The audit trail and the history of the account show the unlock.
 
-## 7. Update
+## 8. Update
 
 ```bash
 docker compose run --rm jobs backup
 ```
 
-Get the new code, put `settings/owner.env` back, then:
+For an installation with official records, use only a version whose [evidence](validation.md#evidence-for-one-exact-version) and report are approved. Get the new code, put `settings/owner.env` back, then:
 
 ```bash
-docker compose build && docker compose down && docker compose run --rm owner && docker compose up -d
+./build.sh && docker compose down && docker compose run --rm owner && docker compose up -d
 ```
 
 Delete `settings/owner.env` again.

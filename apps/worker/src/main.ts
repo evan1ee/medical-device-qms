@@ -4,12 +4,14 @@ import { auditPackageFiles } from '@qms/change';
 import { frozenFiles } from '@qms/documents';
 import { AuditDigest, FileChecks, recordNightlyRun, S3DigestStore, S3FileStore, scanningFrom, UnitOfWork, utcDay } from '@qms/kernel';
 import { backUp, backups, BackupStore, restore } from './backup.ts';
+import { checkInstallation } from './check-installation.ts';
 
 // Usage: main.js nightly       every night: the next four, one after another, even if one fails. The Overview shows the result
 //        main.js seal          once a day, after midnight UTC or later
 //        main.js verify        checks the sealed audit trail
 //        main.js check-files   checks all stored files, after the scanner has loaded new signatures
 //        main.js backup        copies the database and all files to the backup storage
+//        main.js check-installation   compares this installation with what is intended, for the validation report
 //        main.js backups       lists the backups
 //        main.js restore [backup]   into an empty database; the newest backup if none is named
 // A non-zero exit code means that someone must look.
@@ -48,6 +50,10 @@ const jobs = {
     const b = await backUp({ address: need('BACKUP_DATABASE_URL'), pool, files: fileStore(), store: backupStore() });
     return { done: `Backup ${b.name}: the database and ${b.files} files, ${b.added} of them new.`, problems: b.problems.length ? `NOT BACKED UP\n${b.problems.join('\n')}` : '' };
   }),
+  'check-installation': async (): Promise<Result> => {
+    const checks = await checkInstallation({ app: need('DATABASE_URL'), sealer: need('SEALER_DATABASE_URL'), backup: need('BACKUP_DATABASE_URL') }, () => scanningFrom(process.env)), bad = checks.filter((c) => !c.ok).length;
+    return { done: `Checked ${new Date().toISOString()}\n${checks.map((c) => `${c.ok ? 'OK     ' : 'WRONG  '}${c.what}: ${c.found}`).join('\n')}`, problems: bad ? `${bad} OF ${checks.length} POINTS ARE WRONG` : '' };
+  },
   backups: async (): Promise<Result> => ({ done: (await backups(backupStore())).join('\n') || 'There is no backup.' }),
   restore: async (): Promise<Result> => {
     const digests = process.env.DIGEST_S3_ENDPOINT ? digestStore() : undefined;

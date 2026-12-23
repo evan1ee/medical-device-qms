@@ -15,5 +15,7 @@ COPY --from=build /qms/node_modules ./node_modules
 COPY --from=build /qms/apps ./apps
 COPY --from=build /qms/packages ./packages
 COPY --from=build /qms/db/migrations ./db/migrations
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# Set by build.sh, so that an installation can be matched with its test evidence.
+ARG QMS_COMMIT=
+ENV QMS_COMMIT=$QMS_COMMIT NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 USER node

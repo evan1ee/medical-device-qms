@@ -1,3 +1,4 @@
+import { softwareVersion } from '../version.ts';
 import { escaped } from '@qms/documents';
 import type { Json } from '@qms/kernel';
 import type { Entry, Gathered, QualityRecord, Released, Request } from './gather.ts';
@@ -167,7 +168,7 @@ export function startPage(g: Gathered, paths: Paths, listed: Listed[], made: Mad
       <h3>All files</h3><p><code>SHA256SUMS.txt</code> lists the SHA-256 hash of every other file here, also of this page. Check them with <code>sha256sum -c SHA256SUMS.txt</code> in this folder, or one at a time in Windows with <code>certutil -hashfile "file name" SHA256</code>. The QMS keeps the hash of the whole ZIP file, so the company can confirm that a copy is the one it made.</p>
       <p>Files under <code>signed</code> hold the exact content that a hash was calculated from. The SHA-256 hash of such a file is the content hash shown on this page without its first three characters, <code>v1:</code>.</p>${table(['File', 'Bytes', 'SHA-256'], listed.map((f) => [escaped(f.path), String(f.size), `<span class="small">${f.sha256}</span>`]))}`],
   ];
-  return html(`Audit package of ${main.key}: ${main.title}`, g.test, `${details([['State', main.closed ? 'Released and closed' : 'Released, not closed yet'], ['Made by', `${escaped(made.by)}, ${time(made.at)}`], ['Shows', 'The change as it was at that time. All times are UTC.']])}
+  return html(`Audit package of ${main.key}: ${main.title}`, g.test, `${details([['State', main.closed ? 'Released and closed' : 'Released, not closed yet'], ['Made by', `${escaped(made.by)}, ${time(made.at)}, with version ${escaped(softwareVersion)} of the QMS`], ['Shows', 'The change as it was at that time. All times are UTC.']])}
     <nav><ul>${sections.map(([id, title]) => `<li><a href="#${id}">${escaped(title)}</a></li>`).join('')}<li>${link('audit-trail.html', 'Audit trail')}</li></ul></nav>${sections.map((x) => section(...x)).join('')}`);
 }
 

@@ -5,6 +5,7 @@ import { approvalFunctions, ROSTER_KEY, rosterFunctions, temporaryPassword } fro
 import { auditHistory, isTestInstallation } from '@qms/kernel';
 import { CurrentSession, Public, type Session } from './http.ts';
 import { Services } from './services.ts';
+import { softwareVersion } from './version.ts';
 
 const id = z.uuid();
 const reason = z.strictObject({ reason: z.string().min(1).max(2000) });
@@ -32,7 +33,7 @@ export class AccessController {
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
   async me(@CurrentSession() session: Session) {
-    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning }));
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
   }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */

@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:screens": "vitest run --config vitest.screens.config.ts",
     "check": "npm run typecheck && npm run build && npm test && npm run test:screens",
+    "evidence": "node --no-warnings test/evidence/make.ts",
     "db:generate": "drizzle-kit generate --config db/drizzle.config.ts",
     "db:migrate": "node apps/api/dist/migrate.js",
     "db:setup": "node apps/api/dist/setup.js"

@@ -2,7 +2,7 @@
 name: qms
 x-program: &program
   image: qms:trial
-  build: { context: ../.., dockerfile: deploy/trial/Dockerfile }
+  build: { context: ../.., dockerfile: deploy/trial/Dockerfile, args: { QMS_COMMIT: '${QMS_COMMIT:-}' } }
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -42,6 +42,9 @@ services:
     profiles: [jobs]
     entrypoint: [node, apps/worker/dist/main.js]
     command: [nightly]
+    init: true
+    environment: { CHROME_PATH: /usr/bin/chromium, CHROME_SANDBOX: 'off' } # Only for check-installation.
+    shm_size: 512m
     env_file: [{ path: settings/app.env, format: raw }, { path: settings/nightly.env, format: raw }]
   owner: # For installing and updating only. Remove settings/owner.env afterwards.
     <<: *program

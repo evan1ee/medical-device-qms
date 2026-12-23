@@ -941,6 +941,7 @@ test('while malware scanning is off, the screens say so and mark the files', asy
 
 test('the overview warns until the nightly jobs have run and worked', async () => {
   const heading = ada.getByRole('heading', { name: 'Nightly backup and checks' });
+  await ada.getByText('Unknown version, not built for an installation').waitFor();
   await nav(ada, 'Overview'); await ada.getByText('They have never run on this installation, so there is no backup.').waitFor();
   await nightly(false); await ada.reload(); await ada.getByText('Backup: storage does not answer').waitFor(); await ada.getByText('Failed in the last run').waitFor(); await shot(ada, 'nightly-failed');
   expect(await ada.getByText('Sealing the audit trail').count()).toBe(0);

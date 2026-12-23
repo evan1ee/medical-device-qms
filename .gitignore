@@ -9,3 +9,4 @@ test-report*.xml
 # Settings with passwords
 deploy/trial/settings/
 setup.json
+/evidence/

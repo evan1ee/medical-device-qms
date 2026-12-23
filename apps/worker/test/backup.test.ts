@@ -5,7 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { Approvers, firstSetup } from '@qms/access';
 import { AuditDigest, EvidenceFiles, FileIntake, ItemService, S3DigestStore, S3FileStore, UnitOfWork, utcDay, type Actor } from '@qms/kernel';
-import { startObjectStore, testDatabase } from '@qms/testing';
+import { chromePath, startObjectStore, testDatabase } from '@qms/testing';
 
 test('BKP-1: the backup account may read every table and sequence the QMS has, and change none', async () => {
   const db = await testDatabase(inject('postgresUrl'));
@@ -68,6 +68,15 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env
     expect(second.output).toContain('Today was already sealed.');
     expect(second).toMatchObject({ code: 0, output: expect.stringContaining('the database and 3 files, 1 of them new') });
     expect(await names()).toHaveLength(2);
+  });
+
+  test('AUD-2: the check of an installation names its version and finds what is not as intended', { timeout: 60_000 }, async () => {
+    const commit = 'a'.repeat(40), good = await command(['check-installation'], { QMS_COMMIT: commit, CHROME_PATH: chromePath ?? '/usr/bin/google-chrome', CHROME_SANDBOX: 'off' });
+    expect(good.output).toContain(`OK     Version (commit): ${commit}`); expect(good.output).toContain('OK     Tables: match this version'); expect(good.output).toContain('all worked');
+    expect(good).toMatchObject({ code: 0, output: expect.not.stringContaining('WRONG') });
+    const bad = await command(['check-installation'], { QMS_COMMIT: '', CHROME_PATH: '/nowhere', DATABASE_URL: address(db.owner) });
+    expect(bad.code).toBe(1);
+    for (const wrong of ['Version (commit): unknown', 'Chromium: ', 'Making a PDF: ', 'Rights of the database accounts: app has the rights of an owner; app can change the audit trail']) expect(bad.output).toContain(`WRONG  ${wrong}`);
   });
 
   test('BKP-1: a backup is locked, and a file that is kept from an earlier one is locked again', { timeout: 60_000 }, async () => {

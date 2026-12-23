@@ -20,6 +20,7 @@ export default async function SignedIn({ children }: { children: ReactNode }) {
       </header>
       {me.testInstallation && <p className="test" role="note">Test installation. Nothing here is an official record.</p>}
       <main>{children}</main>
+      <footer>{me.version === 'unknown' ? 'Unknown version, not built for an installation' : <>Version <code>{me.version.slice(0, 12)}</code></>}</footer>
     </>
   );
 }
