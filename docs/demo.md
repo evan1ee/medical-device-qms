@@ -70,4 +70,6 @@ This removes everything in the demo, and the next start loads it fresh. Do it af
 docker compose -f deploy/demo/compose.yaml down --volumes
 ```
 
+The database is PostgreSQL 17 and the file store is [RustFS](https://rustfs.com). A demo that was first started with an earlier file store must be removed with `--volumes` once.
+
 To stop without losing anything, leave out `--volumes`. If the start fails, `docker compose -f deploy/demo/compose.yaml logs load` says why.
