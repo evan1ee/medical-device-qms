@@ -1,6 +1,6 @@
 /** Names of record types for a reader outside the company. A test checks that every registered type has one. */
 export const typeNames: Record<string, string> = {
-  'access.approver_roster': 'Approver roster', 'product.product': 'Product', 'product.part': 'Part', 'design.user_need': 'User need', 'design.input': 'Design input', 'design.output': 'Design output', 'design.review': 'Design review',
+  'access.approver_roster': 'Approver roster', 'product.product': 'Product', 'product.part': 'Part', 'design.user_need': 'User need', 'design.input': 'Design input', 'design.output': 'Design output', 'design.review': 'Design review', 'product.bom': 'BOM', 'design.transfer': 'Design transfer', 'documents.procedure': 'Procedure or work instruction',
   'risk.plan': 'Risk Plan', 'risk.hazard': 'Hazard', 'risk.fmea': 'FMEA', 'risk.fmea_line': 'FMEA line', 'risk.control': 'Risk control', 'risk.control_conclusion': 'Control conclusion', 'risk.evaluation': 'Overall residual risk evaluation', 'risk.rating_mapping': 'Rating mapping',
   'verification.protocol': 'Protocol', 'verification.test': 'Test', 'verification.deviation': 'Deviation',
   'documents.document': 'Document', 'documents.controlled_file': 'Controlled file', 'documents.template': 'Document template',

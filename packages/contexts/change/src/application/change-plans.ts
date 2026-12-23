@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
-import { planProblems, sameBasis, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
+import { planProblems, sameBasis, type AssessmentRef, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
 import type { FollowUpAction } from '../domain/closing.ts';
 import { plans } from '../infrastructure/schema.ts';
 
@@ -12,6 +12,8 @@ export const OWN = [PLAN, 'change.review', 'change.release_decision'];
 export type PlanInput = PlanText & { actions: (Omit<FollowUpAction, 'id'> & { id: string | null })[]; impacts: Pick<Impact, 'itemId' | 'revisionId' | 'changes' | 'note'>[] };
 /** What a request asks for now, or null while it is not accepted on a design path. */
 type BasisOf = (db: Db, changeRequestId: string) => Promise<Basis | null>;
+/** The confirmed assessment of activities, or why there is none (CHG-16). Null if no procedure has rules. */
+type AssessmentOf = (db: Db, changeRequestId: string) => Promise<AssessmentRef | string | null>;
 const hashOf = ({ firstView: _, ...plan }: Plan): string => contentHash(plan);
 
 /** The one record of this kind that belongs to a request, unless its only draft was discarded. */
@@ -30,12 +32,13 @@ export class ChangePlans {
   readonly #trace: TraceService;
   readonly #policy: ApprovalPolicy;
   readonly #basisOf: BasisOf;
+  readonly #assessmentOf: AssessmentOf;
 
-  constructor(items: ItemService, trace: TraceService, policy: ApprovalPolicy, basisOf: BasisOf) {
-    this.#items = items; this.#trace = trace; this.#policy = policy; this.#basisOf = basisOf;
+  constructor(items: ItemService, trace: TraceService, policy: ApprovalPolicy, basisOf: BasisOf, assessmentOf: AssessmentOf = async () => null) {
+    this.#items = items; this.#trace = trace; this.#policy = policy; this.#basisOf = basisOf; this.#assessmentOf = assessmentOf;
     this.content = new ControlledContent<Plan>(items, {
-      type: PLAN, prefix: 'CP', approvalClass: 'standard', table: plans,
-      problems: async (plan, db) => planProblems(plan, { basis: await this.#basisOf(db, plan.changeRequestId), planHash: hashOf(plan), ...(await this.#around(db, plan)) }),
+      type: PLAN, prefix: 'CP', approvalClass: 'standard', table: plans, addedLater: ['assessment'],
+      problems: async (plan, db) => planProblems(plan, { basis: await this.#basisOf(db, plan.changeRequestId), planHash: hashOf(plan), assessment: await this.#assessmentOf(db, plan.changeRequestId), ...(await this.#around(db, plan)) }),
     });
   }
 
@@ -47,12 +50,19 @@ export class ChangePlans {
     return plan && sameBasis(plan.basis, await this.#basisOf(db, changeRequestId)) ? plan : null;
   }
 
-  /** Starts the plan, or a new revision of an approved one, which then goes through Gate 1 again (CHG-3). */
-  async start(tx: Tx, changeRequestId: string): Promise<void> {
+  /** Starts the plan, or a new revision of an approved one, which then goes through Gate 1 again (CHG-3). `named` are the records that the request already says will change. */
+  async start(tx: Tx, changeRequestId: string, named: Pick<Impact, 'itemId' | 'note'>[] = []): Promise<void> {
     const existing = await this.find(tx.db, changeRequestId), basis = await this.#basis(tx.db, changeRequestId);
     ensure(!existing?.draft, `this request already has the plan ${existing?.item.key}`);
     if (existing) await this.#items.revise(tx, existing.item.id);
-    else await this.content.create(tx, { changeRequestId, basis, goal: '', risk: '', tests: '', impacts: [], actions: [], firstView: null });
+    else {
+      const impacts: Impact[] = [], assessment = await this.#assessmentOf(tx.db, changeRequestId);
+      for (const { itemId, note } of named) {
+        const item = await this.#items.item(tx.db, itemId), r = (await this.#items.released(tx.db, itemId)) ?? (await this.#items.open(tx.db, itemId));
+        if (r && this.#isPlannable(item) && !impacts.some((i) => i.itemId === itemId)) impacts.push({ itemId, revisionId: r.id, key: item.key, label: revisionLabel(r.number), changes: true, note });
+      }
+      await this.content.create(tx, { changeRequestId, basis, goal: '', risk: '', tests: '', impacts: impacts.sort((a, b) => a.key.localeCompare(b.key)), actions: [], firstView: null, ...(assessment && typeof assessment !== 'string' ? { assessment } : {}) });
+    }
   }
   async edit(tx: Tx, revisionId: string, input: PlanInput, basedOn: string): Promise<void> {
     const before = await this.#load(tx.db, revisionId), impacts: Impact[] = [];
@@ -75,6 +85,21 @@ export class ChangePlans {
     ensure(sameBasis(plan.basis, await this.#basis(tx.db, changeRequestId)), 'triage decided again, or another request was merged; read the request and save the plan first', 'CHG-9');
     const impacts = [...plan.impacts.filter((i) => i.itemId !== itemId), { itemId, revisionId: revision.id, key: item.key, label: revisionLabel(revision.number), changes, note: note.trim() }].sort((a, b) => a.key.localeCompare(b.key));
     await this.content.edit(tx, found.draft.id, { ...plan, impacts }, found.draft.contentHash, reason);
+    return { itemId: found.item.id, revisionId: found.draft.id };
+  }
+  /** Puts the confirmed assessment into a plan in work, so that Gate 1 signs it (CHG-16). */
+  async noteAssessment(tx: Tx, changeRequestId: string, assessment: AssessmentRef): Promise<void> {
+    const draft = (await this.find(tx.db, changeRequestId))?.draft;
+    if (draft?.status === 'draft') await this.content.edit(tx, draft.id, { ...(await this.content.load(tx.db, draft.id)), assessment }, draft.contentHash, `Assessment ${assessment.number} was confirmed`);
+  }
+  /** Takes over a text that an agent suggested. Everything else in the plan stays. */
+  async editText(tx: Tx, changeRequestId: string, text: PlanText, reason: string): Promise<{ itemId: string; revisionId: string }> {
+    if (!(await this.find(tx.db, changeRequestId))) await this.start(tx, changeRequestId);
+    const found = await this.find(tx.db, changeRequestId);
+    ensure(found?.draft?.status === 'draft', 'the Change Plan is not a draft');
+    const plan = await this.content.load(tx.db, found.draft.id);
+    ensure(sameBasis(plan.basis, await this.#basis(tx.db, changeRequestId)), 'triage decided again, or another request was merged; read the request and save the plan first', 'CHG-9');
+    await this.content.edit(tx, found.draft.id, { ...plan, goal: text.goal, risk: text.risk, tests: text.tests }, found.draft.contentHash, reason);
     return { itemId: found.item.id, revisionId: found.draft.id };
   }
   /** CHG-10: only the Regulatory Lead or their delegate, and only for the plan they read. */

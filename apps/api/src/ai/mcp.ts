@@ -3,17 +3,17 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import type { Request, RequestHandler } from 'express';
 import { z } from 'zod';
-import { ProposalRefused, type Proposal } from '@qms/ai-work';
+import { ProposalRefused, type AssignmentSession, type Proposal } from '@qms/ai-work';
 import { DomainError, type Tx } from '@qms/kernel';
 import type { Services } from '../services.ts';
+import { assignmentRules, registerAssignmentTools, type Reply } from './assignment-tools.ts';
 import { formatOf, rulesFor, type AgentTaskType } from './proposal-format.ts';
 
-type Reply = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const reply = (value: unknown): Reply => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
 
 /**
- * The direct connection for an agent: three operations for the one task that its key opens (AIW-1, AIW-2).
- * They call the same use cases as the screens. A person's sign-in does not work here, and a task key does not work anywhere else.
+ * The direct connection for an agent. The key decides what it opens: three operations for one task with fixed content, or the tools of one assignment (ADR-028).
+ * They call the same use cases as the screens. A person's sign-in does not work here, and such a key does not work anywhere else.
  */
 export function agentEndpoint(services: Services, address: URL): RequestHandler {
   const log = new Logger('Agents'), { agentKeys, uow } = services;
@@ -31,6 +31,12 @@ export function agentEndpoint(services: Services, address: URL): RequestHandler 
     }
   };
   const handler = createMcpHandler(({ authInfo }) => {
+    const session = authInfo!.extra!.session as AssignmentSession | undefined;
+    if (session) {
+      const server = new McpServer({ name: 'medical-device-qms', version: '0.0.0' }, { instructions: assignmentRules.join(' ') });
+      registerAssignmentTools(server, services, authInfo!.token, session, (e) => log.error(e instanceof Error ? e.stack : String(e)));
+      return server;
+    }
     const key = authInfo!.token, type = authInfo!.extra!.type as AgentTaskType, rules = rulesFor(type), server = new McpServer({ name: 'medical-device-qms', version: '0.0.0' }, { instructions: `Read the task, then its content, then submit one proposal. ${rules.join(' ')}` });
     server.registerTool('get_task', { description: 'Read your task: goal, instructions, rules, and what you may suggest.', inputSchema: z.object({}), annotations: { readOnlyHint: true } },
       () => answer(key, async (tx) => { const { snapshot: s, snapshotHash } = await agentKeys.read(tx, key, 'task'); return { task: s.task, type: s.type, goal: s.goal, instructions: s.instructions, rules, mayRevise: s.mayRevise, snapshotHash }; }));
@@ -48,7 +54,8 @@ export function agentEndpoint(services: Services, address: URL): RequestHandler 
     if (req.hostname !== address.hostname || req.headers.origin) return refuse(403, 'not allowed');
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
     if (!token) return refuse(401, 'a task key is needed');
-    uow.read((db) => agentKeys.agent(db, token)).then((agent) => {
+    uow.read(async (db) => ({ agent: await agentKeys.agent(db, token), session: await services.assignments.session(db, token) })).then(({ agent, session }) => {
+      if (session) return node(Object.assign(req, { auth: { token, clientId: 'agent', scopes: [], extra: { session } } }), res);
       if (!agent) return refuse(401, 'this key is not valid');
       return node(Object.assign(req, { auth: { token, clientId: 'agent', scopes: [], extra: { type: agent.type } } }), res);
     }).catch(next);

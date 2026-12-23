@@ -31,6 +31,8 @@ export class Accounts implements IdentityConfirmations {
     return this.#uow.read((db) => db.select({ id: users.id, name: users.fullName, active: users.active }).from(users).orderBy(users.fullName));
   }
 
+  /** People who can be named as responsible. */
+  active(db: Db) { return db.select({ id: users.id, name: users.fullName }).from(users).where(eq(users.active, true)); }
   async isActive(db: Db, userId: string): Promise<boolean> { return (await db.select({ active: users.active }).from(users).where(eq(users.id, userId)))[0]?.active ?? false; }
 
   async createUser(actor: Actor, input: { username: string; fullName: string; temporaryPassword: string; systemAdministrator?: boolean | undefined }): Promise<string> {

@@ -1,12 +1,19 @@
-import { ControlledContent, type ItemService } from '@qms/kernel';
-import { partProblems, productProblems, type Part, type Product } from '../domain/rules.ts';
-import { parts, products } from '../infrastructure/schema.ts';
+import { ControlledContent, type ItemService, type Reference } from '@qms/kernel';
+import { bomProblems, partProblems, productProblems, tidyBom, type Bom, type Part, type Product } from '../domain/rules.ts';
+import { bomLines, boms, parts, products } from '../infrastructure/schema.ts';
+
+const product: Reference = { field: 'productItemId', type: 'product.product', label: 'product' };
 
 export class ProductDefinition {
   readonly products: ControlledContent<Product>;
   readonly parts: ControlledContent<Part>;
+  readonly boms: ControlledContent<Bom>;
   constructor(items: ItemService) {
     this.products = new ControlledContent(items, { type: 'product.product', prefix: 'PRD', approvalClass: 'standard', table: products, wording: ['name', 'description'], problems: productProblems });
-    this.parts = new ControlledContent(items, { type: 'product.part', prefix: 'PRT', approvalClass: 'standard', table: parts, wording: ['name'], references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], problems: partProblems });
+    this.parts = new ControlledContent(items, { type: 'product.part', prefix: 'PRT', approvalClass: 'standard', table: parts, wording: ['name'], references: [product], problems: partProblems });
+    this.boms = new ControlledContent(items, {
+      type: 'product.bom', prefix: 'BOM', approvalClass: 'standard', table: boms, wording: ['name'], references: [product, { field: 'assemblyItemId', type: 'product.part', label: 'assembly' }], problems: bomProblems, normalize: tidyBom,
+      rows: { field: 'lines', table: bomLines, references: [{ field: 'partItemId', type: 'product.part', label: 'part' }] },
+    });
   }
 }
