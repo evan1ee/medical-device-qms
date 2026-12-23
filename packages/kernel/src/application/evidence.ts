@@ -4,6 +4,7 @@ import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { evidenceState } from '../domain/record.ts';
 import { evidenceAssessments, evidenceLinks, evidenceSetEntries, evidenceSets, itemRevisions, items, signatures } from '../infrastructure/schema.ts';
+import { rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { nextKey, type ItemService } from './items.ts';
@@ -22,7 +23,7 @@ export class EvidenceService {
   readonly #records: RecordService;
   readonly #policy: ApprovalPolicy;
   readonly #identity: IdentityConfirmations;
-  constructor(items: ItemService, records: RecordService, policy: ApprovalPolicy, identity: IdentityConfirmations) { this.#items = items; this.#records = records; this.#policy = policy; this.#identity = identity; }
+  constructor(items: ItemService, records: RecordService, policy: ApprovalPolicy, identity: IdentityConfirmations) { this.#items = items; this.#records = records; this.#policy = policy; this.#identity = identity; items.addPreload((db, revisionIds) => this.#linkRows(db, { dependentRevisionIds: revisionIds })); }
 
   /** Covers the record and everything judged with it. A new or changed deviation therefore changes the evidence. */
   async evidenceHash(db: Db, recordId: string): Promise<string> {
@@ -182,9 +183,7 @@ export class EvidenceService {
     await tx.audit({ action: 'evidence link removed', objectType: 'item', objectId: dependent.itemId, before: { linkId, revisionId: dependent.id, recordId: link.recordId }, reason });
   }
   async links(db: Db, filter: { dependentRevisionIds: string[] } | { recordId: string }): Promise<EvidenceLinkView[]> {
-    if ('dependentRevisionIds' in filter && filter.dependentRevisionIds.length === 0) return [];
-    const where = 'recordId' in filter ? eq(evidenceLinks.recordId, filter.recordId) : inArray(evidenceLinks.dependentRevisionId, filter.dependentRevisionIds);
-    const rows = await db.select({ link: evidenceLinks, dependent: itemRevisions, key: items.key }).from(evidenceLinks).innerJoin(itemRevisions, eq(itemRevisions.id, evidenceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(where).orderBy(items.key);
+    const rows = await this.#linkRows(db, filter);
     const views: EvidenceLinkView[] = [];
     for (const { link, dependent, key } of rows) {
       const [last] = await db.select().from(evidenceAssessments).where(eq(evidenceAssessments.linkId, link.id)).orderBy(desc(evidenceAssessments.id)).limit(1);
@@ -192,7 +191,8 @@ export class EvidenceService {
       views.push({ id: link.id, dependentRevisionId: dependent.id, dependentItemId: dependent.itemId, dependentKey: key, dependentStatus: dependent.status, recordId: link.recordId, recordKey: (await this.#records.record(db, link.recordId)).key,
         assessedHash, currentHash, rationale: last?.rationale ?? null, ...evidenceState({ assessedHash, currentHash, approved: await this.approved(db, link.recordId), limits: (await this.#rules(db, link.recordId)).limits }) });
     }
-    return views;
+    const compare = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
+    return views.sort((a, b) => compare(a.dependentKey, b.dependentKey) || compare(a.recordKey, b.recordKey) || compare(a.dependentRevisionId, b.dependentRevisionId));
   }
   /** Current items whose evidence needs a human decision. */
   async suspect(db: Db): Promise<EvidenceLinkView[]> {
@@ -200,6 +200,13 @@ export class EvidenceService {
     return (await this.links(db, { dependentRevisionIds: rows.map((r) => r.id) })).filter((l) => l.state === 'suspect');
   }
 
+  async #linkRows(db: Db, filter: { dependentRevisionIds: string[] } | { recordId: string }) {
+    const byRecord = 'recordId' in filter, column = byRecord ? evidenceLinks.recordId : evidenceLinks.dependentRevisionId, wanted = byRecord ? [filter.recordId] : filter.dependentRevisionIds;
+    if (wanted.length === 0) return [];
+    const read = (ids: string[]) => db.select({ link: evidenceLinks, dependent: itemRevisions, key: items.key }).from(evidenceLinks)
+      .innerJoin(itemRevisions, eq(itemRevisions.id, evidenceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(inArray(column, ids)).orderBy(items.key);
+    return [...(await rowsBy(db, byRecord ? 'evidence for' : 'evidence of', wanted, read, (r) => (byRecord ? r.link.recordId : r.link.dependentRevisionId))).values()].flat();
+  }
   async #kind(db: Db, recordId: string) {
     const record = await this.#records.record(db, recordId), rules = this.#records.handler(record.type).evidence;
     ensure(rules, `${record.key} is not a kind of record that is approved as evidence`);

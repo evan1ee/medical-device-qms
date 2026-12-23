@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
-import { contentHash, DomainError, ensure, userId, type ApprovalPolicy, type Db, type Tx } from '@qms/kernel';
+import { inArray } from 'drizzle-orm';
+import { contentHash, DomainError, ensure, rowsBy, userId, type ApprovalPolicy, type Db, type Tx } from '@qms/kernel';
 import { actionProblems, closingProblems, type ActionState, type FollowUpAction } from '../domain/closing.ts';
 import { addedActions, closures, finishedActions } from '../infrastructure/schema.ts';
 import type { ChangePlans } from './change-plans.ts';
@@ -20,14 +20,22 @@ export class ChangeClosing {
   readonly #requests: Requests;
   constructor(policy: ApprovalPolicy, plans: ChangePlans, requests: Requests) { this.#policy = policy; this.#plans = plans; this.#requests = requests; }
 
+  /** Reads at once what is asked about each of these requests. */
+  async preload(db: Db, ids: string[]): Promise<void> {
+    await this.#added(db, ids);
+    await this.#closures(db, ids);
+  }
+  #added(db: Db, ids: string[]) { return rowsBy(db, 'added actions', ids, (of) => db.select().from(addedActions).where(inArray(addedActions.changeRequestId, of)).orderBy(addedActions.addedAt), (a) => a.changeRequestId); }
+  #closures(db: Db, ids: string[]) { return rowsBy(db, 'closure', ids, (of) => db.select().from(closures).where(inArray(closures.changeRequestId, of)), (c) => c.changeRequestId); }
+
   /** The actions of the plan that Gate 1 approved, and every one added outside it, also to a request merged into this one. */
   async actions(db: Db, id: string): Promise<ActionState[]> {
-    const planned = (await this.#plans.approved(db, id))?.actions ?? [], added = await db.select().from(addedActions).where(inArray(addedActions.changeRequestId, await this.#requests.together(db, id))).orderBy(addedActions.addedAt);
+    const planned = (await this.#plans.approved(db, id))?.actions ?? [], added = [...(await this.#added(db, await this.#requests.together(db, id))).values()].flat().sort((a, b) => a.addedAt.getTime() - b.addedAt.getTime());
     const all = [...planned.map((a) => ({ ...a, planned: true })), ...added.map(({ id, text, ownerId, dueOn }) => ({ id, text, ownerId, dueOn, planned: false }))];
-    const finished = all.length ? await db.select().from(finishedActions).where(inArray(finishedActions.actionId, all.map((a) => a.id))) : [];
+    const finished = [...(await rowsBy(db, 'finished actions', all.map((a) => a.id), (of) => db.select().from(finishedActions).where(inArray(finishedActions.actionId, of)), (f) => f.actionId)).values()].flat();
     return all.map((a) => { const f = finished.find((x) => x.actionId === a.id); return { ...a, finished: f ? { outcome: f.outcome, byName: f.finishedByName, at: f.finishedAt } : null }; });
   }
-  async closure(db: Db, id: string) { return (await db.select().from(closures).where(eq(closures.changeRequestId, id)))[0] ?? null; }
+  async closure(db: Db, id: string) { return (await this.#closures(db, [id])).get(id)![0] ?? null; }
   async view(db: Db, id: string) {
     const actions = await this.actions(db, id), c = await this.closure(db, id);
     return { actions, actionsHash: contentHash(actions.map((a) => ({ id: a.id, outcome: a.finished?.outcome ?? null }))), closed: c && { note: c.note, byName: c.closedByName, actingForName: c.actingForName, at: c.closedAt } };

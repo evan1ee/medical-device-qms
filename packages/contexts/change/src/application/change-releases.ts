@@ -1,7 +1,7 @@
 import { contentHash, ControlledContent, DomainError, ensure, releasesOf, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type Tx } from '@qms/kernel';
 import { decisionProblems, reviewProblems, type BodyDecision, type Effectivity, type ReleaseDecision, type Review, type Reviewed, type ReviewText, type State, type TestNow } from '../domain/release.ts';
 import { releaseDecisions, reviews } from '../infrastructure/schema.ts';
-import { findRecord, type ChangePlans } from './change-plans.ts';
+import { findRecord, preloadRecords, type ChangePlans } from './change-plans.ts';
 
 export const REVIEW = 'change.review', DECISION = 'change.release_decision';
 export type ReviewInput = ReviewText & { notes: { recordId: string; note: string }[]; /** The state the person saw. */ stateHash: string };
@@ -34,6 +34,7 @@ export class ChangeReleases {
     this.decisions = new ControlledContent<ReleaseDecision>(items, { type: DECISION, prefix: 'RD', approvalClass: 'standard', table: releaseDecisions, problems: async (d, db) => decisionProblems(d, seenHashOf(await this.state(db, d.changeRequestId)), today()) });
   }
 
+  preload(db: Db, changeRequestIds: string[]) { return preloadRecords(db, this.#items, releaseDecisions, changeRequestIds); }
   findReview(db: Db, changeRequestId: string) { return findRecord(db, this.#items, reviews, changeRequestId); }
   findDecision(db: Db, changeRequestId: string) { return findRecord(db, this.#items, releaseDecisions, changeRequestId); }
   /** The Release Decision is released only together with the change itself. */

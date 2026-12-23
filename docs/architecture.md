@@ -53,6 +53,7 @@ Table definitions live in each context's `infrastructure/schema.ts`. They follow
 | Kernel data | Identity, revision, status, hash and links; no business content |
 | Business content | Typed tables for requirements, FMEA lines, protocols and results |
 | JSON | Document layout, authored prose and frozen snapshots only |
+| Reading | A read-only view, and the release check, read each row once and load many at once; a view lasts no longer than its transaction and cannot write |
 | Reports | Read-only views may cross contexts |
 | Files | Content in object storage; metadata and hash in PostgreSQL |
 | Migrations | Version-controlled SQL, forward-only in production |

@@ -15,6 +15,8 @@ export interface ItemTypeHandler {
   shownClasses?(db: Db, revisionId: string): Promise<ApprovalClass[]>;
   /** Returns the complete controlled content of one revision. */
   loadContent(db: Db, revisionId: string): Promise<Json>;
+  /** Reads the content of many revisions at once, on a view that remembers it. */
+  preload?(db: Db, revisionIds: string[]): Promise<void>;
   /** Copies content into a new draft revision. */
   copyContent(tx: Tx, fromRevisionId: string, toRevisionId: string): Promise<void>;
   /** Returns readable problems that block release. */

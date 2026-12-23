@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
+import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
 import { ChangeAssessments, type Catalogue } from './change-assessments.ts';
 import { DraftDocuments } from './draft-documents.ts';
@@ -312,7 +312,7 @@ export class ChangeRequests {
   async #basis(db: Db, id: string): Promise<Basis | null> {
     const r = await this.#request(db, id);
     if (r.status !== 'accepted' || hasOnePackage(r.path!)) return null;
-    const [decision] = await db.select({ id: triageDecisions.id }).from(triageDecisions).where(and(eq(triageDecisions.changeRequestId, id), eq(triageDecisions.decision, 'accepted'))).orderBy(desc(triageDecisions.id)).limit(1);
+    const [decision] = (await this.#acceptances(db, [id])).get(id)!;
     return { decisionId: found(decision, 'decision').id, requests: (await this.#together(db, r)).map((x) => x.key).sort() };
   }
   /** What the request asks for, including everything merged into it. */
@@ -320,7 +320,7 @@ export class ChangeRequests {
   /** A request and everything merged into it, also indirectly. */
   async #together(db: Db, r: Request): Promise<Request[]> {
     const all = [r];
-    for (const m of await db.select().from(changeRequests).where(eq(changeRequests.mergedIntoId, r.id))) all.push(...(await this.#together(db, m)));
+    for (const m of (await this.#mergedInto(db, [r.id])).get(r.id)!) all.push(...(await this.#together(db, m)));
     return all;
   }
   async #packageProblems(db: Db, p: Releasing): Promise<string[]> {
@@ -379,12 +379,23 @@ export class ChangeRequests {
 
   // --- Reading ---
   async list(db: Db) {
-    const result = [];
-    for (const r of await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key))) {
+    const result = [], all = await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key));
+    await this.#preload(db, all.map((r) => r.id));
+    for (const r of all) {
       const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn } = r, open = status === 'accepted';
       result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [] });
     }
     return result;
+  }
+  /** Reads at once what the list then asks about each request. */
+  async #preload(db: Db, ids: string[]): Promise<void> {
+    await this.#requestsById(db, ids);
+    await this.#mergedInto(db, ids);
+    await this.#acceptances(db, ids);
+    await this.plans.preload(db, ids);
+    await this.releases.preload(db, ids);
+    await this.closing.preload(db, ids);
+    await this.assessments.preload(db, ids);
   }
   /** Where a design change stands. */
   async #progress(db: Db, id: string) {
@@ -428,5 +439,11 @@ export class ChangeRequests {
     }
     return result.sort((a, b) => a.key.localeCompare(b.key));
   }
-  async #request(db: Db, id: string): Promise<Request> { return found((await db.select().from(changeRequests).where(eq(changeRequests.id, id)))[0], 'change request'); }
+  async #request(db: Db, id: string): Promise<Request> { return found((await this.#requestsById(db, [id])).get(id)![0], 'change request'); }
+  #requestsById(db: Db, ids: string[]) { return rowsBy(db, 'change request', ids, (of) => db.select().from(changeRequests).where(inArray(changeRequests.id, of)), (r) => r.id); }
+  #mergedInto(db: Db, ids: string[]) { return rowsBy(db, 'merged into', ids, (of) => db.select().from(changeRequests).where(inArray(changeRequests.mergedIntoId, of)), (r) => r.mergedIntoId!); }
+  #acceptances(db: Db, ids: string[]) {
+    return rowsBy(db, 'acceptances', ids, (of) => db.select({ id: triageDecisions.id, request: triageDecisions.changeRequestId }).from(triageDecisions)
+      .where(and(inArray(triageDecisions.changeRequestId, of), eq(triageDecisions.decision, 'accepted'))).orderBy(desc(triageDecisions.id)), (d) => d.request);
+  }
 }

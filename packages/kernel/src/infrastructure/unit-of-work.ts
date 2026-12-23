@@ -3,6 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import type { Json } from '../domain/hash.ts';
 import { DomainError } from '../domain/errors.ts';
+import { remembering } from './read-cache.ts';
 import { auditEntries } from './schema.ts';
 
 /** Who is acting. The system actor is used for setup and scheduled work only. An agent has no rights of its own (AIW-2). */
@@ -46,8 +47,8 @@ export class UnitOfWork {
     });
   }
 
-  /** Consistent read-only view. */
+  /** Consistent read-only view. It reads each row only once. */
   async read<T>(work: (db: Db) => Promise<T>): Promise<T> {
-    return this.#db.transaction(work, { accessMode: 'read only', isolationLevel: 'repeatable read' });
+    return this.#db.transaction((db) => work(remembering(db)), { accessMode: 'read only', isolationLevel: 'repeatable read' });
   }
 }

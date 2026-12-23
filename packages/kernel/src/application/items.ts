@@ -5,6 +5,7 @@ import { ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { revisionLabel } from '../domain/package.ts';
 import { evidenceAssessments, evidenceLinks, itemRevisions, items, linkAssessments, revisionAuthors, traceLinks } from '../infrastructure/schema.ts';
+import { once, remembers, rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { oldNumbersOf, sourcesOf } from './import-sources.ts';
 import type { Fact, ItemTypeHandler, ShownRevision } from './ports.ts';
@@ -35,6 +36,26 @@ export async function nextKey(tx: Tx, table: PgTable, prefix: string): Promise<s
 export class ItemService {
   readonly #handlers = new Map<string, ItemTypeHandler>();
 
+  readonly #preloads: ((db: Db, revisionIds: string[]) => Promise<unknown>)[] = [(db, revisionIds) => sourcesOf(db, revisionIds)];
+  /** For what other services keep about a revision, such as its links. */
+  addPreload(load: (db: Db, revisionIds: string[]) => Promise<unknown>): void { this.#preloads.push(load); }
+
+  /** On a view, reads at once what these revisions are then looked at for one by one. */
+  async preload(db: Db, revisions: { itemId: string; revisionId: string; type: string }[]): Promise<void> {
+    if (!remembers(db) || revisions.length === 0) return;
+    await this.prime(db, revisions.map((r) => r.itemId));
+    await this.#revisions(db, revisions.map((r) => r.revisionId));
+    for (const type of new Set(revisions.map((r) => r.type))) await this.handler(type).preload?.(db, revisions.filter((r) => r.type === type).map((r) => r.revisionId));
+    for (const load of this.#preloads) await load(db, revisions.map((r) => r.revisionId));
+  }
+
+  /** The same, when only the revisions are known. */
+  async preloadRevisions(db: Db, revisionIds: string[]): Promise<void> {
+    if (!remembers(db) || revisionIds.length === 0) return;
+    const revisions = [...(await this.#revisions(db, revisionIds)).values()].flat(), found = await this.#items(db, revisions.map((r) => r.itemId));
+    await this.preload(db, revisions.map((r) => ({ itemId: r.itemId, revisionId: r.id, type: found.get(r.itemId)![0]!.type })));
+  }
+
   register(handler: ItemTypeHandler): void {
     if (this.#handlers.has(handler.type)) throw new Error(`item type already registered: ${handler.type}`);
     this.#handlers.set(handler.type, handler);
@@ -47,7 +68,14 @@ export class ItemService {
   }
 
   async item(db: Db, itemId: string): Promise<Item> {
-    return found((await db.select().from(items).where(eq(items.id, itemId)))[0], 'item');
+    const [item] = (await this.#items(db, [itemId])).get(itemId)!;
+    return { ...found(item, 'item') };
+  }
+  /** Reads many items and their revisions at once, for work that then looks at them one by one. */
+  async prime(db: Db, itemIds: string[]): Promise<void> {
+    if (!remembers(db)) return;
+    await this.#items(db, itemIds);
+    await this.#revisionsOf(db, itemIds);
   }
   async byKey(db: Db, key: string): Promise<Item> {
     return found((await db.select().from(items).where(eq(items.key, key)))[0], key);
@@ -57,14 +85,19 @@ export class ItemService {
     return item && this.released(db, item.id);
   }
   async revision(db: Db, revisionId: string): Promise<Revision> {
-    return found((await db.select().from(itemRevisions).where(eq(itemRevisions.id, revisionId)))[0], 'revision');
+    const [revision] = (await this.#revisions(db, [revisionId])).get(revisionId)!;
+    return { ...found(revision, 'revision') };
   }
   /** Current items of one type, each with its released revision and open draft, if any. */
   async list(db: Db, type: string) {
+    return structuredClone(await once(db, `list ${type}`, () => this.#list(db, type)));
+  }
+  async #list(db: Db, type: string) {
     const handler = this.handler(type);
     const rows = await db.select({ item: items, revision: itemRevisions }).from(items).innerJoin(itemRevisions, eq(itemRevisions.itemId, items.id))
       .where(and(eq(items.type, type), inArray(itemRevisions.status, ['draft', 'in_review', 'released']))).orderBy(items.key, itemRevisions.number);
     const byItem = new Map<string, { item: Item; released: ContentRevision | null; open: ContentRevision | null }>();
+    await this.preload(db, rows.map((r) => ({ itemId: r.item.id, revisionId: r.revision.id, type })));
     for (const { item, revision } of rows) {
       const entry = byItem.get(item.id) ?? { item, released: null, open: null };
       entry[revision.status === 'released' ? 'released' : 'open'] = await this.#full(db, handler, revision);
@@ -89,15 +122,18 @@ export class ItemService {
   }
   /** Revisions whose content refers to this item without a trace link. */
   async referrers(db: Db, itemId: string): Promise<Revision[]> {
-    const ids: string[] = [];
-    for (const handler of this.#handlers.values()) ids.push(...((await handler.referrers?.(db, itemId)) ?? []));
+    const ids = await once(db, `referrers ${itemId}`, async () => {
+      const all: string[] = [];
+      for (const handler of this.#handlers.values()) all.push(...((await handler.referrers?.(db, itemId)) ?? []));
+      return all;
+    });
     return ids.length ? db.select().from(itemRevisions).where(inArray(itemRevisions.id, ids)) : [];
   }
   async released(db: Db, itemId: string): Promise<Revision | undefined> {
-    return (await db.select().from(itemRevisions).where(and(eq(itemRevisions.itemId, itemId), eq(itemRevisions.status, 'released'))))[0];
+    return this.#current(db, itemId, ['released']);
   }
   async open(db: Db, itemId: string): Promise<Revision | undefined> {
-    return (await db.select().from(itemRevisions).where(and(eq(itemRevisions.itemId, itemId), inArray(itemRevisions.status, ['draft', 'in_review']))))[0];
+    return this.#current(db, itemId, ['draft', 'in_review']);
   }
   /** Every revision ever made, newest first, including superseded and withdrawn ones (REL-6). */
   async history(db: Db, itemId: string) {
@@ -194,6 +230,16 @@ export class ItemService {
     if (tx.actor.kind === 'user') await tx.db.insert(revisionAuthors).values({ revisionId, userId: userId(tx) }).onConflictDoNothing();
   }
 
+  #items(db: Db, itemIds: string[]) { return rowsBy(db, 'item', itemIds, (ids) => db.select().from(items).where(inArray(items.id, ids)), (i) => i.id); }
+  #revisions(db: Db, revisionIds: string[]) { return rowsBy(db, 'revision', revisionIds, (ids) => db.select().from(itemRevisions).where(inArray(itemRevisions.id, ids)), (r) => r.id); }
+  /** The revisions that can be current: not superseded, withdrawn or discarded. */
+  #revisionsOf(db: Db, itemIds: string[]) {
+    return rowsBy(db, 'revisions of', itemIds, (ids) => db.select().from(itemRevisions).where(and(inArray(itemRevisions.itemId, ids), inArray(itemRevisions.status, ['draft', 'in_review', 'released']))), (r) => r.itemId);
+  }
+  async #current(db: Db, itemId: string, statuses: Revision['status'][]): Promise<Revision | undefined> {
+    const revision = (await this.#revisionsOf(db, [itemId])).get(itemId)!.find((r) => statuses.includes(r.status));
+    return revision && { ...revision };
+  }
   async #full(db: Db, handler: ItemTypeHandler, r: Revision): Promise<ContentRevision> {
     return { ...r, label: revisionLabel(r.number), content: await handler.loadContent(db, r.id), facts: (await handler.facts?.(db, r.id)) ?? [] };
   }

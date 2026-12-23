@@ -3,6 +3,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { ensure, found } from '../domain/errors.ts';
 import { linkState, type LinkState } from '../domain/trace.ts';
 import { itemRevisions, items, linkAssessments, traceLinks } from '../infrastructure/schema.ts';
+import { once, rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import type { Item, ItemService, Revision } from './items.ts';
 
@@ -13,9 +14,14 @@ export type LinkView = {
   upstreamReleased: { revisionId: string; hash: string } | null; upstreamOpen: { revisionId: string; hash: string } | null;
 };
 
+const compare = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
+
 export class TraceService {
   readonly #items: ItemService;
-  constructor(itemService: ItemService) { this.#items = itemService; }
+  constructor(itemService: ItemService) {
+    this.#items = itemService;
+    itemService.addPreload((db, revisionIds) => this.links(db, { dependentRevisionIds: revisionIds }));
+  }
 
   /** Links a draft to an upstream item, judged against one exact upstream revision (TRC-1). */
   async link(tx: Tx, input: { type: string; dependentRevisionId: string; upstreamRevisionId: string; upstreamHash?: string; rationale: string }): Promise<string> {
@@ -64,15 +70,17 @@ export class TraceService {
 
   /** Links by dependent revision or upstream item. `projected` maps an item to the hash it would have after a release. */
   async links(db: Db, filter: { dependentRevisionIds: string[] } | { upstreamItemIds: string[] }, projected: Map<string, string | null> = new Map()): Promise<LinkView[]> {
-    const where = 'dependentRevisionIds' in filter ? inArray(traceLinks.dependentRevisionId, filter.dependentRevisionIds) : inArray(traceLinks.upstreamItemId, filter.upstreamItemIds);
-    if (Object.values(filter)[0]!.length === 0) return [];
-    const rows = await db.select({ link: traceLinks, dependent: itemRevisions, dependentKey: items.key }).from(traceLinks)
-      .innerJoin(itemRevisions, eq(itemRevisions.id, traceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(where).orderBy(items.key, traceLinks.type);
+    const from = 'dependentRevisionIds' in filter, column = from ? traceLinks.dependentRevisionId : traceLinks.upstreamItemId, wanted = Object.values(filter)[0]!;
+    const read = (ids: string[]) => db.select({ link: traceLinks, dependent: itemRevisions, dependentKey: items.key }).from(traceLinks)
+      .innerJoin(itemRevisions, eq(itemRevisions.id, traceLinks.dependentRevisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId)).where(inArray(column, ids)).orderBy(items.key, traceLinks.type);
+    const rows = [...(await rowsBy(db, from ? 'links from' : 'links to', wanted, read, (r) => (from ? r.link.dependentRevisionId : r.link.upstreamItemId))).values()].flat();
     if (rows.length === 0) return [];
     // Assessments of a draft that was later discarded no longer say anything.
-    const newest = new Map((await db.select({ linkId: linkAssessments.linkId, revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
+    const assessed = await rowsBy(db, 'assessments', rows.map((r) => r.link.id), (ids) => db.select({ linkId: linkAssessments.linkId, revisionId: linkAssessments.upstreamRevisionId, hash: linkAssessments.upstreamHash, rationale: linkAssessments.rationale }).from(linkAssessments)
       .innerJoin(itemRevisions, eq(itemRevisions.id, linkAssessments.upstreamRevisionId))
-      .where(and(inArray(linkAssessments.linkId, rows.map((r) => r.link.id)), ne(itemRevisions.status, 'discarded'))).orderBy(linkAssessments.id)).map((a) => [a.linkId, a]));
+      .where(and(inArray(linkAssessments.linkId, ids), ne(itemRevisions.status, 'discarded'))).orderBy(linkAssessments.id), (a) => a.linkId);
+    const newest = new Map([...assessed].map(([linkId, all]) => [linkId, all.at(-1)]));
+    await this.#items.prime(db, rows.map((r) => r.link.upstreamItemId));
     const targets = new Map<string, { upstream: Item; releasedRevision: Revision | undefined; openRevision: Revision | undefined }>(), views: LinkView[] = [];
     for (const { link, dependent, dependentKey } of rows) {
       const id = link.upstreamItemId, target = targets.get(id) ?? { upstream: await this.#items.item(db, id), releasedRevision: await this.#items.released(db, id), openRevision: await this.#items.open(db, id) };
@@ -84,7 +92,7 @@ export class TraceService {
         upstreamItemId: upstream.id, upstreamKey: upstream.key, lastAssessment: last ? { revisionId: last.revisionId, hash: last.hash } : null, rationale: last?.rationale ?? null, state: linkState(last?.hash ?? null, { released, draft }),
         upstreamReleased: releasedRevision ? { revisionId: releasedRevision.id, hash: releasedRevision.contentHash } : null, upstreamOpen: openRevision ? { revisionId: openRevision.id, hash: openRevision.contentHash } : null });
     }
-    return views;
+    return views.sort((a, b) => compare(a.dependentKey, b.dependentKey) || compare(a.type, b.type) || compare(a.upstreamKey, b.upstreamKey) || compare(a.dependentRevisionId, b.dependentRevisionId));
   }
 
   /** Links of every draft, reviewed or released revision. */
@@ -107,7 +115,7 @@ export class TraceService {
   async neighbors(db: Db, itemId: string): Promise<{ item: Item; relation: string }[]> {
     const { upstream, downstream } = await this.around(db, itemId), found: [string, string][] = [...upstream.map((l): [string, string] => [l.upstreamItemId, 'is used by']), ...downstream.map((l): [string, string] => [l.dependentItemId, 'depends on'])];
     for (const r of await this.#items.referrers(db, itemId)) if (['draft', 'in_review', 'released'].includes(r.status)) found.push([r.itemId, 'names']);
-    for (const { affectedBy } of this.#items.handlers()) if (affectedBy) for (const id of await affectedBy.items(db, itemId)) found.push([id, affectedBy.relation]);
+    for (const { type, affectedBy } of this.#items.handlers()) if (affectedBy) for (const id of await once(db, `affected ${type} ${itemId}`, () => affectedBy.items(db, itemId))) found.push([id, affectedBy.relation]);
     const result: { item: Item; relation: string }[] = [], seen = new Set<string>();
     for (const [id, relation] of found) {
       if (id === itemId || seen.has(`${id} ${relation}`) || !((await this.#items.released(db, id)) ?? (await this.#items.open(db, id)))) continue;
