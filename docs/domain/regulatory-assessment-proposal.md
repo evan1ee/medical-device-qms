@@ -1,6 +1,6 @@
 # Proposed recording of the regulatory assessment
 
-**Status:** PROPOSED. Neither the Quality and Regulatory Leads nor the project owner has confirmed it. The rule was [tried](#what-the-trial-showed) once through the application's services, not on screen. It comes from the Quality Lead's request of 2026-12-23 and decides nothing about [OD-1](../open-decisions.md#open-questions-for-od-1).
+**Status:** PROPOSED. Neither the Quality and Regulatory Leads nor the project owner has confirmed it. The rule was [tried](#what-the-trial-showed) through the application's services and then on screen. It comes from the Quality Lead's request of 2026-12-23 and decides nothing about [OD-1](../open-decisions.md#open-questions-for-od-1).
 
 ## Need
 
@@ -63,6 +63,7 @@ A gap does not block the change by itself, and it is no proof of non-compliance.
 - Documents that the assessment relies on, and that were released earlier, are named in the audit package but not included. The assessment must quote what matters from them, with document and revision.
 - The gaps are inside the file, so the QMS can't list them or count them across changes.
 - The rule asks for the assessment only once the procedure is in force, and not for administrative or settings changes.
+- The rule's "Approvals" is text only. A minor change asked for Engineering and Quality, not Regulatory.
 - The activity is checked at release. Triage, Gate 1 and Gate 2 do not wait for it. The Regulatory Lead's first view at Gate 1 stays as it is.
 
 ## What the trial showed
@@ -79,7 +80,17 @@ Run on 2026-12-23 with invented data, on a throwaway database, for one minor cha
 | Assessment file listed in the Change Plan | Released with the change. The audit package held its signed content and the PDF |
 | Source document released earlier and named as evidence | Only its number in the audit package |
 
-Not tried: the screens, a major change, and whether an approval by Regulatory is asked for.
+**On screen**, the same day, with the assessment listed in the Change Plan:
+
+- Writing the procedure, listing the draft file in the plan, confirming the activity, recording the outcome, releasing and downloading the audit package all worked.
+- Before the outcome was recorded, the release package named the missing activity under **Before release**.
+- The release package linked the assessment file, so approvers can open it.
+- A user without the Regulatory Lead function confirmed the assessment and recorded the outcome.
+- The release was signed for Engineering and Quality only.
+
+The notified body view and decision, the design review and the drafts were prepared through the services, not on screen.
+
+Not tried: a major change.
 
 ## Later, only if the trial shows the need
 
@@ -91,12 +102,13 @@ Each item is new development and needs a roadmap step from the project owner, an
 | A list of evidence gaps, each with source searched, owner and follow-up | Gaps need to be followed up or reported across changes |
 | Require released records as evidence of an outcome | Unreleased or wrong records get named |
 | Let only the responsible role record an outcome | The wrong person records it |
+| Require the approvals that a rule names | The Regulatory Lead must sign over the assessment |
 | Put all evidence files of outcomes into the audit package | Auditors need the sources, not only the assessment |
 
 ## Next steps
 
 1. Confirm the form and the rule (Quality and Regulatory Leads).
-2. Try it on screen on a test installation, with one gap.
+2. Decide whether it is enough that the Regulatory Lead does not sign the assessment.
 3. Use it in the [replay](../replay.md), and record what did not work.
 
 ## Points to decide
@@ -104,3 +116,4 @@ Each item is new development and needs a roadmap step from the project owner, an
 1. Should a gap in certain rows, such as the notified body, block release?
 2. Should administrative changes need the assessment too?
 3. Who besides the Regulatory Lead may write it?
+4. Must the Regulatory Lead sign it? The system does not ask for this.
