@@ -64,7 +64,7 @@ function entry(p: Released, e: Entry, g: Gathered, paths: Paths): string {
     ${e.facts.length ? `<h5>Calculated by the system when this package was made</h5>${details(e.facts.map((f) => [f.label, text(f.value)]))}` : ''}
     ${help.length ? `<h5>AI help</h5><ul>${help.map((h) => `<li>${helpText(h)}</li>`).join('')}</ul>` : ''}</article>`;
 }
-const helpText = (h: Gathered['help'][number]) => `${escaped(h.tool)}${h.use ? `: ${text(h.use)}` : ''}. ${h.task ? `Suggestion ${h.task.suggestion} of ${escaped(h.task.key)}, accepted${h.task.edited ? ' with changes' : ''} by` : 'Declared by'} ${escaped(h.byName)}, ${time(h.at)}`;
+const helpText = (h: Gathered['help'][number]) => `${escaped(h.tool)}${h.use ? `: ${text(h.use)}` : ''}. ${h.assignment ? 'Accepted by' : h.task ? `Suggestion ${h.task.suggestion} of ${escaped(h.task.key)}, accepted${h.task.edited ? ' with changes' : ''} by` : 'Declared by'} ${escaped(h.byName)}, ${time(h.at)}`;
 function fileName(id: string, g: Gathered, paths: Paths): string {
   const f = g.files.find((x) => x.id === id)!, path = paths.files.get(id), name = `${f.key} ${f.name}`, mark = f.unchecked ? ' <strong>not checked for malware</strong>' : '';
   // Only these open safely from a folder. Anything else is named, so that nobody runs it by a click.
@@ -88,7 +88,8 @@ function record(r: QualityRecord, g: Gathered, paths: Paths): string {
 
 function request(r: Request, g: Gathered): string {
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
-  return `<h3>${escaped(r.key)}: ${escaped(r.title)}</h3>${details([['What should change', text(r.description)], ['Why', text(r.reason)], ['NCR, CAPA or complaint', text(r.origin)], ...(r.replayOf ? [['Replay of', text(r.replayOf)] as const] : []), ['Submitted by', `${escaped(g.names.get(r.submittedBy!) ?? 'Unknown')}, ${time(r.submittedAt)}`], ...(r.mergedInto ? [['Merged into', escaped(r.mergedInto.key)] as const] : [])])}
+  return `<h3>${escaped(r.key)}: ${escaped(r.title)}</h3>${details([['What should change', text(r.description)], ['Why', text(r.reason)], ['NCR, CAPA or complaint', text(r.origin)], ...(r.replayOf ? [['Replay of', text(r.replayOf)] as const] : []), ...(r.preparedByName ? [['Prepared by', escaped(r.preparedByName)] as const] : []), ...(r.responsibleId ? [['Responsible', escaped(g.names.get(r.responsibleId) ?? 'Unknown')] as const] : []), ...(r.plannedOn ? [['Planned completion', escaped(r.plannedOn)] as const] : []), ['Submitted by', `${escaped(g.names.get(r.submittedBy!) ?? 'Unknown')}, ${time(r.submittedAt)}`], ...(r.mergedInto ? [['Merged into', escaped(r.mergedInto.key)] as const] : [])])}
+    ${r.affected.length ? `<h4>Affected records it named</h4>${table(['Record', 'Revision', 'Expected', 'What changes'], r.affected.map((a) => [escaped(a.key), escaped(a.label), a.changes ? 'Will change' : 'May be affected', text(a.note)]))}` : ''}
     <h4>Classification</h4>${table(['Question', 'Answer'], answers.map(([q, a]) => [text(q), escaped(words(a))]))}<p>Lowest path from these answers: ${escaped(pathNames[r.minimumPath]!)}</p>
     <h4>Decisions at triage</h4>${table(['Time', 'Person', 'Decision', 'Reason'], [...r.decisions].reverse().map((d) => [time(d.decidedAt), by(g.names.get(d.decidedBy) ?? 'Unknown', d.actingForName), escaped(words(d.decision) + (d.path ? `, ${pathNames[d.path]!.toLowerCase()} path` : '')), text(d.reason)]))}`;
 }
@@ -130,6 +131,22 @@ function overview(g: Gathered): string {
   ]) + `<h3>Released and withdrawn records</h3>${table(['Record', 'Kind', 'Before', 'Now', 'Package'], g.released.flatMap((p) => p.entries.map((e) => [escaped(e.key), escaped(typeName(e.type)), escaped(e.action === 'withdraw' ? e.label : e.previous?.label ?? '–'), escaped(e.action === 'withdraw' ? 'Withdrawn' : e.label), `<a href="#package-${p.number}">${p.number}</a>`])))}`;
 }
 
+/** The activities that the procedures asked for, as Gate 1 signed them, and what came of them. */
+function activities(a: NonNullable<Gathered['assessment']>): string {
+  return `<p>Worked out from the rules of the released procedures. Confirmed by ${escaped(a.byName ?? 'Unknown')}, ${time(a.at)}. Hash <span class="small">${escaped(a.hash ?? '')}</span></p>${a.activities.map((x) => { const o = a.outcomes.find((y) => y.activity === x.id); return `<article><h4>${escaped(x.title)}: ${x.state === 'required' ? 'required' : 'not applicable'}</h4>${details([
+    ['Why', text(x.justification)], ['Asked for by', escaped(`${x.source.number} ${x.source.title}, revision ${x.source.revision}, section ${x.source.section}`)], ['Responsible', text(x.role)], ['Evidence', text(x.evidence)], ['Finished when', text(x.completion)], ...(x.decision ? [['Decided by', `${escaped(x.decision.name)}: ${text(x.decision.reason)}`] as const] : []),
+    ...(x.state === 'required' ? [['Outcome', o ? `${text(o.text)}<br>Records: ${escaped(o.evidence.join(', '))}<br>${escaped(o.byName)}, ${time(o.at)}` : '<strong>None</strong>'] as const] : [])])}</article>`; }).join('')}`;
+}
+/** What an agent was asked, what it read, and what people decided on its work. */
+function assignments(g: Gathered): string {
+  return g.assignments.map((a) => `<h3>${escaped(a.key)}: work of an agent</h3>${details([['Request', text(a.objective)], ['Requested by', `${escaped(a.requestedByName)}, ${time(a.requestedAt)}`], ['First assessment', text(a.firstAssessment)], ['State', escaped(words(a.status))]])}
+    ${a.questions.length ? `<h4>Questions</h4>${table(['Question', 'Answer'], a.questions.map((q) => [text(q.question), q.answer ? `${text(q.answer)}<br>${escaped(q.answeredByName ?? '')}, ${time(q.answeredAt)}` : '<strong>None</strong>']))}` : ''}
+    ${a.prepared.map((p) => `<article><h4>Prepared record ${p.number}, ${escaped(p.name)}${p.target ? ` ${escaped(p.target.key)}` : ''}: ${p.replacedBy ? `replaced by ${p.replacedBy}` : p.decision ? { rejected: 'rejected', accepted: 'accepted', edited: 'accepted with changes' }[p.decision.decision] : 'not decided'}</h4>${p.decision ? `<p>Decided by ${escaped(p.decision.byName)}, ${time(p.decision.at)}.${p.decision.reason ? ` Reason: ${text(p.decision.reason)}` : ''}${p.decision.reassessment ? ` Assessment after later changes: ${text(p.decision.reassessment)}` : ''}</p>` : ''}
+      ${table(['Field', 'Prepared', ...(p.decision?.decision === 'edited' ? ['As accepted'] : [])], Object.entries(p.content).map(([k, v]) => [escaped(fieldName(k)), text(v ?? ''), ...(p.decision?.decision === 'edited' ? [text(p.decision.content?.[k] ?? '')] : [])]))}
+      ${table(['Claim', 'Source'], p.claims.map((c) => [text(c.text), c.source ? escaped(c.source) : '<strong>None</strong>']))}${p.assumptions.length ? `<h5>Assumptions</h5><ul>${p.assumptions.map((x) => `<li>${text(x)}</li>`).join('')}</ul>` : ''}</article>`).join('')}
+    <h4>Everything it did</h4>${table(['Time', 'Tool', 'Read', 'Wrote', 'Outcome'], a.calls.map((c) => [time(c.at), escaped(c.tool), escaped(c.reads.map((r) => `${r.key} ${r.label}`).join(', ')) || '–', escaped(c.wrote.join(', ')) || '–', escaped(words(c.outcome)) + (c.message ? `: ${text(c.message)}` : '')]))}`).join('');
+}
+
 function ai(g: Gathered): string {
   const tasks = g.tasks.map((t) => `<h3>${escaped(t.key)}: ${escaped(taskNames[t.type] ?? t.type)}</h3>${details([
     ['Goal', text(t.goal)], ['Prepared by', `${escaped(t.createdByName)}, ${time(t.createdAt)}`], ['Records given to the agent', escaped(t.records.map((r) => r.key).join(', ')) || 'None'], ['Hash of what the agent got', escaped(t.snapshotHash)],
@@ -139,7 +156,7 @@ function ai(g: Gathered): string {
     ${table(['Field', 'Suggested', ...(x.decision?.decision === 'edited' ? ['As accepted'] : [])], Object.entries(x.content).map(([k, v]) => [escaped(fieldName(k)), text(v ?? ''), ...(x.decision?.decision === 'edited' ? [text(x.decision.content?.[k] ?? '')] : [])]))}
     ${x.claims.length ? `<h5>Claims</h5>${table(['Claim', 'Source'], x.claims.map((c) => [text(c.text), c.source ? escaped(c.source) : '<strong>None</strong>']))}` : ''}${x.assumptions.length ? `<h5>Assumptions</h5><ul>${x.assumptions.map((a) => `<li>${text(a)}</li>`).join('')}</ul>` : ''}</article>`).join('')}`).join('');
   return `<p>AI only suggests. A person decided on every suggestion that was used, and approved every record.</p>
-    <h3>Use in released records</h3>${table(['Record', 'Help'], g.help.map((h) => [escaped(h.record), helpText(h)]))}${tasks}<p>Cancelled tasks: ${g.cancelledTasks}. Tasks without an answer: ${g.unansweredTasks}.</p>`;
+    <h3>Use in released records</h3>${table(['Record', 'Help'], g.help.map((h) => [escaped(h.record), helpText(h)]))}${assignments(g)}${tasks}<p>Cancelled tasks: ${g.cancelledTasks}. Tasks without an answer: ${g.unansweredTasks}.</p>`;
 }
 
 const style = `body{font:15px/1.5 system-ui,sans-serif;color:#1a1a1a;max-width:1100px;margin:0 auto;padding:24px 20px 80px} h1{font-size:26px;line-height:1.25} h2{font-size:21px;margin:44px 0 12px;padding-top:12px;border-top:2px solid #222} h3{font-size:17px;margin:28px 0 8px} h4{font-size:15px;margin:18px 0 6px} h5{font-size:13px;margin:14px 0 4px}
@@ -159,6 +176,7 @@ export function startPage(g: Gathered, paths: Paths, listed: Listed[], made: Mad
     ['people', 'Who did what', people(g)],
     ['facts', 'Facts to know when you judge this change', `<p>The system lists these. It does not judge whether the evidence is enough.</p><ul>${[...g.facts, ...[...paths.missing].map(([id, why]) => `${g.names.get(id)} is not included: ${why}.`)].map((f) => `<li>${text(f)}</li>`).join('')}</ul>`],
     ['requests', g.requests.length > 1 ? 'Change Requests' : 'Change Request', g.requests.map((r) => request(r, g)).join('')],
+    ...(g.assessment ? [['activities', 'Activities that the procedures asked for', activities(g.assessment)] as [string, string, string]] : []),
     ['packages', 'Signed packages', g.released.map((p) => released(p, g, paths)).join('') + (g.notReleased.length ? `<h3>Not released</h3>${table(['Package', 'Title', 'Status'], g.notReleased.map((p) => [String(p.number), escaped(p.title), escaped(words(p.status))]))}` : '')],
     ['evidence', 'Tests and evidence', (g.tests.map((r) => record(r, g, paths)).join('') || '<p>None.</p>') + (g.approvals.length ? `<h3>Approvals of evidence</h3>${g.approvals.map((a) => `<h4>${escaped(a.key)}: ${escaped(a.title)}, ${escaped(a.status.replace('_', ' '))}</h4><p>Covers ${escaped(a.entries.map((e) => e.record.key).join(', '))}. Signed hash <span class="small">${escaped(a.manifestHash)}</span></p>${a.returnReason ? `<p>Returned: ${text(a.returnReason)}</p>` : ''}${signatures(a.signatures)}`).join('')}` : '')],
     ...(g.reviews.length ? [['reviews', 'Design reviews', g.reviews.map((r) => record(r, g, paths) + (r.actions.length ? `<h4>Actions</h4>${table(['Action', 'Blocks release', 'Outcome'], r.actions.map((a) => [text(a.text), a.blocking ? 'Yes' : 'No', a.closed ? `${text(a.closed.outcome)}<br>${escaped(a.closed.byName)}, ${time(a.closed.at)}` : '<strong>Open</strong>']))}` : '')).join('')] as [string, string, string]] : []),

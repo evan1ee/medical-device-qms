@@ -24,9 +24,9 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
     <>
       <h1>Required activities for {r.key}</h1>
       <p><Link href={`/changes/${id}`}>{r.key} {r.title}</Link>. The system applies the rules of the released procedures to the records that change. Missing information never counts as “not applicable”.</p>
-      {!a.applies ? <section><p>No released procedure has rules for changes. Quality can write them under <Link href="/records/procedures">Procedures</Link>.</p></section> : (
+      {r.released && !confirmed ? <section><p>This change was released without one, because no procedure had rules at that time.</p></section> : !a.applies && !confirmed ? <section><p>No released procedure has rules for changes. Quality can write them under <Link href="/records/procedures">Procedures</Link>.</p></section> : (
         <>
-          <section>
+          {!r.released && <section>
             <h2>Based on</h2>
             <dl>
               <div><dt>Records that change</dt><dd>{a.scope.length ? a.scope.map((s) => <div key={s.itemId}><Link href={`/items/${s.itemId}`}>{s.key}</Link>, revision {s.label}</div>) : <em>none named yet</em>}</dd></div>
@@ -34,8 +34,8 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               <div><dt>Procedures</dt><dd>{a.procedures.map((p) => <div key={p.revisionId}><Link href={`/items/${p.itemId}`}>{p.number} {p.title}</Link>, revision {p.label}</div>)}</dd></div>
             </dl>
             <p className="soft">{r.needsPlan ? 'The Change Plan sets which records change.' : 'The Change Request sets which records change.'}</p>
-          </section>
-          {questions.length > 0 && (
+          </section>}
+          {!r.released && questions.length > 0 && (
             <section>
               <h2>Questions of the procedures</h2>
               {questions.map((p) => <div key={p.revisionId}><h3>{p.number} {p.title}</h3><dl>{p.questions.map((q) => <div key={q.id}><dt>{q.text}</dt><dd>{q.answer ? <><strong>{answerNames[q.answer.answer]}</strong>. {q.answer.reason}{'\n'}<span className="soft">{q.answer.name}{q.answer.by === 'agent' && ', a suggestion that a person must check'}</span></> : <span className="badge outdated">Not answered</span>}</dd></div>)}</dl></div>)}
@@ -50,7 +50,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           )}
           <section>
             <h2>Activities</h2>
-            {a.activities.map((x) => (
+            {(r.released && confirmed ? confirmed.activities.map((x) => ({ ...x, seen: '', byRule: x.state })) : a.activities).map((x) => (
               <div key={x.id} className="card"><h3>{x.title} <StateBadge code={x.state} /></h3><Facts x={x} all={a.activities} />
                 {editable && ['person', 'required'].includes(x.state) && x.byRule !== 'required' && <details open={x.state === 'person'}><summary>Decide</summary><ActionForm key={x.seen} action={decideActivity} submit="Record decision" quiet hidden={{ ...hidden, activity: x.id, seen: x.seen }}>
                   <div className="field"><label htmlFor={`applies-${x.id}`}>Does it apply?</label><select id={`applies-${x.id}`} name="applies" required defaultValue=""><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></div><div className="field"><label htmlFor={`reason-${x.id}`}>Reason *</label><input id={`reason-${x.id}`} name="reason" required /></div></ActionForm></details>}
@@ -59,7 +59,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           </section>
           <section>
             <h2>Confirmation</h2>
-            {confirmed && <p>Version {confirmed.number} confirmed by {confirmed.byName}, {time(confirmed.at)}.{!confirmed.current && <strong> Something it relies on has changed since, so it must be confirmed again.</strong>}</p>}
+            {confirmed && <p>Version {confirmed.number} confirmed by {confirmed.byName}, {time(confirmed.at)}.{!confirmed.current && !r.released && <strong> Something it relies on has changed since, so it must be confirmed again.</strong>}</p>}
             {editable && !confirmed?.current && (a.problems.length > 0 ? <><p>Before it can be confirmed:</p><ul>{a.problems.map((p) => <li key={p}>{p}</li>)}</ul></> : <ActionForm action={confirmAssessment} submit="Confirm assessment" hidden={{ ...hidden, hash: a.hash }}><p>You confirm that you read every activity and its reason. Gate 1 approves the plan with this assessment.</p></ActionForm>)}
             {a.earlier.length > 0 && <p className="soft">Earlier: {a.earlier.map((e) => `version ${e.number} by ${e.byName}, ${time(e.at)}`).join('; ')}.</p>}
           </section>

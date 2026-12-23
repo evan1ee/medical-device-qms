@@ -59,7 +59,7 @@ A package is one of four kinds:
 
 - **Baseline:** first release of items, including imported ones. No Change Request is needed.
 - **Administrative:** corrections with no change in meaning, under an administrative Change Request.
-- **Settings:** templates and controlled settings. After first release, changes need a Change Request.
+- **Settings:** templates, procedures and other controlled settings. After first release, changes need a Change Request.
 - **Change:** part of an approved design change. One change may use several packages.
 
 ### Quality record and evidence set
@@ -106,6 +106,8 @@ A protocol and its test must often be completed against a design input that is s
 | **Design Input** | Has a source and measurable acceptance criterion before release. The source is a linked user need, a linked risk control or another named source. Numeric limits and their unit are recorded separately where they exist |
 | **Design Output** | Usually points to an exact drawing, specification or part revision |
 | **Design Review** | Pins the reviewed revisions. Records participants, scope, decisions and actions. Every participant signs, and one must be independent. An open blocking action holds back the reviewed records. Required for baselines and major changes (DES-2) |
+| **Design Transfer** | Says what production needs for a product or part: documents, work instructions, inspection and readiness |
+| **BOM** | Lists parts with quantities. Belongs to a product, not to Design |
 | **Protocol** | Released before use |
 | **Test Execution** | Pins the protocol revision, the sample or part revision, equipment and calibration status. Records each sample's values and is signed by the tester |
 | **Deviation** | Explains a departure, failure, missing result or equipment out of calibration, and records its disposition |

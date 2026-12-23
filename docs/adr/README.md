@@ -31,5 +31,6 @@
 | [025](ADR-025-audit-package-trial-and-go-live.md) | Audit package, cloud trial, backups and approval of the validation | Accepted, all four parts built; point 6 partly superseded by 027 |
 | [026](ADR-026-files-without-malware-check.md) | Files may be stored without a malware check | Accepted, built |
 | [027](ADR-027-trial-server-and-backup.md) | The trial's own server and its backup | Accepted, built |
+| [028](ADR-028-agents-work-on-assignments.md) | Agents look things up, follow procedures and prepare a change | Built, details wait for review; partly supersedes 006 and 024 |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

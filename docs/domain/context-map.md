@@ -23,13 +23,13 @@ flowchart TB
 
 | Context | Owns | Does not own |
 |---|---|---|
-| **Product Definition** | Products, parts, references to drawings | CAD files' authoring lifecycle |
-| **Design** | User needs, design inputs and outputs, design reviews | Test execution |
+| **Product Definition** | Products, parts, BOMs, references to drawings | CAD files' authoring lifecycle |
+| **Design** | User needs, design inputs and outputs, design transfers, design reviews | Test execution |
 | **Risk** | Risk plan, hazard list, FMEAs, controls, residual risk evaluation | The test that supplies evidence |
 | **Verification and Validation** | Protocols, executions, deviations | The conclusion that a risk control is effective |
-| **Change Control** | Change requests, change plans, design changes and gates | The content being changed |
-| **Documents** | Documents, templates, controlled files | The data shown in linked tables |
-| **AI Work** | Tasks, context snapshots, proposals, the list of traceability gaps | Any official record |
+| **Change Control** | Change requests, change plans, required activities, design changes and gates | The content being changed |
+| **Documents** | Documents, templates, procedures with their rules, controlled files | The data shown in linked tables |
+| **AI Work** | Tasks, context snapshots, proposals, assignments with their prepared records and call log, the list of traceability gaps | Any official record |
 | **Access** | Users, local accounts, roles, delegation | Sign-in by an external provider, if one is added later |
 
 **The kernel** is shared code, not a business context. It provides item identity and revision, packages, signatures, trace links, evidence files and the audit trail. It knows nothing about requirements or risks.

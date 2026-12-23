@@ -11,6 +11,7 @@ Each step ends with something demonstrable. No dates are given, because staffing
 | **4. Change** | CR, administrative, minor and major paths | A completed past change is replayed |
 | **5. Agent work** | Tasks, snapshots, proposals, review; MCP and file fallback | Three task types work and AIW rules pass |
 | **6. Go-live** | Audit package, restore test, validation report | Pilot acceptance criteria are met |
+| **7. Agents operate** | Assignments, procedures with rules, Change Impact Engine, changes prepared by an agent | A real agent prepares a change from one sentence, and people take it to release |
 
 **Proposed order for Step 2**, each part with its screens and tests:
 
@@ -58,6 +59,8 @@ All four parts are built, and a real Claude Code completed an invented task of e
 4. Validation evidence for one exact build, and a template for the report
 
 All four parts are built. The team sets up the server and the cloud accounts itself with the [installation guide](installation.md), does the restore test there, and fills in the [validation report](validation.md#the-report). Go-live also needs the pilot acceptance criteria and the [open decisions](open-decisions.md).
+
+**Step 7** ([ADR-028](adr/ADR-028-agents-work-on-assignments.md), [gap analysis](agent-operation-gap-analysis.md)) is built. An automated test takes one sentence to a released change, and a real Claude Code prepared the same change with invented data. Using it for real work needs the company's own procedures with rules, and OD-7.
 
 ### Choosing the pilot (OD-2)
 

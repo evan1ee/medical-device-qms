@@ -63,7 +63,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
       {design && assessment.applies && !['rejected', 'withdrawn', 'merged'].includes(r.status) && (
         <section>
           <h2>Required activities</h2>
-          <p><Link href={`/changes/${r.id}/assessment`}>Assessment from the procedures</Link>: {assessment.confirmed?.current ? `confirmed by ${assessment.confirmed.byName}${r.released ? '' : assessment.confirmed.unfinished.length ? `, ${assessment.confirmed.unfinished.length} required ${assessment.confirmed.unfinished.length === 1 ? 'activity has' : 'activities have'} no outcome yet` : ', all outcomes recorded'}` : assessment.confirmed ? 'must be confirmed again' : 'not confirmed yet'}</p>
+          <p><Link href={`/changes/${r.id}/assessment`}>Assessment from the procedures</Link>: {assessment.confirmed && (assessment.confirmed.current || r.released) ? `confirmed by ${assessment.confirmed.byName}${r.released ? '' : assessment.confirmed.unfinished.length ? `, ${assessment.confirmed.unfinished.length} required ${assessment.confirmed.unfinished.length === 1 ? 'activity has' : 'activities have'} no outcome yet` : ', all outcomes recorded'}` : assessment.confirmed ? 'must be confirmed again' : 'not confirmed yet'}</p>
         </section>
       )}
       {waiting && quality && !mine && (

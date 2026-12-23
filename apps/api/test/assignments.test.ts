@@ -138,7 +138,7 @@ describe('prepared records', () => {
   });
 });
 
-test('the acceptance case: from one sentence to a released change with complete history', async () => {
+test('CHG-16, CHG-17: the acceptance case, from one sentence to a released change with complete history', async () => {
   const w = await t.assigned(); let gone!: string;
   await agent(w.key, async (use) => {
     const start = (await use('get_project')).body; expect(start.objective).toContain('±0.05 mm'); expect(start.changeForm.major).toHaveLength(2); await use('get_part', { part: 'Part A' }); await use('get_bom', { bom: 'BOM-001' }); await use('search_procedures'); await use('get_procedure', { procedure: 'QSP-07' }); await use('get_work_instruction', { workInstruction: 'WI-12' }); await use('get_design_context', { record: 'DO-001', steps: 3 });
@@ -154,7 +154,7 @@ test('the acceptance case: from one sentence to a released change with complete 
     await ok('prepare_design_input', inputTo());
     await ok('prepare_design_output', { target: 'DO-001', part: 'PRT-001', title: 'Drawing of Part A', documentNumber: 'D-100', documentRevision: 'C', documentLocation: 'Example drawing store', claims: [claim(['documentRevision'], 'answer 1')] });
     await ok('create_design_change', { goal: 'Slot tolerance of Part A from ±0.10 mm to ±0.05 mm', risk: 'RC-001 depends on the slot. A person should judge the force to insert the tube.', tests: 'PT-001 measured against the old limits', claims: [claim(['goal']), claim(['risk'], 'RC-001'), claim(['tests'], 'PT-001')] });
-    await ok('prepare_verification', { target: null, title: 'Slot width of Part A, tolerance ±0.05 mm', method: 'Measure the slot against DI-001', sampleSize: null, sampleRationale: '', claims: [claim(['title', 'method'], 'DI-001')] });
+    await ok('prepare_verification', { target: null, title: 'Slot width of Part A, tolerance ±0.05 mm', method: 'Measure the slot against DI-001', sampleSize: null, sampleRationale: '', claims: [claim(['title', 'method'], 'DI-001'), claim(['method'], 'WI-12')] });
     await ok('prepare_impact', { record: 'RC-001', note: 'The slot that holds the tube gets tighter', claims: [claim(['note'], 'RC-001')] });
     await ok('prepare_design_transfer', { target: null, part: 'PRT-001', title: 'Part A with a tighter slot', manufacturingDocuments: 'Drawing D-100 revision C', workInstructions: 'To be named by Manufacturing', inspection: 'Slot width 9.95 to 10.05 mm', readiness: 'Open: capability of the process', claims: [claim(['part', 'title', 'manufacturingDocuments'], 'DO-001'), claim(['inspection'], 'objective'), claim(['workInstructions', 'readiness'], null)] });
     await ok('prepare_design_review', { title: 'Review of the tighter slot', scope: 'DI-001 and DO-001', records: ['DI-001', 'DO-001'], questions: 'Can Part B still be inserted?', claims: [claim(['title', 'scope', 'records'], 'DO-001'), claim(['questions'], 'BOM-001')] });
@@ -202,6 +202,9 @@ test('the acceptance case: from one sentence to a released change with complete 
   for (const l of await t.read((d) => s.trace.links(d, { upstreamItemIds: [t.input.itemId] }))) if (['draft', 'released'].includes(l.dependentStatus) && l.lastAssessment?.hash !== draftInput.contentHash) await t.run((tx) => s.trace.assess(tx, { linkId: l.id, upstreamRevisionId: draftInput.id, rationale: 'Read both again' }));
   await approveAll(s, last, t.people); expect((await t.read((d) => s.items.released(d, t.input.itemId)))!.id).toBe(draftInput.id); expect(await t.read((d) => s.items.revision(d, t.input.revisionId))).toMatchObject({ status: 'superseded' });
   await expect(t.run((tx) => s.changes.assessments.recordOutcome(tx, id, required[0]!.id, { text: 'Later', evidence: [gone] }))).rejects.toThrow(/already released/); await t.run((tx) => s.assignments.review(tx, w.id, 'completed', '')); expect((await view(w.id)).status).toBe('completed'); await expect(t.run((tx) => s.assignments.makeKey(tx, w.id))).rejects.toThrow(/finished/);
+
+  const page = async () => { const { unzipSync } = await import('fflate'), made = await s.auditPackages.make(t.ada, id), bytes = [...stored.entries()].at(-1)![1]; expect(made).toBeTruthy(); const all = unzipSync(bytes); return new TextDecoder().decode(all[Object.keys(all).find((f) => f.endsWith('index.html'))!]); }, pack = await page();
+  for (const x of ['Activities that the procedures asked for', 'QSP-07 Design changes, revision', 'Done as asked', `${(await view(w.id)).key}: work of an agent`, 'get_design_context', 'Everything it did', 'accepted with changes']) expect(pack, x).toContain(x);
 
   // What was accepted is shown to approvers as prepared by an agent, and the past can be reconstructed.
   expect(await t.read((d) => s.aiHelp.with(d, [draftInput.id]))).toMatchObject([{ byName: 'Ada Author', assignment: { number: 1, edited: false } }]); const trail = (await db.owner.query<{ actor_name: string; action: string }>('select actor_name, action from kernel.audit_entries where object_id = $1 order by id', [id])).rows; expect(trail[0]).toMatchObject({ action: 'change request prepared', actor_name: expect.stringMatching(/^AI assistant/) }); expect(trail.map((x) => x.action)).toEqual(expect.arrayContaining(['change request submitted', 'assessment of activities confirmed', 'outcome of an activity recorded', 'draft PDF made']));

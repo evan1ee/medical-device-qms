@@ -10,12 +10,13 @@ type SignedEntry = { itemId: string; revisionId: string; contentHash: string; li
 export type Entry = PackageView['entries'][number] & { /** As it was signed. Links and evidence can be confirmed again later. */ signed: SignedEntry; fileIds: string[] };
 export type Released = Omit<PackageView, 'entries'> & { entries: Entry[] };
 export type QualityRecord = Of<'records', 'history'> & { fileIds: string[] };
-type Plan = { goal: string; risk: string; tests: string; impacts: Impact[] };
+type Plan = { goal: string; risk: string; tests: string; impacts: Impact[]; assessment?: { id: string } };
 export type Audit = Awaited<ReturnType<typeof auditHistory>>;
 export type Gathered = {
   test: boolean; requests: [Request, ...Request[]]; released: Released[]; notReleased: { number: number; title: string; status: string }[];
   plan: Plan | null; review: Review | null; decision: ReleaseDecision | null;
   tests: QualityRecord[]; reviews: (QualityRecord & { actions: Of<'reviews', 'actions'> })[]; approvals: Of<'evidence', 'view'>[];
+  assignments: Of<'assignments', 'ofChange'>; /** The assessment that Gate 1 signed. */ assessment: Awaited<ReturnType<Services['changes']['assessments']['confirmed']>> | null;
   tasks: Of<'agentTasks', 'view'>[]; help: (Of<'aiHelp', 'with'>[number] & { record: string })[]; cancelledTasks: number; unansweredTasks: number;
   /** Facts for the completeness report. People judge what they mean. */
   facts: string[];
@@ -54,14 +55,16 @@ export async function gather(s: Services, db: Db, changeRequestId: string, peopl
   for (const t of linked.reverse()) if (used.has(t.id) || ['proposed', 'reviewed'].includes(t.status)) tasks.push(await s.agentTasks.view(db, t.id));
   const cancelledTasks = linked.filter((t) => t.status === 'cancelled' && !used.has(t.id)).length, unansweredTasks = linked.length - tasks.length - cancelledTasks;
 
+  const assignments: Gathered['assignments'] = []; for (const id of ids) assignments.push(...(await s.assignments.ofChange(db, id)));
+  const assessment = plan?.assessment ? await s.changes.assessments.confirmed(db, plan.assessment.id) : null;
   const fileIds = new Set([...entries, ...tests, ...reviews].flatMap((x) => x.fileIds)), files: EvidenceFile[] = [], audit: Audit = [];
   for (const id of fileIds) files.push(await s.files.file(db, id));
   files.sort((a, b) => a.key.localeCompare(b.key));
-  const objects: [string, string[]][] = [['change_request', ids], ['package', all.map((p) => p.id)], ['item', entries.map((e) => e.itemId)], ['record', [...tests, ...reviews].map((r) => r.record.id)], ['evidence', approvals.map((a) => a.id)], ['file', [...fileIds]], ['agent_task', linked.map((t) => t.id)]];
+  const objects: [string, string[]][] = [['change_request', ids], ['package', all.map((p) => p.id)], ['item', entries.map((e) => e.itemId)], ['record', [...tests, ...reviews].map((r) => r.record.id)], ['evidence', approvals.map((a) => a.id)], ['file', [...fileIds]], ['agent_task', linked.map((t) => t.id)], ['assignment', assignments.map((a) => a.id)]];
   for (const [type, of] of objects) for (const id of new Set(of)) audit.push(...(await auditHistory(db, type, id)));
   audit.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
 
-  const g: Omit<Gathered, 'facts' | 'names'> = { test: await isTestInstallation(db), requests: requests as [Request, ...Request[]], released, notReleased: all.filter((p) => p.status !== 'released').map(({ number, title, status }) => ({ number, title, status })), plan, review, decision, tests, reviews, approvals, tasks, help, cancelledTasks, unansweredTasks, audit, files };
+  const g: Omit<Gathered, 'facts' | 'names'> = { test: await isTestInstallation(db), requests: requests as [Request, ...Request[]], released, notReleased: all.filter((p) => p.status !== 'released').map(({ number, title, status }) => ({ number, title, status })), plan, review, decision, tests, reviews, approvals, assignments, assessment, tasks, help, cancelledTasks, unansweredTasks, audit, files };
   return { ...g, facts: await facts(s, db, g, main), names: await namesIn(s, db, { requests, released, tests, reviews, approvals, audit }, people, files) };
 }
 
@@ -125,6 +128,8 @@ async function facts(s: Services, db: Db, g: Omit<Gathered, 'facts' | 'names'>, 
   if (g.decision?.bodyDecision?.needed && !g.decision.bodyDecision.answer) found.push('The notified body had to be told. No answer is recorded.');
 
   const people = g.tasks.flatMap((t) => t.suggestions), undecided = people.filter((x) => !x.decision).length;
+  for (const a of g.assignments) { const own = a.prepared.filter((p) => !p.replacedBy); found.push(`An agent worked on this change in ${a.key}: ${plural(a.calls.length, 'logged call')} and ${plural(own.length, 'prepared record')}, of which people rejected ${own.filter((p) => p.decision?.decision === 'rejected').length}.`); }
+  if (g.plan && !g.assessment) found.push('No assessment of required activities was signed, because no procedure with rules was in force at Gate 1.');
   found.push(g.help.length || g.tasks.length ? `AI: ${plural(g.help.length, 'recorded use')} in released records and ${plural(g.tasks.length, 'answered task')} with ${plural(people.length, 'suggestion')}, of which people rejected ${people.filter((x) => x.decision?.decision === 'rejected').length}${undecided ? ` and did not decide on ${undecided}` : ''}.` : 'No use of AI was declared or recorded for this change.');
   if (g.cancelledTasks || g.unansweredTasks) found.push(`AI tasks without a result: ${g.cancelledTasks} cancelled, ${g.unansweredTasks} not answered. They are not shown.`);
   const personal = await s.personalData.all(db), marked = [...new Set(entries.filter((e) => personal.includes(e.itemId)).map((e) => e.key))];

@@ -113,6 +113,8 @@ export class ChangeAssessments {
   }
 
   // --- Reading ---
+  /** One confirmed assessment with its outcomes, such as the one that Gate 1 signed. */
+  async confirmed(db: Db, id: string) { const row = found((await db.select().from(assessments).where(eq(assessments.id, id)))[0], 'assessment'); return { number: row.number, hash: row.hash, byName: row.confirmedByName, at: row.confirmedAt, ...row.confirmed!, outcomes: await this.#outcomes(db, id) }; }
   async view(db: Db, changeRequestId: string) {
     const open = await this.#openOf(db, changeRequestId), last = await this.#confirmedRow(db, changeRequestId), base = open ?? last, live = await this.#live(db, changeRequestId, base?.answers ?? [], base?.decisions ?? []), current = last !== undefined && !open && (await this.#isCurrent(db, changeRequestId, last));
     const { procedures, ...rest } = live;
