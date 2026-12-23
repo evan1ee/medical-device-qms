@@ -6,6 +6,7 @@ import { get } from '../../../lib/api.ts';
 import { time } from '../../../lib/kinds.ts';
 import type { AgentTaskSummary, Gap, Link as TraceLink, Listed, Me } from '../../../lib/types.ts';
 import { solveGap } from '../../actions.ts';
+import { StatusBadge } from '../../../components/status.tsx';
 
 type Coverage = { itemId: string; testId: string; key: string; outcome: string; signed: boolean; approved: boolean; usable: boolean; testedHash: string };
 
@@ -48,7 +49,7 @@ export default async function Traceability() {
         {open.length === 0 ? <p className="soft">None on the list. This does not show that there are none.</p> : (
           <div className="scroll"><table><thead><tr><th>Product</th><th>Records</th><th>Gap</th><th>Decided</th><th>Status</th></tr></thead><tbody>{open.map((g) => (
             <tr key={`${g.taskId}-${g.suggestion}`}><td>{nameOf(g.productItemId)}</td><td>{g.about.map((r) => <div key={r.key} style={{ whiteSpace: 'nowrap' }}><Link href={`/items/${r.itemId}`}>{r.key}</Link></div>)}</td><td className="wrap">{g.gap}<br /><small>Why: {g.reason}</small></td><td><Link href={`/ai-tasks/${g.taskId}/${g.suggestion}`}>{g.taskKey}, suggestion {g.suggestion}</Link><br /><small>{g.byName}, {time(g.at)}</small></td>
-              <td>{g.outdated.length > 0 && <p><span className="badge outdated">Changed since</span> <small>{g.outdated.join(', ')}</small></p>}<details><summary>Mark as solved</summary><ActionForm action={solveGap} submit="Mark as solved" quiet hidden={{ taskId: g.taskId, number: String(g.suggestion) }}><div className="field"><label htmlFor={`note-${g.taskId}-${g.suggestion}`}>How it was solved *</label><textarea id={`note-${g.taskId}-${g.suggestion}`} name="note" rows={2} required /></div></ActionForm></details></td></tr>))}</tbody></table></div>)}
+              <td>{g.outdated.length > 0 && <p><StatusBadge code="outdated">Changed since</StatusBadge> <small>{g.outdated.join(', ')}</small></p>}<details><summary>Mark as solved</summary><ActionForm action={solveGap} submit="Mark as solved" quiet hidden={{ taskId: g.taskId, number: String(g.suggestion) }}><div className="field"><label htmlFor={`note-${g.taskId}-${g.suggestion}`}>How it was solved *</label><textarea id={`note-${g.taskId}-${g.suggestion}`} name="note" rows={2} required /></div></ActionForm></details></td></tr>))}</tbody></table></div>)}
         {solved.length > 0 && <details className="after"><summary>Solved gaps ({solved.length})</summary><ul>{solved.map((g) => <li key={`${g.taskId}-${g.suggestion}`}><Link href={`/ai-tasks/${g.taskId}/${g.suggestion}`}>{g.about.map((r) => r.key).join(', ')}</Link>: {g.gap} <span className="soft">Solved by {g.solution!.byName}, {time(g.solution!.at)}: {g.solution!.note}</span></li>)}</ul></details>}
       </section>
       <section>

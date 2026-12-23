@@ -4,11 +4,13 @@ import { RequestFields } from '../../../../components/change-request.tsx';
 import { get } from '../../../../lib/api.ts';
 import type { Me, Questions } from '../../../../lib/types.ts';
 import { submitRequest } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default async function NewChange() {
   const [{ current }, me] = await Promise.all([get<{ current: { revisionId: string; questions: Questions } | null }>('classification-questions/in-force'), get<Me>('me')]);
   return (
     <>
+      <Crumbs trail={[['/changes', 'Change Requests']]} />
       <h1>New Change Request</h1>
       <section>
         {current ? <ActionForm action={submitRequest} submit="Submit"><RequestFields revisionId={current.revisionId} questions={current.questions} test={me.testInstallation} /></ActionForm>

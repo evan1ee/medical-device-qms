@@ -5,6 +5,7 @@ import { signIn } from '../actions.ts';
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ changed?: string }> }) {
   return (
     <main className="narrow">
+      <p className="logo" aria-hidden="true">Q</p>
       <h1>Medical Device QMS</h1>
       <div className="card">
         {(await searchParams).changed && <p role="status" className="ok">Your password was changed. Sign in with the new one.</p>}

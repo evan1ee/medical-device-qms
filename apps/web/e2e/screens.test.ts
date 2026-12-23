@@ -65,7 +65,7 @@ async function signIn(name: string): Promise<Page> {
   await page.getByRole('heading', { name: 'Overview' }).waitFor();
   return page;
 }
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
 async function create(page: Page, list: string, one: string, fields: Record<string, string>, choose: Record<string, string> = {}): Promise<string> {
   await nav(page, list);
   await page.getByRole('link', { name: `New ${one}` }).click();
@@ -134,7 +134,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await sign(eva, url, 'eva', 'Approved for Engineering');
   await shot(eva, 'signing');
   await sign(quinn, url, 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await shot(quinn, 'released');
 
@@ -181,7 +181,7 @@ async function releaseSetting(title: string, key: string) {
   await choose(ada, 'Draft to release', key); await ada.getByRole('button', { name: 'Add draft' }).click(); await ada.getByRole('heading', { level: 3, name: new RegExp(key) }).waitFor();
   await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
   await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.locator('h1 .badge.released').waitFor();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click(); await quinn.locator('h1 .badge.released').waitFor();
 }
 type ChangePath = 'settings' | 'administrative' | 'minor' | 'major';
 async function requestChange(title: string, path: ChangePath) {
@@ -200,7 +200,7 @@ async function accept(url: string, path: ChangePath) {
 }
 async function signAndRelease(pack: string, major: boolean) {
   await sign(eva, pack, 'eva', 'Approved for Engineering'); if (major) await sign(eva, pack, 'eva', 'Approved for Risk'); await sign(quinn, pack, 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.locator('h1 .badge.released').waitFor();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click(); await quinn.locator('h1 .badge.released').waitFor();
 }
 /** Plans the change of one record, decides on everything next to it, and takes the plan through Gate 1. */
 async function passGate1(url: string, record: string, major = false) {
@@ -295,7 +295,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
   await shot(ada, 'plan');
   const first = await submit(ada, 'Risk Plan', [plan]);
   await sign(eva, first, 'eva', 'Approved for Engineering'); await sign(eva, first, 'eva', 'Approved for Risk'); await sign(quinn, first, 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
 
   const hazard = await create(ada, 'Hazards', 'hazard', { 'Hazard': 'Falling device' }, { 'Product': holder });
@@ -320,7 +320,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
   const second = await submit(ada, 'Risk baseline', [hazard, fmea, control, line]);
   await sign(eva, second, 'eva', 'Approved for Engineering'); await sign(eva, second, 'eva', 'Approved for Risk'); await sign(quinn, second, 'quinn', 'Approved for Quality');
   await shot(quinn, 'risk-package');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(quinn, 'FMEAs');
   await quinn.getByRole('link', { name: fmea }).click();
@@ -364,7 +364,7 @@ async function review(title: string, key: string): Promise<string> {
 async function release(title: string, keys: string[], functions = ['Engineering', 'Quality']) {
   const url = await submit(ada, title, keys);
   for (const f of functions) await (f === 'Quality' ? sign(quinn, url, 'quinn', 'Approved for Quality') : sign(eva, url, 'eva', `Approved for ${f}`));
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
 }
 
@@ -558,7 +558,7 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   for (const [i, what] of ['Four people trained', 'All used up'].entries()) { await eva.getByText('Record the outcome').first().click(); await eva.getByLabel('What was done').first().fill(what); await eva.getByRole('button', { name: 'Finish action' }).first().click(); await eva.getByText(what).waitFor(); expect(await eva.getByText('Record the outcome').count()).toBe(1 - i); }
   await eva.getByText('A Quality approver closes this change.').waitFor();
   await nav(quinn, 'Overview'); await quinn.locator('section', { hasText: 'Released changes that Quality can close' }).getByRole('link', { name: /Drawing B/ }).click();
-  await quinn.getByLabel('Note').fill('Checked the training list'); await quinn.getByRole('button', { name: 'Close this change' }).click(); await quinn.locator('h1 .badge.closed').waitFor();
+  await quinn.getByLabel('Note').fill('Checked the training list'); await quinn.getByRole('button', { name: 'Close this change' }).click(); await quinn.getByRole('button', { name: 'Yes, close it' }).click(); await quinn.locator('h1 .badge.closed').waitFor();
   expect(await quinn.getByText('Add an action').count()).toBe(0);
   const closed = await makePackage(2); expect(await closed.page.locator('#facts').innerText()).toMatch(/The change is closed/); expect(await closed.page.locator('#actions').innerText()).toMatch(/All used up/); await closed.close(); await shot(quinn, 'closed');
   expect(errors).toEqual([]);
@@ -595,7 +595,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
   await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
 
   await nav(ada, 'Stored files');
@@ -631,8 +631,11 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('button', { name: 'Save draft' }).click();
   await ada.locator('p[role=alert]', { hasText: 'There is no record DI-999' }).waitFor();
   expect(await area.inputValue()).toBe('See [DI-999].'); // Nothing typed is lost.
+  let warned = '';
+  ada.once('dialog', (d) => { warned = d.message(); void d.accept(); }); // Leaving would lose what was typed.
   await view.getByRole('link', { name: 'DI-001' }).click();
   await ada.getByRole('heading', { level: 1, name: /^DI-001/ }).waitFor();
+  expect(warned).toContain('not saved');
   await nav(ada, 'Documents');
   await ada.getByRole('cell', { name: 'RMR-7' }).waitFor();
 
@@ -650,7 +653,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
   await sign(quinn, ada.url(), 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(ada, 'Documents');
   await ada.getByRole('link', { name: 'DOC-001' }).click();
@@ -675,7 +678,7 @@ test('Quality approves a template, and a document is written with it, with lists
   expect(toSign).not.toContain('DRAFT');
   await shot(quinn, 'document-package');
   await sign(eva, report, 'eva', 'Approved for Engineering'); await sign(eva, report, 'eva', 'Approved for Risk'); await sign(quinn, report, 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(ada, 'Documents');
   await ada.getByRole('link', { name: 'DOC-001' }).click();
@@ -688,7 +691,7 @@ test('Quality approves a template, and a document is written with it, with lists
   const added = await create(ada, 'Risk controls', 'risk control', { 'Control': 'Warning label', 'Assessment of new hazards': 'A label adds none' }, { 'Product': `${product} Example holder`, 'New hazards': 'Introduces none' });
   const change = await submit(ada, 'New risk control', [added]);
   await sign(eva, change, 'eva', 'Approved for Engineering'); await sign(eva, change, 'eva', 'Approved for Risk'); await sign(quinn, change, 'quinn', 'Approved for Quality');
-  await quinn.getByRole('button', { name: 'Release' }).click();
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(ada, 'Overview');
   await ada.getByText('1 record it shows has changed').waitFor();
@@ -739,7 +742,7 @@ test('a drawing keeps its CAD file beside it, and an expired certificate is list
     await eva.getByText('SHA-256').first().waitFor();
     await shot(eva, 'controlled-file-package');
     await sign(quinn, report, 'quinn', 'Approved for Quality');
-    await quinn.getByRole('button', { name: 'Release' }).click();
+    await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
     await quinn.locator('h1 .badge.released').waitFor();
     await nav(ada, 'Overview');
     await ada.getByText('was valid until 2025-12-31').waitFor();
@@ -902,7 +905,7 @@ test('an AI assistant looks for gaps, and a person puts the real ones on a list 
 
 test('an IT Admin creates an account, resets its password, and deactivates and reactivates it', async () => {
   await ada.goto(base); await nav(ada, 'Accounts'); await ada.getByText('There is only one IT Admin.').waitFor();
-  expect(await eva.getByRole('navigation').getByRole('link', { name: 'Accounts' }).count()).toBe(0);
+  expect(await eva.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Accounts' }).count()).toBe(0);
   await ada.getByLabel('Full name').fill('Noa Newcomer'); await ada.getByLabel('Username').fill('noa'); await ada.getByRole('button', { name: 'Create account' }).click();
   const given = async () => { const notice = ada.locator('.notice', { hasText: 'shown only once' }); await notice.waitFor(); return notice.locator('pre').innerText(); };
   const first = await given(); expect(first).toMatch(/^([a-z2-9]{4}-){3}[a-z2-9]{4}$/); await ada.getByRole('cell', { name: 'temporary password not changed' }).first().waitFor(); await shot(ada, 'accounts');

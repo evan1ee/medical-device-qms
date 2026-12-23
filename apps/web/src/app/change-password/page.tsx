@@ -7,6 +7,7 @@ const Password = ({ name, text, complete }: { name: string; text: string; comple
 export default function ChangePassword() {
   return (
     <main className="narrow">
+      <p className="logo" aria-hidden="true">Q</p>
       <h1>Change password</h1>
       <div className="card">
         <ActionForm action={changePassword} submit="Change password">

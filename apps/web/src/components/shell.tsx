@@ -1,0 +1,47 @@
+'use client';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent } from 'react';
+import { signOut } from '../app/actions.ts';
+import { Icon } from './icons.tsx';
+
+export type NavGroup = { name: string; links: [href: string, name: string][] };
+
+/** The navigation, which stays beside the page on wide screens and opens over it on narrow ones. */
+export function Sidebar({ groups, user }: { groups: NavGroup[]; user: string }) {
+  const path = usePathname(), router = useRouter(), [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [open]);
+  const here = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
+  /** Goes to a record by its number, such as DI-012. */
+  const go = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget, number = String(new FormData(form).get('number') ?? '').trim().toUpperCase();
+    if (number) { router.push(`/numbers/${encodeURIComponent(number)}`); form.reset(); setOpen(false); }
+  };
+  return (
+    <>
+      <div className="bar">
+        <button type="button" className="quiet" aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen(!open)}><Icon name="menu" />Menu</button>
+        <span>Medical Device QMS</span>
+      </div>
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <aside id="sidebar" className={open ? 'open' : ''}>
+        <Link href="/" className="brand"><span className="logo" aria-hidden="true">Q</span>Medical Device QMS</Link>
+        <form className="goto" role="search" onSubmit={go}><input name="number" aria-label="Go to number" placeholder="Go to number, e.g. DI-012" autoComplete="off" /></form>
+        <nav aria-label="Main">
+          {groups.map((g) => <div key={g.name}><b>{g.name}</b>{g.links.map(([href, name]) => <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined}>{name}</Link>)}</div>)}
+        </nav>
+        <form action={signOut} className="user">
+          <div><span className="name">{user}</span><Link href="/change-password">Change password</Link></div>
+          <button className="quiet">Sign out</button>
+        </form>
+      </aside>
+    </>
+  );
+}

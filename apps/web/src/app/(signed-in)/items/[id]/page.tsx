@@ -13,6 +13,8 @@ import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/ki
 import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Content, EvidenceLink, History, ItemChange, Link as TraceLink, Listed, OldRating, Outline, Person, RequestSummary, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
+import { AuditTrail, Crumbs } from '../../../../components/page.tsx';
+import { RiskBadge, StatusBadge, factRows } from '../../../../components/status.tsx';
 
 /** The two belong together: the PDF cannot contain signatures that were given after it was made. */
 const ReleasedPdf = ({ revisionId }: { revisionId: string }) => <p><a href={`/pdfs/documents/${revisionId}`} target="_blank">Open the released PDF</a> · <a href={`/pdfs/documents/${revisionId}/signatures`} target="_blank">Open its signature page</a></p>;
@@ -26,6 +28,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const open = revisions.find((r) => ['draft', 'in_review'].includes(r.status)), released = revisions.find((r) => r.status === 'released');
   const current = open ?? released ?? revisions[0]!, draft = open?.status === 'draft' ? open : undefined;
   const targets = kind?.links ?? [];
+  // Whether a file has expired is the API's answer, not the screen's.
+  const expired = released?.facts.find((f) => f.label === 'Expired');
   const candidates = draft ? await Promise.all(targets.map((t) => get<Listed[]>(t.to))) : [];
   const [evidence, tests] = kind?.evidence ? await Promise.all([get<EvidenceLink[]>(`items/${id}/evidence`), draft ? approvedTests() : []]) : [[], []];
   const lines = item.type === 'risk.fmea' ? (await get<Listed[]>('fmea-lines')).filter((l) => (l.open ?? l.released)!.content.fmeaItemId === item.id) : [];
@@ -53,12 +57,16 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   ));
   const linksOf = (revisionId?: string) => links.upstream.filter((l) => l.dependentRevisionId === revisionId);
 
+  const verdict = (facts: { label: string; value: string }[], name: string) => { const f = facts.find((x) => x.label === name); return f ? <RiskBadge verdict={f.value.split('\n')[0]!} /> : '–'; };
+
   return (
     <>
+      <Crumbs trail={kind ? [[`/records/${kind.slug}`, kind.many]] : []} />
       <div className="top">
         <h1>{item.key} {titleOf(kind, current.content)}</h1>
         {item.heldByPackageId && <Link href={`/packages/${item.heldByPackageId}`}>In a package</Link>}
       </div>
+      <p className="jump"><a href="#history">History and audit trail</a></p>
 
       {open && (
         <section>
@@ -71,13 +79,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
             <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ recordKind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
           ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
-          {draft && draft.facts.length > 0 && <dl className="after">{draft.facts.map((x) => <div key={x.label} className="fact"><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>}
-          {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" quiet hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
+          {draft && draft.facts.length > 0 && <dl className="after">{factRows(draft.facts)}</dl>}
+          {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" danger hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
         </section>
       )}
       {released && (
         <section>
-          <h2>Revision {released.label} <Badge code="released" />{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
+          <h2>Revision {released.label} <Badge code="released" />{expired && <> <StatusBadge code="expired">Expired</StatusBadge></>}{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
           <SourceView source={released.source} />
           <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
           {change.effectivity && <><h3 className="after">From when it applies, set by <Link href={`/changes/${change.effectivity.changeRequestId}/release`}>{change.effectivity.changeRequestRef}</Link></h3><dl><EffectivityRows of={change.effectivity} /></dl></>}
@@ -94,8 +102,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {lines.length > 0 && (
         <section className="scroll">
           <h2>Lines</h2>
-          <table><thead><tr><th>Number</th><th>Function or step</th><th>Hazardous situation</th><th>Harm</th><th>Residual risk</th></tr></thead>
-            <tbody>{lines.map((l) => { const r = (l.open ?? l.released)!; return <tr key={l.item.id}><td><Link href={`/items/${l.item.id}`}>{l.item.key}</Link></td><td>{String(r.content.functionOrStep)}</td><td>{String(r.content.hazardousSituation)}</td><td>{String(r.content.harm)}</td><td>{r.content.classification === 'quality_only' ? 'Quality only' : r.facts.at(-1)?.value.split('\n')[0]}</td></tr>; })}</tbody></table>
+          <table><thead><tr><th>Number</th><th>Function or step</th><th>Hazardous situation</th><th>Harm</th><th>Initial risk</th><th>Residual risk</th></tr></thead>
+            <tbody>{lines.map((l) => { const r = (l.open ?? l.released)!, quality = r.content.classification === 'quality_only'; return <tr key={l.item.id}><td><Link href={`/items/${l.item.id}`}>{l.item.key}</Link></td><td>{String(r.content.functionOrStep)}</td><td>{String(r.content.hazardousSituation)}</td><td>{String(r.content.harm)}</td><td>{quality ? '–' : verdict(r.facts, 'Initial risk')}</td><td>{quality ? 'Quality only' : verdict(r.facts, 'Residual risk')}</td></tr>; })}</tbody></table>
         </section>
       )}
 
@@ -128,7 +136,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                   </ActionForm>
                 </details>
               )}
-              {r.status === 'draft' && <details><summary>Remove this link</summary><ActionForm action={removeLink} submit="Remove link" quiet hidden={{ linkId: l.id }}><Reason id={`remove-${l.id}`} /></ActionForm></details>}
+              {r.status === 'draft' && <details><summary>Remove this link</summary><ActionForm action={removeLink} submit="Remove link" danger hidden={{ linkId: l.id }}><Reason id={`remove-${l.id}`} /></ActionForm></details>}
             </div>
           ))}
           {r === draft && targets.length > 0 && (
@@ -150,13 +158,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       <PersonalData itemId={item.id} />
 
-      <section>
+      <section id="history">
         <h2>History</h2>
         {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} />{item.type === 'documents.document' && r.releasedAt && <ReleasedPdf revisionId={r.id} />}<ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
-        <details>
-          <summary>Audit trail ({audit.length})</summary>
-          <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Reason</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{time(a.at)}</td><td>{a.actorName}</td><td>{label(a.action)}</td><td>{a.reason}</td></tr>)}</tbody></table></div>
-        </details>
+        <AuditTrail entries={audit} />
       </section>
     </>
   );

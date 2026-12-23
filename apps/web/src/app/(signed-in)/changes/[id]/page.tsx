@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
-import { answerNames, Due, OwnerChoice, pathNames, RequestFields } from '../../../../components/change-request.tsx';
+import { answerNames, OwnerChoice, pathNames, RequestFields } from '../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindByType, label, size, time, titleOf } from '../../../../lib/kinds.ts';
 import type { Assessment, AuditPackage, DraftPdf, Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
 import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, makeAuditPackage, makeDraftPdf, openPackage, returnRequest, startPlan, submitPrepared, withdrawPrepared } from '../../../actions.ts';
+import { Crumbs, Steps, type Step } from '../../../../components/page.tsx';
+import { DeadlineIndicator, StatusBadge } from '../../../../components/status.tsx';
 
 const draftNames: Record<string, string> = { change_record: 'Change record', assessment: 'Impact assessment', design_control: 'Design control package' };
 
@@ -17,9 +19,23 @@ export default async function Change({ params }: { params: Promise<{ id: string 
   const person = (userId: string | null) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
   const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status));
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
+  const stopped = ['rejected', 'withdrawn', 'merged'].includes(r.status);
+  // Only the steps the system has. Each is done or not as the API reports it.
+  const reached: [string, boolean][] = [...(prepared || r.preparedByName ? [['Submitted by a person', !prepared] as [string, boolean]] : []), ['Triage', r.status === 'accepted'], ...(r.needsPlan ? [['Gate 1', Boolean(r.plan?.approved)] as [string, boolean]] : []), ['Released', Boolean(r.released)], ['Closed', Boolean(r.closed)]];
+  const at = reached.findIndex(([, done]) => !done);
+  const steps: Step[] = reached.map(([name, done], i) => ({ name: stopped && i === at ? `${name}: ${label(r.status).toLowerCase()}` : name, state: done ? 'done' : i === at ? (stopped ? 'stopped' : 'current') : 'todo' }));
+  const next = stopped || r.closed ? null
+    : prepared ? <a href="#submit">Next: check what was prepared and submit it</a>
+    : waiting ? (quality && !mine ? <a href="#decide">Next: your triage decision</a> : 'Next: triage')
+    : r.released ? (r.actions.some((a) => !a.finished) ? <a href="#actions">Next: finish the follow-up actions</a> : <a href="#closing">Next: closing by Quality</a>)
+    : r.needsPlan && !r.plan?.approved ? <a href="#plan">Next: the Change Plan and Gate 1</a>
+    : r.needsPlan ? <a href="#release">Next: drafts, evidence and release</a>
+    : <a href="#packages">Next: the drafts and their package</a>;
   return (
     <>
+      <Crumbs trail={[['/changes', 'Change Requests']]} />
       <h1>{r.key} {r.title} <Badge code={r.closed ? 'closed' : r.released ? 'released' : r.status} />{r.replayOf && <> <Badge code="replay" /></>}</h1>
+      <Steps steps={steps} next={next} />
       <section>
         <dl>
           <div><dt>What should change</dt><dd>{r.description}</dd></div>
@@ -29,7 +45,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           {r.preparedByName && <div><dt>Prepared by</dt><dd>{r.preparedByName}{ofAgents.map((a) => <span key={a.id}> (<Link href={`/assignments/${a.id}`}>{a.key}</Link>)</span>)}</dd></div>}
           <div><dt>Submitted by</dt><dd>{r.submittedBy ? <>{person(r.submittedBy)}, {time(r.submittedAt)}</> : <em>nobody yet</em>}</dd></div>
           {r.responsibleId && <div><dt>Responsible</dt><dd>{person(r.responsibleId)}</dd></div>}
-          {r.plannedOn && <div><dt>Planned completion</dt><dd>{r.plannedOn}</dd></div>}
+          {r.plannedOn && <div><dt>Planned completion</dt><dd><DeadlineIndicator on={r.plannedOn} done={Boolean(r.released) || stopped} /></dd></div>}
           {r.path && <div><dt>Path</dt><dd>{pathNames[r.path]}</dd></div>}
           {r.mergedInto && <div><dt>Merged into</dt><dd><Link href={`/changes/${r.mergedInto.id}`}>{r.mergedInto.key} {r.mergedInto.title}</Link></dd></div>}
           {r.merged.length > 0 && <div><dt>Includes</dt><dd>{r.merged.map((m) => <div key={m.id}><Link href={`/changes/${m.id}`}>{m.key} {m.title}</Link></div>)}</dd></div>}
@@ -39,7 +55,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         <section>
           <h2>Affected records</h2>
           <div className="scroll"><table><thead><tr><th>Record</th><th>Revision</th><th>Decision</th><th>What changes</th></tr></thead><tbody>{r.affected.map((a) => (
-            <tr key={a.itemId}><td><Link href={`/items/${a.itemId}`}>{a.key}</Link></td><td>{a.label}{a.nextLabel && a.nextLabel !== a.label && ` → ${a.nextLabel}`}{a.changed && <><br /><span className="badge outdated">Changed since</span></>}</td><td>{a.changes ? 'Will change' : 'May be affected'}</td><td className="wrap">{titleOf(kindByType(a.type), a.content).slice(0, 120)}{a.note && <><br /><strong>{a.note}</strong></>}</td></tr>))}</tbody></table></div>
+            <tr key={a.itemId}><td><Link href={`/items/${a.itemId}`}>{a.key}</Link></td><td>{a.label}{a.nextLabel && a.nextLabel !== a.label && ` → ${a.nextLabel}`}{a.changed && <><br /><StatusBadge code="outdated">Changed since</StatusBadge></>}</td><td>{a.changes ? 'Will change' : 'May be affected'}</td><td className="wrap">{titleOf(kindByType(a.type), a.content).slice(0, 120)}{a.note && <><br /><strong>{a.note}</strong></>}</td></tr>))}</tbody></table></div>
         </section>
       )}
       <section>
@@ -52,12 +68,12 @@ export default async function Change({ params }: { params: Promise<{ id: string 
       </section>
 
       {prepared && (
-        <section>
+        <section id="submit" className="from-ai">
           <h2>Check and submit</h2>
           <p>An agent prepared this. Correct what is not right, answer the questions yourself and submit it. You are then its requester, so another person decides at triage.</p>
           {similar.length > 0 && <p className="error">Already concerns the same records: {similar.map((x) => `${x.key} ${x.title}`).join('; ')}. Check that this is not the same change.</p>}
           {current ? <ActionForm key={r.hash} action={submitPrepared} submit="Submit" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} test={me.testInstallation} /></ActionForm> : <p>There are no released classification questions.</p>}
-          <details><summary>Withdraw it</summary><p className="soft">Its number is not used again.</p><ActionForm action={withdrawPrepared} submit="Withdraw" quiet hidden={hidden}><Reason id="withdraw-reason" /></ActionForm></details>
+          <details><summary>Withdraw it</summary><p className="soft">Its number is not used again.</p><ActionForm action={withdrawPrepared} submit="Withdraw" danger hidden={hidden}><Reason id="withdraw-reason" /></ActionForm></details>
         </section>
       )}
       {design && assessment.applies && !['rejected', 'withdrawn', 'merged'].includes(r.status) && (
@@ -67,7 +83,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         </section>
       )}
       {waiting && quality && !mine && (
-        <section>
+        <section id="decide">
           <h2>Decide</h2>
           <ActionForm action={decideRequest} submit="Record decision" hidden={{ ...hidden, basedOn: r.hash }}>
             <div className="field"><label htmlFor="decision">Decision</label><select id="decision" name="decision">
@@ -83,7 +99,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
       {waiting && mine && current && <section><details open={!r.questionsCurrent}><summary>Change this request</summary><ActionForm key={r.hash} action={editRequest} submit="Save" keep hidden={{ ...hidden, basedOn: r.hash }}><RequestFields revisionId={current.revisionId} questions={current.questions} request={r} test={me.testInstallation} /></ActionForm></details></section>}
 
       {r.needsPlan && (
-        <section>
+        <section id="plan">
           <h2>Change Plan</h2>
           {r.plan ? <p><Link href={`/changes/${r.id}/plan`}>Plan {r.plan.key}</Link>: {r.plan.approved ? `approved at Gate 1${r.plan.open ? ', and a new revision is in work' : ''}` : 'not approved at Gate 1 yet'}</p>
             : <><p>The plan lists what will change and what stays as it is. Drafts may start now. Protocols, tests and approvals wait until Gate 1 approves the plan.</p><ActionForm action={startPlan} submit="Write the Change Plan" hidden={hidden} /></>}
@@ -97,18 +113,18 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         </section>
       )}
       {r.needsPlan && r.plan?.approved && (
-        <section>
+        <section id="release">
           <h2>Evidence and release</h2>
           <p><Link href={`/changes/${r.id}/release`}>{r.released ? 'Released. See from when it applies' : 'Review the evidence and prepare the release'}</Link></p>
         </section>
       )}
       {r.status === 'accepted' && (
-        <section>
+        <section id="actions">
           <h2>Follow-up actions</h2>
           {r.actions.length === 0 && <p className="soft">None.</p>}
           {r.actions.map((a) => (
             <div key={a.id} className="field">
-              <span>{a.text} ({person(a.ownerId)}, {a.finished ? <>due {a.dueOn}</> : <Due on={a.dueOn} />}{!a.planned && ', added outside the plan'})</span>
+              <span>{a.text} ({person(a.ownerId)}, {<DeadlineIndicator on={a.dueOn} done={Boolean(a.finished)} />}{!a.planned && ', added outside the plan'})</span>
               {a.finished ? <small>Done, recorded by {a.finished.byName}, {time(a.finished.at)}: {a.finished.outcome}</small> : !r.closed && <details><summary>Record the outcome</summary><ActionForm action={finishFollowUp} submit="Finish action" quiet hidden={{ ...hidden, actionId: a.id }}><Reason id={`outcome-${a.id}`} name="outcome" text="What was done, or why it is no longer needed" /></ActionForm></details>}
             </div>
           ))}
@@ -121,11 +137,11 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         </section>
       )}
       {r.released && (
-        <section>
+        <section id="closing">
           <h2>Closing</h2>
           {r.closed ? <p>Closed by {r.closed.byName}{r.closed.actingForName && ` for ${r.closed.actingForName}`}, {time(r.closed.at)}{r.closed.note && `: ${r.closed.note}`}</p>
             : r.actions.some((a) => !a.finished) ? <p>This change stays open until every follow-up action is done.</p>
-            : quality ? <><p>Everything is done. After closing, nothing can be added.</p><ActionForm action={closeChange} submit="Close this change" hidden={{ ...hidden, basedOn: r.actionsHash }}><div className="field"><label htmlFor="note">Note</label><input id="note" name="note" /></div></ActionForm></>
+            : quality ? <><p>Everything is done. After closing, nothing can be added.</p><ActionForm action={closeChange} submit="Close this change" confirm={{ title: 'Close this change?', text: 'After closing, nothing can be added to it.', yes: 'Yes, close it' }} hidden={{ ...hidden, basedOn: r.actionsHash }}><div className="field"><label htmlFor="note">Note</label><input id="note" name="note" /></div></ActionForm></>
             : <p>A Quality approver closes this change.</p>}
         </section>
       )}
@@ -140,7 +156,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
         </section>
       )}
       {r.status === 'accepted' && (
-        <section>
+        <section id="packages">
           <h2>Packages</h2>
           {r.packages.length === 0 ? <p className="soft">None yet.</p> : <ul>{r.packages.map((p) => <li key={p.id}><Link href={`/packages/${p.id}`}>Package {p.number}: {p.title}</Link> <Badge code={p.status} /></li>)}</ul>}
           {r.mayOpenPackage && r.needsPlan && <p className="soft">Create one here for protocols, which are released before the tests. The release has its own package, prepared under Evidence and release.</p>}

@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { createPackage } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default function NewPackage() {
   return (
     <>
+      <Crumbs trail={[['/packages', 'Packages']]} />
       <h1>New package</h1>
       <p className="soft">This is for new records. To change something already released, start from its <Link href="/changes">Change Request</Link>.</p>
       <section>

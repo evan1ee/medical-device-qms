@@ -3,12 +3,14 @@ import { AgentsOff } from '../../../../components/ai-work.tsx';
 import { get } from '../../../../lib/api.ts';
 import type { Listed, Me } from '../../../../lib/types.ts';
 import { requestAssignment } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default async function NewAssignment() {
-  if (!(await get<Me>('me')).testInstallation) return <><h1>New assignment</h1><section><AgentsOff /></section></>;
+  if (!(await get<Me>('me')).testInstallation) return <><Crumbs trail={[['/assignments', 'Assignments']]} /><h1>New assignment</h1><section><AgentsOff /></section></>;
   const products = await get<Listed[]>('products');
   return (
     <>
+      <Crumbs trail={[['/assignments', 'Assignments']]} />
       <h1>New assignment</h1>
       <section>
         <ActionForm action={requestAssignment} submit="Create assignment" keep>

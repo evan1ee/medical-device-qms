@@ -8,6 +8,7 @@ import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.t
 import { lookups } from '../../../../lib/lookup.ts';
 import type { Help, Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
 import { addDraft, addImport, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
+import { Crumbs, Steps, type Step } from '../../../../components/page.tsx';
 
 export default async function PackagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,9 +22,13 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
   const imports = p.status === 'open' ? (await get<Import[]>('imports')).filter((i) => !i.undoneAt) : [];
   const active = !['released', 'cancelled'].includes(p.status);
 
+  const way = ['open', 'in_review', 'approved', 'released'], at = way.indexOf(p.status);
+  const steps: Step[] = p.status === 'cancelled' ? [{ name: 'Cancelled', state: 'stopped' }] : way.map((s, i) => ({ name: s === 'open' ? 'In preparation' : label(s), state: i < at || p.status === 'released' ? 'done' : i === at ? 'current' : 'todo' }));
   return (
     <>
+      <Crumbs trail={[['/packages', 'Packages']]} />
       <h1>Package {p.number}: {p.title} <Badge code={p.status} /></h1>
+      <Steps steps={steps} />
       <section>
         <dl>
           <div><dt>Kind</dt><dd>{label(p.kind)}{p.path && `, ${p.path}`}</dd></div>
@@ -97,9 +102,9 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           {p.status === 'open' && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
           {p.status === 'open' && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
           {p.status === 'in_review' && <p>Waiting for approvals.</p>}
-          {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" hidden={hidden} /></>}
+          {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" confirm={{ title: 'Release this package?', text: 'Released revisions cannot be edited or deleted. Changing them later needs a Change Request.', yes: 'Yes, release it' }} hidden={hidden} /></>}
           {p.status !== 'open' && <details><summary>Return for more work</summary><ActionForm action={returnPackage} submit="Return package" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
-          <details><summary>Cancel the package</summary><p className="soft">The drafts are kept and can go into another package.</p><ActionForm action={cancelPackage} submit="Cancel package" quiet hidden={hidden}><Reason id="cancel-reason" /></ActionForm></details>
+          <details><summary>Cancel the package</summary><p className="soft">The drafts are kept and can go into another package.</p><ActionForm action={cancelPackage} submit="Cancel package" danger hidden={hidden}><Reason id="cancel-reason" /></ActionForm></details>
         </section>
       )}
     </>

@@ -7,6 +7,7 @@ import { label, recordName } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
 import type { EvidenceSetView, Me, Person } from '../../../../lib/types.ts';
 import { approveEvidence, returnEvidence } from '../../../actions.ts';
+import { Crumbs } from '../../../../components/page.tsx';
 
 export default async function EvidenceApprovalPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,6 +16,7 @@ export default async function EvidenceApprovalPage({ params }: { params: Promise
   const changed = set.entries.filter((e) => !e.unchanged).map((e) => e.record.key), active = set.status === 'in_review';
   return (
     <>
+      <Crumbs trail={[['/tests', 'Tests']]} />
       <h1>{set.key}: {set.title} <Badge code={set.status} /></h1>
       {set.returnReason && <section className="problems">Returned: {set.returnReason}</section>}
       {changed.length > 0 && <section className="problems">{changed.join(', ')} changed after this was sent{active ? '. Return it and send it again.' : ', so this approval no longer counts for it.'}</section>}

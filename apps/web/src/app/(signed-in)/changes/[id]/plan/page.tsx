@@ -9,6 +9,8 @@ import { get } from '../../../../../lib/api.ts';
 import { kindByType, kinds, settings, titleOf } from '../../../../../lib/kinds.ts';
 import type { AgentTaskSummary, Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
 import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
+import { Crumbs } from '../../../../../components/page.tsx';
+import { AiNote } from '../../../../../components/status.tsx';
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,6 +35,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   };
   return (
     <>
+      <Crumbs trail={[['/changes', 'Change Requests'], [`/changes/${r.id}`, r.key]]} />
       <h1>Change Plan {p.item.key}, revision {p.revision.label} <Badge code={p.revision.status} /></h1>
       <section>
         <dl>
@@ -67,8 +70,9 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       ) : <section><h2>Plan</h2><PlanContent plan={p.content} />{p.revision.status === 'released' && r.status === 'accepted' && !r.released && <div className="after"><p className="soft">If another record must change too, revise the plan. It goes through Gate 1 again.</p><ActionForm action={startPlan} submit="Start a new revision" quiet hidden={{ requestId: r.id }} /></div>}</section>}
 
       {(draft || aiTasks.length > 0) && (
-        <section>
+        <section className="from-ai">
           <h2>Further impacts found by an AI assistant</h2>
+          <AiNote />
           {aiTasks.length > 0 && <ul>{aiTasks.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> <TaskBadge code={t.status} />{t.suggestions > 0 && ` ${t.decided} of ${t.suggestions} decided`}</li>)}</ul>}
           {draft && !me.testInstallation && <AgentsOff />}
           {draft && me.testInstallation && <><p className="soft">First save your own assessment: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing. You decide on each suggestion.</p><Link className="button quiet" href={`/ai-tasks/new?change=${r.id}`}>Ask an AI assistant</Link></>}
@@ -94,7 +98,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         <section>
           <h2>Next step</h2>
           {held ? <p>The plan is in <Link href={`/packages/${held}`}>its Gate 1 package</Link>.</p> : p.problems.length > 0 ? <p>Resolve the points above. Then the plan can go to Gate 1.</p> : <ActionForm action={openGate1} submit="Prepare Gate 1" hidden={{ requestId: r.id }} />}
-          {!held && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" quiet hidden={{ revisionId: p.revision.id }}><Reason id="discard-reason" /></ActionForm></details>}
+          {!held && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" danger hidden={{ revisionId: p.revision.id }}><Reason id="discard-reason" /></ActionForm></details>}
         </section>
       )}
     </>

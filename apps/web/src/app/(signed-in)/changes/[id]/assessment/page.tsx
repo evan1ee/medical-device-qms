@@ -6,6 +6,8 @@ import { get } from '../../../../../lib/api.ts';
 import { time } from '../../../../../lib/kinds.ts';
 import type { Activity, Answer, Assessment, RequestView } from '../../../../../lib/types.ts';
 import { answerProcedures, confirmAssessment, decideActivity, recordActivity } from '../../../../actions.ts';
+import { Crumbs } from '../../../../../components/page.tsx';
+import { StatusBadge } from '../../../../../components/status.tsx';
 
 /** Which activities the released procedures ask for in this change, and why (CHG-15 to CHG-17). */
 export default async function AssessmentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +24,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
   );
   return (
     <>
+      <Crumbs trail={[['/changes', 'Change Requests'], [`/changes/${r.id}`, r.key]]} />
       <h1>Required activities for {r.key}</h1>
       <p><Link href={`/changes/${id}`}>{r.key} {r.title}</Link>. The system applies the rules of the released procedures to the records that change. Missing information never counts as “not applicable”.</p>
       {r.released && !confirmed ? <section><p>This change was released without one, because no procedure had rules at that time.</p></section> : !a.applies && !confirmed ? <section><p>No released procedure has rules for changes. Quality can write them under <Link href="/records/procedures">Procedures</Link>.</p></section> : (
@@ -38,7 +41,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           {!r.released && questions.length > 0 && (
             <section>
               <h2>Questions of the procedures</h2>
-              {questions.map((p) => <div key={p.revisionId}><h3>{p.number} {p.title}</h3><dl>{p.questions.map((q) => <div key={q.id}><dt>{q.text}</dt><dd>{q.answer ? <><strong>{answerNames[q.answer.answer]}</strong>. {q.answer.reason}{'\n'}<span className="soft">{q.answer.name}{q.answer.by === 'agent' && ', a suggestion that a person must check'}</span></> : <span className="badge outdated">Not answered</span>}</dd></div>)}</dl></div>)}
+              {questions.map((p) => <div key={p.revisionId}><h3>{p.number} {p.title}</h3><dl>{p.questions.map((q) => <div key={q.id}><dt>{q.text}</dt><dd>{q.answer ? <><strong>{answerNames[q.answer.answer]}</strong>. {q.answer.reason}{'\n'}<span className="soft">{q.answer.name}{q.answer.by === 'agent' && ', a suggestion that a person must check'}</span>{q.answer.by === 'agent' && <> <StatusBadge code="ai" tone="neutral">AI</StatusBadge></>}</> : <StatusBadge code="outdated">Not answered</StatusBadge>}</dd></div>)}</dl></div>)}
               {editable && <details open={questions.some((p) => p.questions.some((q) => q.answer?.by !== 'person'))}><summary>Answer</summary>
                 <ActionForm action={answerProcedures} submit="Save answers" hidden={hidden}>
                   {questions.flatMap((p) => p.questions.map((q) => { const name = `${p.revisionId}|${q.id}`; return (
@@ -68,7 +71,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               <h2>Outcomes</h2>
               <p>Every required activity needs an outcome with the records that show it, before the change can be released.</p>
               {confirmed.activities.filter((x) => x.state === 'required').map((x) => { const o = confirmed.outcomes.find((y) => y.activity === x.id); return (
-                <div key={x.id} className="card"><h3>{x.title} {o ? <span className="badge approved">Done</span> : <span className="badge submitted">Open</span>}</h3>
+                <div key={x.id} className="card"><h3>{x.title} {o ? <StatusBadge code="approved">Done</StatusBadge> : <StatusBadge code="submitted">Open</StatusBadge>}</h3>
                   {o && <p>{o.text} ({o.evidence.join(', ')})<br /><span className="soft">{o.byName}, {time(o.at)}</span></p>}
                   {editable && r.status === 'accepted' && confirmed.current && <details><summary>{o ? 'Replace the outcome' : 'Record the outcome'}</summary><ActionForm action={recordActivity} submit="Record outcome" quiet hidden={{ ...hidden, activity: x.id }}>
                     <div className="field"><label htmlFor={`outcome-${x.id}`}>What was done and what it shows *</label><textarea id={`outcome-${x.id}`} name="outcome" rows={2} required /></div>
