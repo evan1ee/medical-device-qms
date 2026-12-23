@@ -35,6 +35,8 @@ This needs no change to the software. Quality releases a procedure with one rule
 | **Evidence** | A controlled file holding the assessment, and the documents it relies on |
 | **Completion** | Every row of the form below is answered or marked as a gap |
 
+**The assessment needs no Regulatory signature of its own** (Quality Lead, 2026-12-23). It is approved with the release package like any other record that changes. Leave the rule's "Approvals" empty, so that it does not suggest a signature that the system does not ask for.
+
 **The Change Plan must also list the assessment file as a record that changes,** so that it is released with the change. Otherwise the audit package does not contain it. The assessment is a form:
 
 | Question | Answer | Source (document and revision) | Status |
@@ -102,18 +104,15 @@ Each item is new development and needs a roadmap step from the project owner, an
 | A list of evidence gaps, each with source searched, owner and follow-up | Gaps need to be followed up or reported across changes |
 | Require released records as evidence of an outcome | Unreleased or wrong records get named |
 | Let only the responsible role record an outcome | The wrong person records it |
-| Require the approvals that a rule names | The Regulatory Lead must sign over the assessment |
 | Put all evidence files of outcomes into the audit package | Auditors need the sources, not only the assessment |
 
 ## Next steps
 
 1. Confirm the form and the rule (Quality and Regulatory Leads).
-2. Decide whether it is enough that the Regulatory Lead does not sign the assessment.
-3. Use it in the [replay](../replay.md), and record what did not work.
+2. Use it in the [replay](../replay.md), and record what did not work.
 
 ## Points to decide
 
 1. Should a gap in certain rows, such as the notified body, block release?
 2. Should administrative changes need the assessment too?
 3. Who besides the Regulatory Lead may write it?
-4. Must the Regulatory Lead sign it? The system does not ask for this.
