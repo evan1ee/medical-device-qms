@@ -3,11 +3,11 @@ import { ActionForm } from '../../../components/action-form.tsx';
 import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
 import { time } from '../../../lib/kinds.ts';
-import type { EvidenceFile, FileBlock, FileBlocks, Person } from '../../../lib/types.ts';
+import type { EvidenceFile, FileBlock, FileBlocks, Me, Person } from '../../../lib/types.ts';
 import { liftBlock, uploadFile } from '../../actions.ts';
 
 export default async function Evidence() {
-  const [files, { blocks, lastCheck, overdue }, people] = await Promise.all([get<EvidenceFile[]>('evidence-files'), get<FileBlocks>('file-blocks'), get<Person[]>('users')]);
+  const [files, { blocks, lastCheck, overdue }, people, me] = await Promise.all([get<EvidenceFile[]>('evidence-files'), get<FileBlocks>('file-blocks'), get<Person[]>('users'), get<Me>('me')]);
   const active = blocks.filter((b) => !b.lifted), lifted = blocks.filter((b) => b.lifted), blocked = (id: string) => active.some((b) => b.file.id === id);
   const file = (b: FileBlock) => (b.file.kind === 'import' ? <Link href={`/imports/${b.file.id}`}>{b.file.key} {b.file.name}</Link> : <>{b.file.key} {b.file.name}</>);
   const replacement = (f: EvidenceFile) => files.find((x) => x.replacesFileId === f.id);
@@ -15,10 +15,11 @@ export default async function Evidence() {
     <>
       <h1>Stored files</h1>
       <p className="soft">Every uploaded file: evidence, pictures, drawings, CAD files and files from outside.</p>
+      {!me.malwareScanning && <p role="note"><strong>Malware scanning is off on this installation.</strong> New files are stored without a check and marked until one is made.</p>}
       <section className="scroll">
         {files.length === 0 ? <p className="soft">No files yet.</p> : (
           <table><thead><tr><th>Number</th><th>File</th><th>What it is</th><th>Where it comes from</th><th>Uploaded</th></tr></thead>
-            <tbody>{files.map((f) => <tr key={f.id}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}{f.kind === 'cad' && <><br /><small>CAD file</small></>}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
+            <tbody>{files.map((f) => <tr key={f.id}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{f.unchecked && <><br /><small><strong>Not checked for malware</strong></small></>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}{f.kind === 'cad' && <><br /><small>CAD file</small></>}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
         )}
       </section>
       {active.map((b) => (
@@ -33,14 +34,14 @@ export default async function Evidence() {
         </section>
       ))}
       <section id={active.length ? undefined : 'blocked'}>
-        <h2>Nightly malware check</h2>
-        <p className={overdue ? 'error' : 'soft'}>{lastCheck ? `Last run ${time(lastCheck.checkedAt)}: ${lastCheck.clean} of ${lastCheck.files} files clean.` : 'It has not run yet.'}{overdue && ' It should run every night. Tell IT.'}</p>
-        {lastCheck && lastCheck.problems.length > 0 && <><p>Not checked:</p><ul>{lastCheck.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
+        <h2>Nightly file check</h2>
+        <p className={overdue ? 'error' : 'soft'}>{lastCheck ? `Last run ${time(lastCheck.checkedAt)}: ${lastCheck.clean} of ${lastCheck.files} files ${lastCheck.scanned ? 'clean' : 'unchanged. They were not checked for malware, because scanning was off'}.` : 'It has not run yet.'}{overdue && ' It should run every night. Tell IT.'}</p>
+        {lastCheck && lastCheck.problems.length > 0 && <><p>Problems:</p><ul>{lastCheck.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
         {lifted.length > 0 && <details><summary>Lifted blocks</summary><ul>{lifted.map((b) => <li key={b.id}>{file(b)}: {b.finding}. Lifted by {people.find((p) => p.id === b.lifted!.by)?.name}, {time(b.lifted!.at)}: {b.lifted!.reason}</li>)}</ul></details>}
       </section>
       <section>
         <h2>Upload a file</h2>
-        <p className="soft">The original is kept unchanged and cannot be deleted. Remove personal and patient data first. Every file is checked for malware. Files with a password or with macros are refused.</p>
+        <p className="soft">The original is kept unchanged and cannot be deleted. Remove personal and patient data first. {me.malwareScanning ? 'Every file is checked for malware. Files with a password or with macros are refused.' : 'The file is not checked for malware, so be sure where it comes from.'}</p>
         <ActionForm action={uploadFile} submit="Upload">
           <div className="field"><label htmlFor="file">File *</label><input id="file" name="file" type="file" required /></div>
           <div className="field"><label htmlFor="kind">Kind of file</label><select id="kind" name="kind"><option value="other">PDF, picture, report or other, up to 25 MB</option><option value="cad">CAD file, up to 100 MB</option></select></div>

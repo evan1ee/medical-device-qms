@@ -388,6 +388,13 @@ test('over HTTP: template, import, listed errors and download', async () => {
 });
 
 describe('malware in import files', () => {
+  test('FIL-1: while scanning is off, an import is marked until its file is checked', async () => {
+    const off = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, 'off'), importer = new ExcelImport(off), bytes = await importFile({ 'Parts': [{ oldNumber: 'M-OFF' }] });
+    const { id } = await importer.run(who.ada, { ...input(), previewHash: (await importer.preview(who.ada, input(), bytes)).hash! }, bytes), marked = async () => [(await s.uow.read((d) => s.imports.view(d, id))).unchecked, (await s.uow.read((d) => s.imports.list(d))).filter((i) => i.unchecked).map((i) => i.id)];
+    expect(await marked()).toEqual([true, [id]]);
+    await new FileChecks(s.uow, { put: async () => {}, get: async (k) => stored.get(k)! }, scanner).run({ kind: 'system', name: 'Nightly file check' });
+    expect(await marked()).toEqual([false, []]);
+  });
   test('FIL-1, FIL-2: a file is checked before it is read, for the preview and for the import', async () => {
     const bytes = await importFile({ 'Parts': [{ oldNumber: 'M-1' }] }), { hash } = await excel.preview(who.ada, input(), bytes), before = await count(), files = stored.size;
     const attempts = [() => excel.preview(who.ada, input(), bytes), () => excel.run(who.ada, { ...input(), previewHash: hash! }, bytes)];

@@ -23,6 +23,8 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **SIG-2** | Any change to signed content stops its signatures from counting. |
 | **SIG-3** | Every signature requires fresh re-authentication, usable once. |
 | **SIG-4** | The [IND and DEL rules](domain/roles-and-permissions.md) are checked at signing and again at release. |
+| **ACC-1** | Only an active IT Admin manages accounts, and never their own. |
+| **ACC-2** | One person has one account for good. It is never deleted; someone who returns gets the old one back. |
 
 ## Traceability
 
@@ -72,8 +74,8 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 
 | ID | Rule |
 |---|---|
-| **FIL-1** | A file gets in only after a scanner with current signatures clearly found it clean. No clear result means refusal. |
-| **FIL-2** | A file with malware is never stored. The attempt is recorded in the audit trail. |
+| **FIL-1** | A file gets in only after a scanner with current signatures clearly found it clean. No clear result means refusal. Only an installation that is deliberately set to run without scanning stores files unchecked. Each one is marked until a later check gives a clear result. |
+| **FIL-2** | A file in which the check at upload finds malware is never stored. The attempt is recorded in the audit trail. |
 | **FIL-3** | A file found infected later is blocked, not changed. While blocked it cannot be downloaded, and nothing that relies on it can be signed, approved or released. |
 | **FIL-4** | Only a Quality approver lifts a block, with a reason. It covers only that file and that finding. Blocks are never deleted. |
 

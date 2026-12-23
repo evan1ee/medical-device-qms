@@ -252,12 +252,25 @@ export const fileBlocks = kernel.table('file_blocks', {
   liftReason: text('lift_reason'),
 }, (t) => [uniqueIndex('file_blocks_evidence_finding').on(t.evidenceFileId, t.finding), uniqueIndex('file_blocks_import_finding').on(t.importId, t.finding)]);
 
+/** Files stored while malware scanning was off (ADR-026). The mark ends with the first clear result of a later check. */
+export const uncheckedFiles = kernel.table('unchecked_files', {
+  id: uuid().primaryKey(),
+  evidenceFileId: uuid('evidence_file_id').references(() => evidenceFiles.id),
+  importId: uuid('import_id').references(() => imports.id),
+  checkedAt: at('checked_at'),
+  /** The scanner and its signature version. */
+  signatures: text(),
+}, (t) => [uniqueIndex('unchecked_files_evidence').on(t.evidenceFileId), uniqueIndex('unchecked_files_import').on(t.importId)]);
+
 /** Each nightly check of all stored files. */
 export const fileChecks = kernel.table('file_checks', {
   id: uuid().primaryKey(),
   checkedAt: at('checked_at').notNull().defaultNow(),
   files: integer().notNull(),
+  /** Clean or, without a scanner, unchanged. */
   clean: integer().notNull(),
+  /** Whether files were checked for malware, or only for changes. */
+  scanned: boolean().notNull().default(true),
   /** Files that could not be checked, and why. */
   problems: text().array().notNull(),
 });

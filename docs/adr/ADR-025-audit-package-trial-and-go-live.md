@@ -1,6 +1,6 @@
 # ADR-025: Audit package, cloud trial and go-live
 
-**Status:** Accepted, part 1 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
+**Status:** Accepted, parts 1 and 2 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
 
 ## Context
 
@@ -61,7 +61,7 @@ The owner reviewed and accepted these before part 1.
 
 ## Details added while building part 1
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 2.
 
 - **Anyone who is signed in can make and download a package.** Making one is in the audit trail with its hash. Downloading is not recorded, as for other files.
 - **The company decides who receives it.** The screen reminds people that it names persons and may hold confidential files. The start page names records marked as containing personal data.
@@ -74,3 +74,16 @@ The owner has not reviewed these yet.
 - **If recorded content or a signed PDF no longer matches its hash, no package is made,** and Quality is told to look.
 - **The evidence files of one package may have 500 MB together.** A larger change is refused with a message.
 - **The nightly file check also covers audit packages.**
+
+## Details added while building part 2: accounts
+
+The owner has not reviewed these yet.
+
+- **The QMS makes the temporary password** and shows it once. The IT Admin cannot choose one.
+- **An IT Admin cannot reset, deactivate or reactivate their own account.** Another one does it, so one always remains. The screen warns when there is only one, because nobody could help that person after a lockout.
+- **A deactivated account can be reactivated.** A second account for the same person would count as a second person when independence is checked. A new account with the same full name is therefore refused.
+- **The screen warns when an IT Admin is also in the approver list.** It doesn't prevent it.
+- **When an account is deactivated, keys its owner made for AI assistants stop working.**
+- **The page of an account shows how it was managed,** with reasons, but not sign-ins or signatures.
+- **Names and the IT Admin role cannot be changed on an existing account.**
+- **The approver list and delegations still have no screens.** They are changed through the API and, for the list, a package that Quality approves.

@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import { crc32, deflateRawSync, constants, inflateRawSync } from 'node:zlib';
-import type { FileScanner, ScanResult } from '../application/file-intake.ts';
+import type { FileScanner, ScanResult, Scanning } from '../application/file-intake.ts';
 
 const maxAgeDays = 3, day = 86_400_000;
 /** ClamAV skips archive content above 2 GB and still answers "OK", whatever its settings say. */
@@ -108,4 +108,16 @@ function zeros(megabytes: number): Buffer {
   let crc = 0;
   for (let i = 0; i < megabytes; i++) crc = crc32(block, crc);
   return zip(Buffer.concat([...Array<Buffer>(megabytes).fill(packed), deflateRawSync('')]), megabytes * 1_000_000, false, crc);
+}
+
+/**
+ * How this installation checks files for malware. Scanning is on unless MALWARE_SCANNING=off says otherwise (ADR-026).
+ * Undefined means that it is on without a scanner, so no file is accepted.
+ */
+export function scanningFrom(env: Record<string, string | undefined>): Scanning | undefined {
+  const setting = env.MALWARE_SCANNING ?? 'on', host = env.CLAMAV_HOST, port = Number(env.CLAMAV_PORT ?? 3310);
+  if (setting !== 'on' && setting !== 'off') throw new Error('MALWARE_SCANNING must be "on" or "off"');
+  if (setting === 'off') { if (host) throw new Error('MALWARE_SCANNING is off, but CLAMAV_HOST names a scanner. Remove one of them.'); return 'off'; }
+  if (!Number.isInteger(port)) throw new Error('CLAMAV_PORT must be a number');
+  return host ? new ClamAv({ host, port }) : undefined;
 }

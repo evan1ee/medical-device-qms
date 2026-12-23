@@ -4,7 +4,7 @@ import { AgentKeys, AgentTasks, AiHelp, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews } from '@qms/design';
 import { ControlledFiles, Documents, type PdfPrinter } from '@qms/documents';
-import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileScanner, type FileStore } from '@qms/kernel';
+import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileStore, type Scanning } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
@@ -23,6 +23,8 @@ export class Services {
   readonly records: RecordService;
   readonly evidence: EvidenceService;
   /** Checks every uploaded file for malware before anything else happens to it. */
+  /** False while this installation stores files without a malware check (ADR-026). */
+  readonly malwareScanning: boolean;
   readonly intake: FileIntake;
   readonly files: EvidenceFiles;
   readonly fileBlocks: FileBlocks;
@@ -41,11 +43,12 @@ export class Services {
   readonly agentKeys: AgentKeys;
   /** Where agents connect directly. Without it only the file handoff works. */
   readonly agentAddress: URL | undefined;
-  constructor(pool: pg.Pool, store?: FileStore, scanner?: FileScanner, printer?: PdfPrinter, agentAddress?: string) {
+  constructor(pool: pg.Pool, store?: FileStore, scanner?: Scanning, printer?: PdfPrinter, agentAddress?: string) {
     this.uow = new UnitOfWork(pool);
     this.accounts = new Accounts(this.uow);
     this.records = new RecordService(this.accounts);
     this.evidence = new EvidenceService(this.items, this.records, this.approvers, this.accounts);
+    this.malwareScanning = scanner !== 'off';
     this.intake = new FileIntake(this.uow, scanner);
     this.files = new EvidenceFiles(this.uow, store, this.intake);
     this.fileBlocks = new FileBlocks(this.items, this.records, this.approvers);
@@ -60,7 +63,7 @@ export class Services {
       tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this), checkTraceability(this)]);
-    this.agentKeys = new AgentKeys(this.agentTasks); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
+    this.agentKeys = new AgentKeys(this.agentTasks, (db, userId) => this.accounts.isActive(db, userId)); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
     this.auditPackages = new AuditPackages(this, store);
   }

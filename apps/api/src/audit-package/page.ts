@@ -65,9 +65,9 @@ function entry(p: Released, e: Entry, g: Gathered, paths: Paths): string {
 }
 const helpText = (h: Gathered['help'][number]) => `${escaped(h.tool)}${h.use ? `: ${text(h.use)}` : ''}. ${h.task ? `Suggestion ${h.task.suggestion} of ${escaped(h.task.key)}, accepted${h.task.edited ? ' with changes' : ''} by` : 'Declared by'} ${escaped(h.byName)}, ${time(h.at)}`;
 function fileName(id: string, g: Gathered, paths: Paths): string {
-  const f = g.files.find((x) => x.id === id)!, path = paths.files.get(id), name = `${f.key} ${f.name}`;
+  const f = g.files.find((x) => x.id === id)!, path = paths.files.get(id), name = `${f.key} ${f.name}`, mark = f.unchecked ? ' <strong>not checked for malware</strong>' : '';
   // Only these open safely from a folder. Anything else is named, so that nobody runs it by a click.
-  return path ? (/\.(pdf|png|jpe?g)$/i.test(path) ? link(path, name) : `${escaped(name)} <span class="soft">(${escaped(path)})</span>`) : `${escaped(name)} <strong>not included: ${escaped(paths.missing.get(id) ?? '')}</strong>`;
+  return path ? (/\.(pdf|png|jpe?g)$/i.test(path) ? link(path, name) : `${escaped(name)} <span class="soft">(${escaped(path)})</span>`) + mark : `${escaped(name)} <strong>not included: ${escaped(paths.missing.get(id) ?? '')}</strong>`;
 }
 const signatures = (all: { signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: Date; counts: boolean }[]) => table(['Name', 'Meaning', 'Time', 'Applies to'], all.map((x) => [by(x.signerName, x.actingForName), escaped(words(x.meaning) + (x.approvalFunction ? ` for ${words(x.approvalFunction)}` : '')), time(x.signedAt), x.counts ? 'The content shown here' : 'Earlier content, no longer counts']));
 

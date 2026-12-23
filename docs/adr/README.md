@@ -28,7 +28,7 @@
 | [022](ADR-022-frozen-pdfs.md) | How linked tables and frozen PDFs work | Accepted, built |
 | [023](ADR-023-how-changes-work.md) | How Change Requests, plans and gates work | Accepted, all four parts built |
 | [024](ADR-024-how-agent-work-works.md) | How agent tasks, proposals and reviews work | Accepted, all four parts built |
-| [025](ADR-025-audit-package-trial-and-go-live.md) | Audit package, cloud trial, backups and approval of the validation | Accepted, part 1 built |
-| [026](ADR-026-files-without-malware-check.md) | Files may be stored without a malware check | Accepted, not built |
+| [025](ADR-025-audit-package-trial-and-go-live.md) | Audit package, cloud trial, backups and approval of the validation | Accepted, parts 1 and 2 built |
+| [026](ADR-026-files-without-malware-check.md) | Files may be stored without a malware check | Accepted, built |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

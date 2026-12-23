@@ -34,7 +34,7 @@ npm run check
    | `FILE_S3_BUCKET` | Bucket, `qms-evidence` if not set |
    | `FILE_S3_KEY`, `FILE_S3_SECRET` | Credentials that can read and write objects, but not delete them |
 
-6. Set up the [malware scanner](#malware-scanner). Without it no file is accepted. Tell the API where it is with `CLAMAV_HOST` and, if it is not 3310, `CLAMAV_PORT`.
+6. Set up the [malware scanner](#malware-scanner), or decide to run [without it](#running-without-malware-scanning). If neither is done, no file is accepted. Tell the API where it is with `CLAMAV_HOST` and, if it is not 3310, `CLAMAV_PORT`.
 7. Install Chrome on the API's server; it makes the PDFs. Set `CHROME_PATH` to its program if the API does not find it. Run the API as a normal user, not as root. Set `CHROME_SANDBOX=off` only where Chrome's sandbox cannot run, such as in some containers, because it is an extra protection.
 8. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
 
@@ -48,7 +48,7 @@ npm run check
    npm start -w @qms/web
    ```
 
-Accounts, the approver list and delegations have no screens yet; use the API.
+An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. The approver list and delegations have no screens yet; use the API.
 
 Example `setup.json`, with invented people:
 
@@ -116,6 +116,12 @@ node apps/worker/dist/main.js check-files
 It needs `DATABASE_URL`, `CLAMAV_HOST`, `CLAMAV_PORT` if it is not 3310, and all five `FILE_S3_` settings. The Overview warns when the check has not run for two days.
 
 **Known limit:** ClamAV does not look at content above 2 GB inside an archive, and doesn't say so. The QMS refuses ZIP and Office files with such content, but cannot see it in a compressed archive inside another archive.
+
+### Running without malware scanning
+
+Set `MALWARE_SCANNING=off` for the API and the nightly check, and leave `CLAMAV_HOST` unset. Quality should know and accept this before the first real file ([ADR-026](adr/ADR-026-files-without-malware-check.md)). Still run `check-files` every night, because it also finds missing and changed files.
+
+To turn scanning on, set up the scanner, remove the setting, and run `check-files` once. It checks every stored file and ends the marks.
 
 ## Daily digest
 

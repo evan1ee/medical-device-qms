@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:net';
 import { deflateRawSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
-import { ClamAv, declaresTooMuch, signatureProblem } from '@qms/kernel';
+import { ClamAv, declaresTooMuch, scanningFrom, signatureProblem } from '@qms/kernel';
 import { eicar, startClamd } from '@qms/testing';
 
 const text = (s: string) => Buffer.from(s);
@@ -75,6 +75,13 @@ describe('FIL-1: anything but a clear, clean answer is refused', () => {
       expect(await new ClamAv({ host: '127.0.0.1', port }, 200).scan(text('x'))).toEqual({ result: 'unavailable', reason: 'the scanner does not answer' });
     });
   });
+});
+
+test('FIL-1: scanning is off only if the installation says so', () => {
+  expect(scanningFrom({ MALWARE_SCANNING: 'off' })).toBe('off');
+  expect(scanningFrom({})).toBeUndefined(); // On, but without a scanner, so no file is accepted.
+  expect(scanningFrom({ MALWARE_SCANNING: 'on', CLAMAV_HOST: 'localhost' })).toBeInstanceOf(ClamAv);
+  for (const [env, message] of [[{ MALWARE_SCANNING: '' }, /"on" or "off"/], [{ MALWARE_SCANNING: 'no' }, /"on" or "off"/], [{ MALWARE_SCANNING: 'off', CLAMAV_HOST: 'localhost' }, /Remove one/], [{ CLAMAV_HOST: 'localhost', CLAMAV_PORT: 'x' }, /number/]] as const) expect(() => scanningFrom(env)).toThrow(message);
 });
 
 // Needs ClamAV's clamd; CI always runs this. Set CLAMD to its path.

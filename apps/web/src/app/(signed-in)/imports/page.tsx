@@ -18,7 +18,7 @@ export default async function Imports() {
       </section>
       <section>
         <h2>2. Preview and import the file</h2>
-        <p className="soft">The preview shows what will happen before anything is stored. Then every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first. It is checked for malware before it is read.</p>
+        <p className="soft">The preview shows what will happen before anything is stored. Then every row becomes a draft with a new number. If any row has an error, nothing is imported. The file is kept unchanged, so remove personal and patient data first. {me.malwareScanning ? 'It is checked for malware before it is read.' : 'Malware scanning is off, so be sure where the file comes from.'}</p>
         {products.length === 0 ? <p>Enter a <Link href="/records/products/new">product</Link> first.</p> : (
           <ImportForm>
             <div className="field"><label htmlFor="file">Excel file, up to 10 MB *</label><input id="file" name="file" type="file" accept=".xlsx" required /></div>
@@ -36,7 +36,7 @@ export default async function Imports() {
         <h2>Earlier imports</h2>
         {imports.length === 0 ? <p className="soft">None yet.</p> : (
           <table><thead><tr><th>Number</th><th>File</th><th>Imported by</th><th>Time</th><th>Status</th></tr></thead>
-            <tbody>{imports.map((i) => <tr key={i.id}><td><Link href={`/imports/${i.id}`}>{i.key}</Link></td><td>{i.fileName}</td><td>{people.find((p) => p.id === i.importedBy)?.name}</td><td>{time(i.importedAt)}</td><td>{i.undoneAt ? 'Undone' : 'Imported'}</td></tr>)}</tbody></table>
+            <tbody>{imports.map((i) => <tr key={i.id}><td><Link href={`/imports/${i.id}`}>{i.key}</Link></td><td>{i.fileName}{i.unchecked && <><br /><small><strong>Not checked for malware</strong></small></>}</td><td>{people.find((p) => p.id === i.importedBy)?.name}</td><td>{time(i.importedAt)}</td><td>{i.undoneAt ? 'Undone' : 'Imported'}</td></tr>)}</tbody></table>
         )}
       </section>
     </>

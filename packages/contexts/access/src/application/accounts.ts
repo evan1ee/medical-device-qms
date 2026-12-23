@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
-import { DomainError, ensure, found, userId, type Actor, type IdentityConfirmations, type SigningIntent, type Tx, type UnitOfWork } from '@qms/kernel';
+import { DomainError, ensure, found, type Actor, type Db, type IdentityConfirmations, type SigningIntent, type Tx, type UnitOfWork } from '@qms/kernel';
 import { identityConfirmations, sessions, users } from '../infrastructure/schema.ts';
 import { decoyHash, hashPassword, newToken, passwordMatches, tokenHash } from '../infrastructure/secrets.ts';
 
@@ -8,6 +8,7 @@ import { decoyHash, hashPassword, newToken, passwordMatches, tokenHash } from '.
 export const signInRules = { minPasswordLength: 12, maxFailedAttempts: 5, sessionHours: 8, confirmationMinutes: 2 };
 
 export type SignedInUser = { id: string; username: string; name: string; systemAdministrator: boolean; mustChangePassword: boolean };
+export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; createdAt: Date };
 const system: Actor = { kind: 'system', name: 'sign-in' };
 const refused = () => new DomainError('the username or password was not accepted', { kind: 'forbidden' });
 const publicUser = (u: typeof users.$inferSelect): SignedInUser => ({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, mustChangePassword: u.mustChangePassword });
@@ -18,45 +19,64 @@ export class Accounts implements IdentityConfirmations {
   readonly #uow: UnitOfWork;
   constructor(uow: UnitOfWork) { this.#uow = uow; }
 
+  /** Every account, for the IT Admin. */
+  async overview(actor: Actor): Promise<Account[]> {
+    return this.#uow.read(async (db) => {
+      await this.#requireAdministrator({ db, actor });
+      return (await db.select().from(users).orderBy(users.fullName)).map((u) => ({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, active: u.active, mustChangePassword: u.mustChangePassword, locked: u.failedAttempts >= signInRules.maxFailedAttempts, createdAt: u.createdAt }));
+    });
+  }
   /** Names for display. No sign-in details. */
   async list() {
     return this.#uow.read((db) => db.select({ id: users.id, name: users.fullName, active: users.active }).from(users).orderBy(users.fullName));
   }
 
+  async isActive(db: Db, userId: string): Promise<boolean> { return (await db.select({ active: users.active }).from(users).where(eq(users.id, userId)))[0]?.active ?? false; }
+
   async createUser(actor: Actor, input: { username: string; fullName: string; temporaryPassword: string; systemAdministrator?: boolean | undefined }): Promise<string> {
     this.#checkPassword(input.temporaryPassword);
     const username = input.username.trim().toLowerCase();
     ensure(/^[a-z0-9._-]{3,50}$/.test(username), 'a username has 3 to 50 letters, digits, dots, hyphens or underscores');
-    ensure(input.fullName.trim(), 'a full name is required');
+    const fullName = input.fullName.trim();
+    ensure(fullName, 'a full name is required');
     const passwordHash = await hashPassword(input.temporaryPassword);
     return this.#uow.run(actor, async (tx) => {
       await this.#requireAdministrator(tx);
       ensure((await tx.db.select({ id: users.id }).from(users).where(eq(users.username, username))).length === 0, 'this username is taken');
+      // Two accounts of one person would count as two people when independence is checked (ACC-2).
+      ensure((await tx.db.select({ id: users.id }).from(users).where(sql`lower(${users.fullName}) = lower(${fullName})`)).length === 0, `${fullName} already has an account; reactivate it if it is the same person, or add something to the name that tells the two people apart`, 'ACC-2');
       const id = randomUUID();
-      await tx.db.insert(users).values({ id, username, fullName: input.fullName.trim(), passwordHash, systemAdministrator: input.systemAdministrator ?? false });
-      await tx.audit({ action: 'user created', objectType: 'user', objectId: id, after: { username, fullName: input.fullName.trim(), systemAdministrator: input.systemAdministrator ?? false } });
+      await tx.db.insert(users).values({ id, username, fullName, passwordHash, systemAdministrator: input.systemAdministrator ?? false });
+      await tx.audit({ action: 'user created', objectType: 'user', objectId: id, after: { username, fullName, systemAdministrator: input.systemAdministrator ?? false } });
       return id;
     });
   }
 
   /** Known gap OD-13: an administrator can use this to sign in, and therefore sign, as the user. */
   async resetPassword(actor: Actor, userId: string, temporaryPassword: string, reason: string): Promise<void> {
+    await this.#newPassword(actor, userId, true, temporaryPassword, reason, 'password reset by administrator');
+  }
+  /** A person who returns gets their old account back, so that their earlier work still counts as theirs (ACC-2). */
+  async reactivate(actor: Actor, userId: string, temporaryPassword: string, reason: string): Promise<void> {
+    await this.#newPassword(actor, userId, false, temporaryPassword, reason, 'user reactivated');
+  }
+  async #newPassword(actor: Actor, userId: string, active: boolean, temporaryPassword: string, reason: string, action: string): Promise<void> {
     this.#checkPassword(temporaryPassword);
     ensure(reason.trim(), 'a reason is required');
     const passwordHash = await hashPassword(temporaryPassword);
     await this.#uow.run(actor, async (tx) => {
-      await this.#requireAdministrator(tx);
-      found((await tx.db.update(users).set({ passwordHash, mustChangePassword: true, failedAttempts: 0 }).where(eq(users.id, userId)).returning({ id: users.id }))[0], 'user');
+      await this.#toManage(tx, userId, active);
+      await tx.db.update(users).set({ passwordHash, active: true, mustChangePassword: true, failedAttempts: 0 }).where(eq(users.id, userId));
       await this.#endAccess(tx, userId);
-      await tx.audit({ action: 'password reset by administrator', objectType: 'user', objectId: userId, reason });
+      await tx.audit({ action, objectType: 'user', objectId: userId, reason });
     });
   }
 
   async deactivate(actor: Actor, userId: string, reason: string): Promise<void> {
     ensure(reason.trim(), 'a reason is required');
     await this.#uow.run(actor, async (tx) => {
-      await this.#requireAdministrator(tx);
-      found((await tx.db.update(users).set({ active: false }).where(eq(users.id, userId)).returning({ id: users.id }))[0], 'user');
+      await this.#toManage(tx, userId, true);
+      await tx.db.update(users).set({ active: false }).where(eq(users.id, userId));
       await this.#endAccess(tx, userId);
       await tx.audit({ action: 'user deactivated', objectType: 'user', objectId: userId, reason });
     });
@@ -137,10 +157,17 @@ export class Accounts implements IdentityConfirmations {
     await tx.db.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
     await tx.db.update(identityConfirmations).set({ usedAt: new Date() }).where(and(eq(identityConfirmations.userId, userId), isNull(identityConfirmations.usedAt)));
   }
-  async #requireAdministrator(tx: Tx) {
+  /** ACC-1. Nobody manages their own account, so an IT Admin always remains, and a stolen session cannot set a new password. */
+  async #toManage(tx: Tx, id: string, active: boolean) {
+    await this.#requireAdministrator(tx);
+    if (tx.actor.kind === 'user' && tx.actor.id === id) throw new DomainError('another IT Admin must do this for your own account', { kind: 'forbidden', rule: 'ACC-1' });
+    const user = found((await tx.db.select({ active: users.active }).from(users).where(eq(users.id, id)))[0], 'user');
+    ensure(user.active === active, active ? 'this account is not active' : 'this account is already active');
+  }
+  async #requireAdministrator(tx: Pick<Tx, 'db' | 'actor'>) {
     if (tx.actor.kind === 'system') return; // First setup only.
-    const [u] = await tx.db.select().from(users).where(eq(users.id, userId(tx)));
-    if (!u?.active || !u.systemAdministrator) throw new DomainError('only a system administrator can do this', { kind: 'forbidden' });
+    const [u] = tx.actor.kind === 'user' ? await tx.db.select().from(users).where(eq(users.id, tx.actor.id)) : [];
+    if (!u?.active || !u.systemAdministrator) throw new DomainError('only an IT Admin can do this', { kind: 'forbidden', rule: 'ACC-1' });
   }
   #checkPassword(password: string) { ensure(password.length >= signInRules.minPasswordLength, `a password needs at least ${signInRules.minPasswordLength} characters`); }
 }

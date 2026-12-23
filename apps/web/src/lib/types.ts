@@ -11,7 +11,7 @@ export type Listed = { item: Item; oldNumber: string | null; released: Revision 
 export type History = { item: Item; revisions: (Revision & { source: Source | null })[] };
 /** Where an imported record comes from. */
 export type Source = { importId: string; importKey: string; sheet: string; row: number; oldNumber: string; document: string; documentRevision: string; place: string; oldRatings: { severity: string; occurrence: string; detection: string; rpn: string } | null; changed: boolean };
-export type Import = { id: string; key: string; fileName: string; authorIds: string[]; importedBy: string; importedAt: string; undoneBy: string | null; undoneAt: string | null; undoReason: string | null };
+export type Import = { id: string; key: string; fileName: string; authorIds: string[]; importedBy: string; importedAt: string; undoneBy: string | null; undoneAt: string | null; undoReason: string | null; unchecked: boolean };
 export type ImportView = Import & { records: { itemId: string; key: string; type: string; status: string; source: Source }[] };
 /** An error in an import file, or in an answer from an AI assistant. */
 export type Problem = { message: string } & ({ sheet: string; row: number | null } | { suggestion: number | null });
@@ -31,7 +31,9 @@ export type PackageSummary = { id: string; number: number; kind: string; path: s
 export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[]; evidence: EvidenceLink[]; source: Source | null };
 export type Signature = { id: string; signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: string; counts: boolean };
 export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
-export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean; testInstallation: boolean };
+export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean; testInstallation: boolean; systemAdministrator: boolean; malwareScanning: boolean };
+export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; functions: { approvalFunction: string; capacity: string }[] };
+export type AccountStep = { id: string; at: string; actorName: string; action: string; reason: string | null };
 export type Person = { id: string; name: string; active: boolean };
 
 export type Answer = 'yes' | 'no' | 'not_sure';
@@ -63,12 +65,12 @@ export type PlanView = { item: Listed['item']; revision: { id: string; label: st
 export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };
 export type ExpiredFile = { itemId: string; key: string; label: string; title: string; validUntil: string; openLabel: string | null };
 export type FileKind = 'cad' | 'pdf' | 'other';
-export type EvidenceFile = { id: string; key: string; kind: FileKind; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string };
+export type EvidenceFile = { id: string; key: string; kind: FileKind; name: string; size: number; sha256: string; description: string; origin: string; replacesFileId: string | null; replacementReason: string | null; uploadedAt: string; unchecked: boolean };
 export type FileBlock = {
   id: string; file: { kind: 'evidence' | 'import'; id: string; key: string; name: string }; finding: string; foundAt: string;
   lifted: { by: string; at: string; reason: string } | null; usedBy: { kind: 'item' | 'record'; id: string; key: string; label: string; status: string }[];
 };
-export type FileBlocks = { blocks: FileBlock[]; lastCheck: { checkedAt: string; files: number; clean: number; problems: string[] } | null; overdue: boolean };
+export type FileBlocks = { blocks: FileBlock[]; lastCheck: { checkedAt: string; files: number; clean: number; scanned: boolean; problems: string[] } | null; overdue: boolean };
 export type QualityRecord = { id: string; type: string; key: string; createdBy: string; createdAt: string; cancelledAt: string | null; cancelReason: string | null };
 export type Version<C = unknown> = { id: string; number: number; status: 'open' | 'complete'; contentHash: string; correctionReason: string | null; completedAt: string | null; content: C; facts: Fact[]; signatures: Signature[] };
 export type ListedRecord<C = unknown> = { record: QualityRecord; latest: Version<C> };

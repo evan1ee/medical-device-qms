@@ -10,7 +10,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import { createApp, Services } from '@qms/api';
-import { FileChecks } from '@qms/kernel';
+import { EvidenceFiles, FileChecks, FileIntake } from '@qms/kernel';
 import { holder, importFile } from '../../api/test/import-file.ts';
 import { ChromePrinter } from '@qms/documents';
 import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, testScanner } from '@qms/testing';
@@ -18,12 +18,14 @@ import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, 
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
 const errors: string[] = [], stored = new Map<string, Uint8Array>(), scanner = testScanner();
-let control: string, checkFiles: () => Promise<unknown>;
+let control: string, checkFiles: () => Promise<unknown>, scanningOff: (off: boolean) => void, storeUnchecked: () => Promise<unknown>;
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   const apiPort = await freePort(), store = { put: async (k: string, b: Uint8Array) => { stored.set(k, b); }, get: async (k: string) => stored.get(k)! }, services = new Services(db.app, store, scanner, new ChromePrinter({ path: executablePath, sandbox: false }), `http://127.0.0.1:${apiPort}/mcp`);
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
+  scanningOff = (off) => { (services as { malwareScanning: boolean }).malwareScanning = !off; };
+  storeUnchecked = async () => new EvidenceFiles(services.uow, store, new FileIntake(services.uow, 'off')).upload({ kind: 'user', name: 'Eva Engineer', id: (await services.accounts.list()).find((u) => u.name === 'Eva Engineer')!.id }, { name: 'unchecked.csv', description: 'Force curve', origin: 'Laboratory' }, Buffer.from('force;31'));
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
@@ -898,6 +900,41 @@ test('an AI assistant looks for gaps, and a person puts the real ones on a list 
   await ada.getByText('Solved gaps (1)').click(); await ada.getByText('Added a design input').waitFor();
   await ada.goto(url); await ada.getByRole('link', { name: 'New task from this one' }).click(); await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('no gap: The source follows with the first draft').waitFor(); // The solved gap would be reported again.
   expect(await ada.getByText('We forgot cleaning').count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('an IT Admin creates an account, resets its password, and deactivates and reactivates it', async () => {
+  await ada.goto(base); await nav(ada, 'Accounts'); await ada.getByText('There is only one IT Admin.').waitFor();
+  expect(await eva.getByRole('navigation').getByRole('link', { name: 'Accounts' }).count()).toBe(0);
+  await ada.getByLabel('Full name').fill('Noa Newcomer'); await ada.getByLabel('Username').fill('noa'); await ada.getByRole('button', { name: 'Create account' }).click();
+  const given = async () => { const notice = ada.locator('.notice', { hasText: 'shown only once' }); await notice.waitFor(); return notice.locator('pre').innerText(); };
+  const first = await given(); expect(first).toMatch(/^([a-z2-9]{4}-){3}[a-z2-9]{4}$/); await ada.getByRole('cell', { name: 'temporary password not changed' }).first().waitFor(); await shot(ada, 'accounts');
+
+  const noa = await (await browser.newContext()).newPage(), fill = async (labels: Record<string, string>, button: string) => { for (const [label, value] of Object.entries(labels)) await noa.getByLabel(label, { exact: true }).fill(value); await noa.getByRole('button', { name: button }).click(); };
+  const own = async (temporary: string, next: string) => { await noa.goto(`${base}/change-password`); await fill({ 'Username': 'noa', 'Current or temporary password': temporary, 'New password': next, 'New password again': next }, 'Change password'); await noa.getByText('Your password was changed').waitFor(); await fill({ 'Username': 'noa', 'Password': next }, 'Sign in'); await noa.getByRole('heading', { name: 'Overview' }).waitFor(); };
+  await own(first, 'noa-own-password');
+
+  await ada.getByRole('link', { name: 'Noa Newcomer' }).click(); await ada.getByRole('heading', { name: 'Reset the password' }).waitFor();
+  await ada.getByLabel('Reason').first().fill('Forgot it, asked in person'); await ada.getByRole('button', { name: 'Reset password' }).click(); const second = await given(); expect(second).not.toBe(first); await shot(ada, 'account');
+  await noa.reload(); await noa.getByRole('heading', { name: 'Medical Device QMS' }).waitFor(); await own(second, 'noa-next-password');
+
+  await ada.reload(); await ada.locator('#deactivation-reason').fill('Left the company'); await ada.getByRole('button', { name: 'Deactivate account' }).click(); await ada.getByRole('heading', { name: 'Reactivate' }).waitFor();
+  await noa.reload(); await noa.getByRole('heading', { name: 'Medical Device QMS' }).waitFor();
+  await ada.getByLabel('Reason').fill('Is back'); await ada.getByRole('button', { name: 'Reactivate account' }).click(); await ada.getByRole('heading', { name: 'Reset the password' }).waitFor(); await own(await given(), 'noa-third-password');
+  await ada.reload(); expect(await ada.locator('tbody tr').allInnerTexts()).toHaveLength(8); await ada.getByRole('cell', { name: 'Left the company' }).waitFor(); await noa.context().close();
+
+  await nav(ada, 'Accounts'); await ada.getByLabel('Full name').fill('noa newcomer'); await ada.getByLabel('Username').fill('noa2'); await ada.getByRole('button', { name: 'Create account' }).click(); await ada.getByText('already has an account').waitFor();
+  await ada.getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('while malware scanning is off, the screens say so and mark the files', async () => {
+  scanningOff(true);
+  try {
+    await storeUnchecked(); await nav(ada, 'Stored files'); await ada.getByText('Malware scanning is off on this installation.').waitFor(); await ada.getByText('The file is not checked for malware').waitFor();
+    const row = ada.getByRole('row', { name: /unchecked\.csv/ }); await row.getByText('Not checked for malware').waitFor(); await shot(ada, 'scanning-off');
+  } finally { scanningOff(false); }
+  await checkFiles(); await ada.reload(); await ada.getByText('Every file is checked for malware.').waitFor(); expect(await ada.getByText('Not checked for malware').count()).toBe(0);
   expect(errors).toEqual([]);
 });
 

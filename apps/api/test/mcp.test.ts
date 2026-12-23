@@ -100,6 +100,17 @@ describe('AIW-3: the direct connection', () => {
     const { request } = await import('node:http');
     expect(await new Promise((resolve) => { request(`${url}/mcp`, { method: 'POST', headers: { ...auth, host: 'other.example' } }, (r) => { r.resume(); resolve(r.statusCode); }).end('{}'); })).toBe(403);
   });
+  test('AIW-2: a key ends with the account of the person who made it, also during a request', async () => {
+    const auth = { authorization: `Bearer ${task.key}` }, set = (active: boolean) => db.owner.query("begin; set local session_replication_role = replica; update access.users set active = " + active + " where id = (select made_by from ai_work.task_keys order by made_at desc limit 1); commit");
+    await connected(task.key, async (c) => {
+      await set(false);
+      try {
+        expect(await status('/mcp', auth)).toBe(401);
+        await expect(services.uow.run({ kind: 'agent', name: 'x' }, (tx) => services.agentKeys.read(tx, task.key, 'task'))).rejects.toThrow(/not valid/);
+      } finally { await set(true); }
+      expect((await call(c, 'get_task')).isError).toBe(false);
+    });
+  });
   test('a task key opens nothing else', async () => {
     const headers = { authorization: `Bearer ${task.key}` };
     for (const path of ['/agent-tasks', `/agent-tasks/${task.id}`, '/packages', '/me']) expect((await fetch(`${url}${path}`, { headers })).status).toBe(401);

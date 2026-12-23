@@ -17,5 +17,5 @@ export async function lookups(): Promise<Lookups> {
 }
 async function listFiles(): Promise<FileOption[]> {
   const [files, { blocks }] = await Promise.all([get<EvidenceFile[]>('evidence-files'), get<FileBlocks>('file-blocks')]), blocked = new Set(blocks.filter((b) => !b.lifted).map((b) => b.file.id));
-  return files.map((f) => ({ value: f.id, kind: f.kind, text: `${f.key} ${f.name}${blocked.has(f.id) ? ' (blocked)' : ''}` }));
+  return files.map((f) => ({ value: f.id, kind: f.kind, text: `${f.key} ${f.name}${blocked.has(f.id) ? ' (blocked)' : f.unchecked ? ' (not checked for malware)' : ''}` }));
 }

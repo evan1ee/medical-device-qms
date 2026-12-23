@@ -12,9 +12,9 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.CLAMD) && !process.env.CI
   beforeAll(async () => { [db, storage, clamd] = await Promise.all([testDatabase(inject('postgresUrl')), startObjectStore(), startClamd()]); await storage.s3.send(new CreateBucketCommand({ Bucket: 'evidence' })); });
   afterAll(async () => { clamd?.stop(); await db?.close(); await storage?.stop(); });
 
-  const command = (host = clamd.host, port = clamd.port) => new Promise<{ code: number; output: string }>((resolve) => {
+  const command = (host = clamd.host, port = clamd.port, scanning: Record<string, string> = { CLAMAV_HOST: host, CLAMAV_PORT: String(port) }) => new Promise<{ code: number; output: string }>((resolve) => {
     const { options } = db.app as unknown as { options: { connectionString: string } }, endpoint = storage.s3.config.endpoint!;
-    void endpoint().then((e) => execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/main.ts'), 'check-files'], { env: { ...process.env, DATABASE_URL: options.connectionString, CLAMAV_HOST: host, CLAMAV_PORT: String(port), FILE_S3_ENDPOINT: `${e.protocol}//${e.hostname}:${e.port}`, FILE_S3_REGION: 'us-east-1', FILE_S3_BUCKET: 'evidence', FILE_S3_KEY: 'root', FILE_S3_SECRET: 'rootsecret' } },
+    void endpoint().then((e) => execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/main.ts'), 'check-files'], { env: { ...process.env, DATABASE_URL: options.connectionString, ...scanning, FILE_S3_ENDPOINT: `${e.protocol}//${e.hostname}:${e.port}`, FILE_S3_REGION: 'us-east-1', FILE_S3_BUCKET: 'evidence', FILE_S3_KEY: 'root', FILE_S3_SECRET: 'rootsecret' } },
       (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })));
   });
   test('FIL-3: it blocks a file that was stored before its malware was known, and signals it', async () => {
@@ -23,6 +23,8 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.CLAMD) && !process.env.CI
     const ada: Actor = { kind: 'user', id: crypto.randomUUID(), name: 'Ada' };
     await new EvidenceFiles(uow, store, new FileIntake(uow, new ClamAv(clamd))).upload(ada, meta, Buffer.from('fine'));
     expect(await command()).toEqual({ code: 0, output: 'Checked 1 files, 1 are clean.\n' });
+    expect(await command('', 0, { MALWARE_SCANNING: 'off' })).toEqual({ code: 0, output: 'Checked 1 files, 1 are unchanged. Malware scanning is off.\n' });
+    expect(await command('', 0, {})).toMatchObject({ code: 1, output: expect.stringContaining('CLAMAV_HOST is not set') });
     const old = new FileIntake(uow, { scan: async () => ({ result: 'clean', signatures: 'Old/1' }) }); // Signatures that do not know it yet.
     const { key } = await new EvidenceFiles(uow, store, old).upload(ada, meta, eicar);
     const found = await command();

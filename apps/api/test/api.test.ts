@@ -55,7 +55,7 @@ test('full flow: change the approver roster, sign with re-authentication, releas
   const user = (name: string) => ({ kind: 'user' as const, id: ids[name]!, name }), request = await acceptedRequest(services, user('admin'), user('qual'), 'settings');
   const roster = (await call('GET', 'approver-roster', 'admin')).body;
   const { revisionId } = (await call('POST', `items/${roster.item.id}/drafts`, 'admin', { changeRequestId: request })).body;
-  const added = (await call('POST', 'users', 'admin', { username: 'third', fullName: 'Theo Third', temporaryPassword: 'temporary-password' })).body.id;
+  const added = (await call('POST', 'users', 'admin', { username: 'third', fullName: 'Theo Third' })).body.id;
   const entries = [...roster.revisions[0].content, { userId: added, approvalFunction: 'quality', capacity: 'delegate' }];
   expect((await call('PUT', `approver-roster/drafts/${revisionId}`, 'admin', { entries, reason: 'cover for absence' })).status).toBe(204);
   const { id } = (await call('POST', `change-requests/${request}/packages`, 'admin', { title: 'Add a delegate' })).body;
@@ -80,9 +80,19 @@ test('invalid input, unknown fields and refusals are explained', async () => {
   expect((await call('POST', 'packages', 'eng', { kind: 'baseline', title: 'x', status: 'approved' })).status).toBe(400);
   expect((await call('GET', 'packages/not-an-id', 'eng')).status).toBe(400);
   expect((await call('GET', 'packages/00000000-0000-4000-8000-000000000000', 'eng')).status).toBe(404);
-  expect((await call('POST', 'users', 'eng', { username: 'x-user', fullName: 'X', temporaryPassword: 'temporary-password' })).status).toBe(403);
+  expect((await call('POST', 'users', 'eng', { username: 'x-user', fullName: 'X' })).status).toBe(403);
   const { id } = (await call('POST', 'packages', 'eng', { kind: 'baseline', title: 'empty' })).body;
   expect(await call('POST', `packages/${id}/submission`, 'eng')).toMatchObject({ status: 409, body: { message: expect.stringContaining('empty') } });
+});
+
+test('ACC-1: the accounts and their history are only for an IT Admin', async () => {
+  const all = await call('GET', 'accounts', 'admin'), eng = all.body.find((a: { username: string }) => a.username === 'eng');
+  expect(eng).toMatchObject({ active: true, functions: expect.arrayContaining([{ approvalFunction: 'engineering', capacity: 'approver' }]) }); expect(JSON.stringify(all.body)).not.toContain('scrypt');
+  const { id } = (await call('POST', 'users', 'admin', { username: 'temp', fullName: 'Tess Temp' })).body;
+  expect((await call('POST', `users/${id}/deactivation`, 'admin', { reason: 'left' })).status).toBe(204);
+  expect((await call('POST', `users/${id}/reactivation`, 'admin', { reason: 'is back' })).body).toEqual({ temporaryPassword: expect.stringMatching(/^([a-z2-9]{4}-){3}[a-z2-9]{4}$/) });
+  expect((await call('GET', `accounts/${id}/history`, 'admin')).body.map((e: { action: string; reason: string | null }) => [e.action, e.reason])).toEqual([['user created', null], ['user deactivated', 'left'], ['user reactivated', 'is back']]);
+  for (const [method, path] of [['GET', 'accounts'], ['GET', `accounts/${id}/history`], ['POST', `users/${id}/reactivation`]] as const) expect((await call(method, path, 'eng', method === 'POST' ? { reason: 'x' } : undefined)).status).toBe(403);
 });
 
 test('first setup runs only once', async () => {

@@ -3,14 +3,15 @@ import { DomainError, ensure, found } from '../domain/errors.ts';
 import type { OldRatings } from '../domain/import.ts';
 import { auditEntries, imports, importSources, itemRevisions, items, revisionAuthors } from '../infrastructure/schema.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
-import { ensureNotBlocked } from './file-blocks.ts';
-import { sha256Of, type CheckedFile, type FileStore } from './file-intake.ts';
+import { ensureNotBlocked, markUnchecked, uncheckedIds } from './file-blocks.ts';
+import { sha256Of, type AcceptedFile, type FileStore } from './file-intake.ts';
 import { sourcesOf } from './import-sources.ts';
 import { nextKey, type ItemService } from './items.ts';
 import type { PackageService } from './packages.ts';
 import type { TraceService } from './trace.ts';
 
-export type Import = typeof imports.$inferSelect;
+/** `unchecked`: the file was stored without a malware check, and none has been made since. */
+export type Import = typeof imports.$inferSelect & { unchecked: boolean };
 export type ImportedRecord = { revisionId: string; sheet: string; row: number; oldNumber: string; scopeItemId: string; document: string; documentRevision: string; place: string; oldRatings: OldRatings | null };
 const inUse = ['draft', 'in_review', 'released'] as const;
 
@@ -23,20 +24,21 @@ export class Imports {
   constructor(items: ItemService, trace: TraceService, packages: PackageService, store: FileStore | undefined) { this.#items = items; this.#trace = trace; this.#packages = packages; this.#store = store; }
 
   /** Stored before the import is recorded. If the import fails, an unused copy remains, but never an import without its file. */
-  async keepFile(importId: string, file: CheckedFile): Promise<void> { await this.#needStore().put(importId, file.bytes); }
+  async keepFile(importId: string, file: AcceptedFile): Promise<void> { await this.#needStore().put(importId, file.bytes); }
 
   /** Records an import in the same transaction that created its drafts, so either everything exists or nothing does (IMP-1). */
-  async register(tx: Tx, input: { id: string; file: CheckedFile; authorIds: string[]; records: ImportedRecord[] }): Promise<string> {
-    const importedBy = userId(tx), authorIds = [...new Set(input.authorIds)].filter((id) => id !== importedBy), { name: fileName, bytes, sha256 } = input.file;
+  async register(tx: Tx, input: { id: string; file: AcceptedFile; authorIds: string[]; records: ImportedRecord[] }): Promise<string> {
+    const importedBy = userId(tx), authorIds = [...new Set(input.authorIds)].filter((id) => id !== importedBy), { name: fileName, bytes, sha256, malwareChecked } = input.file;
     ensure(input.records.length > 0, 'the file has no records');
     const key = await nextKey(tx, imports, 'IMP');
     await tx.db.insert(imports).values({ id: input.id, key, fileName, size: bytes.length, sha256, authorIds, importedBy });
+    if (!malwareChecked) await markUnchecked(tx, { importId: input.id });
     for (const r of input.records) {
       ensure(r.document.trim() && r.documentRevision.trim() && r.place.trim() && r.oldNumber.trim(), 'every imported record needs its source', 'IMP-2');
       await tx.db.insert(importSources).values({ ...r, importId: input.id, contentHash: (await this.#items.revision(tx.db, r.revisionId)).contentHash });
       for (const author of authorIds) await tx.db.insert(revisionAuthors).values({ revisionId: r.revisionId, userId: author }).onConflictDoNothing(); // IND-1
     }
-    await tx.audit({ action: 'records imported', objectType: 'import', objectId: input.id, after: { key, fileName, sha256, authorIds, revisionIds: input.records.map((r) => r.revisionId) } });
+    await tx.audit({ action: 'records imported', objectType: 'import', objectId: input.id, after: { key, fileName, sha256, malwareChecked, authorIds, revisionIds: input.records.map((r) => r.revisionId) } });
     return key;
   }
 
@@ -71,8 +73,8 @@ export class Imports {
     return free.length;
   }
 
-  async import(db: Db, importId: string): Promise<Import> { return found((await db.select().from(imports).where(eq(imports.id, importId)))[0], 'import'); }
-  async list(db: Db): Promise<Import[]> { return db.select().from(imports).orderBy(desc(imports.importedAt)); }
+  async import(db: Db, importId: string): Promise<Import> { return { ...found((await db.select().from(imports).where(eq(imports.id, importId)))[0], 'import'), unchecked: (await uncheckedIds(db)).has(importId) }; }
+  async list(db: Db): Promise<Import[]> { const marked = await uncheckedIds(db); return (await db.select().from(imports).orderBy(desc(imports.importedAt))).map((i) => ({ ...i, unchecked: marked.has(i.id) })); }
   async view(db: Db, importId: string) {
     const records = await this.#records(db, importId), sources = await sourcesOf(db, records.map((r) => r.revision.id));
     return { ...(await this.import(db, importId)), records: records.map(({ item, revision }) => ({ itemId: item.id, key: item.key, type: item.type, status: revision.status, heldByPackageId: item.heldByPackageId, source: sources.get(revision.id)! })) };

@@ -22,6 +22,12 @@ export function ActionForm({ action, submit, hidden = {}, quiet, keep, children 
       {children}
       {state.error && <p role="alert" className="error">{state.error}</p>}
       <Problems problems={state.problems ?? []} />
+      {state.password && (
+        <div className="notice" role="status">
+          <p><strong>This password is shown only once.</strong> Give it to {state.password.name} in person or by phone:</p><pre>{state.password.value}</pre>
+          <p>At the first sign-in they choose their own under <em>Change a temporary password</em>.</p>
+        </div>
+      )}
       <button className={quiet ? 'quiet' : ''} disabled={pending}>{pending ? 'Working…' : submit}</button>
     </form>
   );

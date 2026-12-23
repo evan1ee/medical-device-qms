@@ -18,7 +18,9 @@ const valid = () => and(isNull(taskKeys.endedAt), gt(taskKeys.expiresAt, sql`now
  */
 export class AgentKeys {
   readonly #tasks: AgentTasks;
-  constructor(agentTasks: AgentTasks) { this.#tasks = agentTasks; }
+  readonly #isActive: (db: Db, userId: string) => Promise<boolean>;
+  /** `isActive` says whether the account of the person who made a key may still be used. */
+  constructor(agentTasks: AgentTasks, isActive: (db: Db, userId: string) => Promise<boolean>) { this.#tasks = agentTasks; this.#isActive = isActive; }
 
   // --- For people ---
   /** Returns the key, which is never shown again. A new key ends the earlier one. */
@@ -43,10 +45,10 @@ export class AgentKeys {
   }
 
   // --- For the agent ---
-  /** Who is calling. Null for a key that is unknown, ended or expired. */
+  /** Who is calling. Null for a key that is unknown, ended or expired, or whose maker's account was deactivated. */
   async agent(db: Db, key: string): Promise<{ actor: AgentActor; type: string } | null> {
-    const [row] = await db.select({ madeByName: taskKeys.madeByName, type: tasks.type }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
-    return row ? { actor: { kind: 'agent', name: `AI assistant with the key of ${row.madeByName}` }, type: row.type } : null;
+    const [row] = await db.select({ madeBy: taskKeys.madeBy, madeByName: taskKeys.madeByName, type: tasks.type }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
+    return row && (await this.#isActive(db, row.madeBy)) ? { actor: { kind: 'agent', name: `AI assistant with the key of ${row.madeByName}` }, type: row.type } : null;
   }
   async read(tx: Tx, key: string, part: 'task' | 'context'): Promise<{ snapshot: Snapshot; snapshotHash: string }> {
     const { snapshot, snapshotHash } = await this.#tasks.handOver(tx, await this.#taskOf(tx, key), part === 'task' ? 'direct: task' : 'direct: content');
@@ -57,8 +59,8 @@ export class AgentKeys {
   /** Checked again inside each change, because the key may have ended since the request began. */
   async #taskOf(tx: Tx, key: string): Promise<string> {
     ensure(tx.actor.kind === 'agent', 'only an agent uses a key');
-    const [row] = await tx.db.select({ taskId: taskKeys.taskId }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
-    if (!row) throw refused();
+    const [row] = await tx.db.select({ taskId: taskKeys.taskId, madeBy: taskKeys.madeBy }).from(taskKeys).innerJoin(tasks, eq(tasks.id, taskKeys.taskId)).where(and(eq(taskKeys.keyHash, hashOf(key)), valid()));
+    if (!row || !(await this.#isActive(tx.db, row.madeBy))) throw refused();
     return row.taskId;
   }
   async #task(db: Db, id: string) { return found((await db.select({ key: tasks.key, status: tasks.status }).from(tasks).where(eq(tasks.id, id)))[0], 'task'); }

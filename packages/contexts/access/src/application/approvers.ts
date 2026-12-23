@@ -87,6 +87,8 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
     return db.select({ userId: rosterEntries.userId, approvalFunction: rosterEntries.approvalFunction, capacity: rosterEntries.capacity }).from(rosterEntries)
       .where(eq(rosterEntries.revisionId, revisionId)).orderBy(rosterEntries.approvalFunction, rosterEntries.userId);
   }
+  /** The approver list in force. */
+  async inForce(db: Db): Promise<RosterEntry[]> { return this.#inForce(db); }
   async #inForce(db: Db): Promise<RosterEntry[]> {
     const revision = await this.items.releasedByKey(db, ROSTER_KEY);
     return revision ? this.#entries(db, revision.id) : [];

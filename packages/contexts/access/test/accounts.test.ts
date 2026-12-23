@@ -68,8 +68,33 @@ describe('sign-in', () => {
   });
   test('only administrators manage accounts', async () => {
     const u = await user('kim');
-    await expect(accounts.createUser(u.actor, { username: 'new', fullName: 'New', temporaryPassword: 'temporary-password' })).rejects.toThrow(/system administrator/);
-    await expect(accounts.resetPassword(u.actor, u.id, 'temporary-password', 'x')).rejects.toThrow(/system administrator/);
+    await expect(accounts.createUser(u.actor, { username: 'new', fullName: 'New', temporaryPassword: 'temporary-password' })).rejects.toMatchObject({ rule: 'ACC-1' });
+    await expect(accounts.resetPassword(u.actor, u.id, 'temporary-password', 'x')).rejects.toMatchObject({ rule: 'ACC-1' });
+  });
+  test('ACC-1: only an active IT Admin manages accounts, and never their own', async () => {
+    const admin = await user('root3', { admin: true }), second = await user('root4', { admin: true }), u = await user('lea'), agent: Actor = { kind: 'agent', name: 'x' };
+    const steps = (actor: Actor, id: string) => [() => accounts.resetPassword(actor, id, 'temporary-password', 'x'), () => accounts.deactivate(actor, id, 'x'), () => accounts.reactivate(actor, id, 'temporary-password', 'x')];
+    for (const work of [...steps(u.actor, second.id), ...steps(agent, u.id), ...steps(admin.actor, admin.id), () => accounts.overview(u.actor), () => accounts.overview(agent)]) await expect(work()).rejects.toMatchObject({ rule: 'ACC-1' });
+    await accounts.signIn('root3', admin.credentials.password); // Nothing happened to it.
+    await accounts.deactivate(second.actor, admin.id, 'left');
+    await expect(accounts.overview(admin.actor)).rejects.toMatchObject({ rule: 'ACC-1' });
+    await expect(accounts.resetPassword(second.actor, admin.id, 'temporary-password', 'x')).rejects.toThrow(/not active/);
+    await Promise.allSettled(Array.from({ length: signInRules.maxFailedAttempts }, () => accounts.signIn('lea', 'wrong')));
+    const all = await accounts.overview(second.actor), of = (id: string) => all.find((a) => a.id === id);
+    expect([of(admin.id), of(u.id), of(second.id)]).toMatchObject([{ active: false }, { active: true, locked: true, mustChangePassword: false }, { active: true, locked: false, systemAdministrator: true }]);
+    expect(JSON.stringify(all)).not.toMatch(/scrypt|hash/i);
+  });
+  test('ACC-2: a person who returns gets the same account back, and cannot get a second one', async () => {
+    const admin = await user('root5', { admin: true }), u = await user('mia'), again = { username: 'mia2', fullName: ' FULL MIA ', temporaryPassword: 'temporary-password' };
+    await accounts.deactivate(admin.actor, u.id, 'left');
+    await expect(accounts.createUser(admin.actor, again)).rejects.toMatchObject({ rule: 'ACC-2', message: expect.stringContaining('reactivate') });
+    await expect(accounts.reactivate(admin.actor, u.id, 'temporary-again', ' ')).rejects.toThrow(/reason/);
+    await accounts.reactivate(admin.actor, u.id, 'temporary-again', 'is back');
+    await expect(accounts.reactivate(admin.actor, u.id, 'temporary-again', 'is back')).rejects.toThrow(/already active/);
+    await expect(accounts.signIn('mia', u.credentials.password)).rejects.toThrow(/not accepted/); // The old password is gone.
+    await accounts.changePassword('mia', 'temporary-again', 'mia-next-password'); expect((await accounts.signIn('mia', 'mia-next-password')).user.id).toBe(u.id);
+    await accounts.createUser(admin.actor, { ...again, fullName: 'Full mia (Laboratory)' });
+    await expect(db.app.query('delete from access.users')).rejects.toThrow(/permission denied/);
   });
   test('unknown usernames and wrong passwords give the same answer, and secrets stay out of the audit trail', async () => {
     const u = await user('leo');

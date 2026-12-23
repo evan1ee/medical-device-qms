@@ -14,6 +14,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </ActionForm>
       </div>
       <p><Link href="/change-password">Change a temporary password</Link></p>
+      <p className="soft">Forgotten or locked after too many attempts? An IT Admin gives you a new temporary password.</p>
     </main>
   );
 }

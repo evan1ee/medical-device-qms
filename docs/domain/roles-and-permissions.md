@@ -73,9 +73,12 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Close another review action | Any signed-in user |
 | Confirm a change made after a design review | A participant who wrote none of the reviewed records |
 | Return tests sent for approval, with a reason | Whoever sent them or any approver |
+| Create, deactivate and reactivate accounts, and reset passwords | An IT Admin, but not for their own account |
 | Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
 
 A signature stays valid if its signer later leaves the approver list or the delegation ends.
+
+The **IT Admin** manages accounts and has no approval authority from this role. It should be someone who never signs records ([ADR-025](../adr/ADR-025-audit-package-trial-and-go-live.md)).
 
 The following roles are candidates and remain OPEN (OD-4).
 
@@ -85,7 +88,6 @@ The following roles are candidates and remain OPEN (OD-4).
 | **Tester** | Record test executions and evidence |
 | **Reviewer** | Comment, return and sign as reviewed |
 | **Quality Administrator** | Maintain approver assignments and classification questions through controlled change |
-| **System Administrator** | Manage accounts and operations; no approval authority from this role |
 
 ## Agents
 

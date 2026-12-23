@@ -11,6 +11,8 @@ export type ScanResult =
   /** The scanner itself cannot be relied on now. */
   | { result: 'unavailable'; reason: string };
 export interface FileScanner { scan(bytes: Uint8Array): Promise<ScanResult> }
+/** Off is a deliberate setting of the installation (ADR-026). A missing scanner is not the same: then no file is accepted. */
+export type Scanning = FileScanner | 'off';
 
 /** Keeps file contents. A key is written once and never replaced. */
 export interface FileStore {
@@ -18,21 +20,22 @@ export interface FileStore {
   get(key: string): Promise<Uint8Array>;
 }
 
-declare const checked: unique symbol;
-/** Bytes that were found clean. Only FileIntake makes one, so nothing unchecked can be stored or read. */
-export type CheckedFile = { readonly name: string; readonly bytes: Uint8Array; readonly sha256: string; readonly [checked]: true };
+declare const accepted: unique symbol;
+/** Only FileIntake makes one, so no file can be stored or read without passing it. `malwareChecked` is false only while scanning is off. */
+export type AcceptedFile = { readonly name: string; readonly bytes: Uint8Array; readonly sha256: string; readonly malwareChecked: boolean; readonly [accepted]: true };
 
 export const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /** The only way for an uploaded file into the system (ADR-020). */
 export class FileIntake {
   readonly #uow: UnitOfWork;
-  readonly #scanner: FileScanner | undefined;
-  constructor(uow: UnitOfWork, scanner: FileScanner | undefined) { this.#uow = uow; this.#scanner = scanner; }
+  readonly #scanner: Scanning | undefined;
+  constructor(uow: UnitOfWork, scanner: Scanning | undefined) { this.#uow = uow; this.#scanner = scanner; }
 
-  /** FIL-1: only a clear, clean result lets a file in. FIL-2: malware is refused and recorded, but never stored. */
-  async check(actor: Actor, use: 'evidence' | 'import', name: string, bytes: Uint8Array): Promise<CheckedFile> {
+  /** FIL-1: only a clear, clean result lets a file in, unless scanning is off. FIL-2: malware is refused and recorded, but never stored. */
+  async check(actor: Actor, use: 'evidence' | 'import', name: string, bytes: Uint8Array): Promise<AcceptedFile> {
     ensure(bytes.length > 0, 'the file is empty');
+    if (this.#scanner === 'off') return { name, bytes, sha256: sha256Of(bytes), malwareChecked: false } as AcceptedFile;
     ensure(this.#scanner, 'malware scanning is not set up on this system, so no file can be accepted', 'FIL-1');
     const scan = await this.#scanner.scan(bytes), sha256 = sha256Of(bytes);
     if (scan.result === 'malware') {
@@ -41,6 +44,6 @@ export class FileIntake {
     }
     if (scan.result === 'refused') throw new DomainError(`the file cannot be accepted: ${scan.reason}`, { rule: 'FIL-1' });
     if (scan.result === 'unavailable') throw new DomainError(`files cannot be checked for malware right now, so none is accepted; tell IT: ${scan.reason}`, { rule: 'FIL-1' });
-    return { name, bytes, sha256 } as CheckedFile;
+    return { name, bytes, sha256, malwareChecked: true } as AcceptedFile;
   }
 }

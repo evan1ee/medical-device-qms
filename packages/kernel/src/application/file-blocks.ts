@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { revisionLabel } from '../domain/package.ts';
-import { evidenceFiles, fileBlocks, fileChecks, imports, importSources, itemRevisions, items } from '../infrastructure/schema.ts';
+import { evidenceFiles, fileBlocks, fileChecks, imports, importSources, itemRevisions, items, uncheckedFiles } from '../infrastructure/schema.ts';
 import { userId, type Actor, type Db, type Tx, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
-import { sha256Of, type FileScanner, type FileStore, type ScanResult } from './file-intake.ts';
+import { sha256Of, type FileStore, type ScanResult, type Scanning } from './file-intake.ts';
 import type { ItemService } from './items.ts';
 import type { ApprovalPolicy } from './ports.ts';
 import type { RecordService } from './records.ts';
@@ -36,45 +36,62 @@ export async function ensureNotBlocked(db: Db, use: { fileIds?: string[]; import
   ensure(problems.length === 0, problems.join('; '), 'FIL-3');
 }
 
+/** Files and imports that were stored without a malware check and have not had one since (FIL-1). */
+export async function uncheckedIds(db: Db): Promise<Set<string>> {
+  return new Set((await db.select({ file: uncheckedFiles.evidenceFileId, import: uncheckedFiles.importId }).from(uncheckedFiles).where(isNull(uncheckedFiles.checkedAt))).map((r) => (r.file ?? r.import)!));
+}
+/** Marks a file in the transaction that registers it. */
+export async function markUnchecked(tx: Tx, file: { evidenceFileId: string } | { importId: string }): Promise<void> { await tx.db.insert(uncheckedFiles).values({ id: randomUUID(), ...file }); }
+
 /** Checks every stored file again, because malware is often recognized only later. It never changes a file. */
 export class FileChecks {
   readonly #uow: UnitOfWork;
   readonly #store: FileStore;
-  readonly #scanner: FileScanner;
-  constructor(uow: UnitOfWork, store: FileStore, scanner: FileScanner) { this.#uow = uow; this.#store = store; this.#scanner = scanner; }
+  readonly #scanner: Scanning;
+  constructor(uow: UnitOfWork, store: FileStore, scanner: Scanning) { this.#uow = uow; this.#store = store; this.#scanner = scanner; }
 
   /**
    * Files that could not be checked are reported, not blocked. `made` are files the system made itself, such as signed PDFs:
    * they only need to be unchanged.
+   * While scanning is off, this holds for all files.
    */
   async run(actor: Actor, made: (db: Db) => Promise<Pick<Stored, 'id' | 'key' | 'sha256'>[]> = async () => []): Promise<FileCheck & { newlyBlocked: string[] }> {
-    const stored = await this.#uow.read(storedFiles), problems: string[] = [], newlyBlocked: string[] = [];
+    const stored = await this.#uow.read(storedFiles), marked = await this.#uow.read(uncheckedIds), problems: string[] = [], newlyBlocked: string[] = [];
     const own = await this.#uow.read(made);
+    const scanner = this.#scanner;
     let clean = 0, unavailable = 0;
-    for (const file of stored) {
-      const scan = await this.#scan(file);
+    if (scanner !== 'off') for (const file of stored) {
+      const scan = await this.#scan(file, scanner);
       if (scan.result === 'clean') clean++;
       else if (scan.result === 'malware') { if (await this.#block(actor, file, scan)) newlyBlocked.push(file.key); } else problems.push(`${file.key}: ${scan.reason}`);
+      if (marked.has(file.id) && 'signatures' in scan) await this.#endMark(actor, file, scan.signatures);
       unavailable = scan.result === 'unavailable' ? unavailable + 1 : 0;
       if (unavailable === 3) { problems.push('the check stopped, because the scanner does not work'); break; }
     }
-    for (const file of own) { const read = await this.#read(file); if (typeof read === 'string') problems.push(`${file.key}: ${read}`); else clean++; }
-    const check = { id: randomUUID(), files: stored.length + own.length, clean, problems };
+    for (const file of scanner === 'off' ? [...stored, ...own] : own) { const read = await this.#read(file); if (typeof read === 'string') problems.push(`${file.key}: ${read}`); else clean++; }
+    const check = { id: randomUUID(), files: stored.length + own.length, clean, scanned: scanner !== 'off', problems };
     return this.#uow.run(actor, async (tx) => {
       const [saved] = await tx.db.insert(fileChecks).values(check).returning();
-      await tx.audit({ action: 'stored files checked', objectType: 'file check', objectId: check.id, after: { files: check.files, clean, problems, newlyBlocked } });
+      await tx.audit({ action: 'stored files checked', objectType: 'file check', objectId: check.id, after: { files: check.files, clean, scanned: check.scanned, problems, newlyBlocked } });
       return { ...saved!, newlyBlocked };
     });
   }
-  async #scan(file: Stored): Promise<ScanResult> {
+  async #scan(file: Stored, scanner: Exclude<Scanning, 'off'>): Promise<ScanResult> {
     const read = await this.#read(file);
-    return typeof read === 'string' ? { result: 'refused', reason: read } : this.#scanner.scan(read);
+    return typeof read === 'string' ? { result: 'refused', reason: read } : scanner.scan(read);
   }
   /** The file, or why it cannot be used. */
   async #read(file: Pick<Stored, 'id' | 'sha256'>): Promise<Uint8Array | string> {
     let bytes: Uint8Array;
     try { bytes = await this.#store.get(file.id); } catch { return 'the file could not be read from storage'; }
     return sha256Of(bytes) === file.sha256 ? bytes : 'the file no longer matches its recorded hash';
+  }
+  /** Clean or infected, the file has been checked now. An infected one is already blocked. */
+  async #endMark(actor: Actor, file: Stored, signatures: string): Promise<void> {
+    await this.#uow.run(actor, async (tx) => {
+      await tx.db.update(uncheckedFiles).set({ checkedAt: new Date(), signatures }).where(and(eq(file.kind === 'evidence' ? uncheckedFiles.evidenceFileId : uncheckedFiles.importId, file.id), isNull(uncheckedFiles.checkedAt)));
+      await tx.audit({ action: 'first malware check of a stored file', objectType: file.kind === 'evidence' ? 'file' : 'import', objectId: file.id, after: { key: file.key, sha256: file.sha256, signatures } });
+    });
   }
   /** FIL-4: a lifted block stays lifted for the same finding. A different finding blocks again. */
   async #block(actor: Actor, file: Stored, scan: { finding: string; signatures: string }): Promise<boolean> {

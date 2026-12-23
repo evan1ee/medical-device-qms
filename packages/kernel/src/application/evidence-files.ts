@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { evidenceFiles, type FileKind } from '../infrastructure/schema.ts';
 import { userId, type Actor, type Db, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
-import { ensureNotBlocked } from './file-blocks.ts';
+import { ensureNotBlocked, markUnchecked, uncheckedIds } from './file-blocks.ts';
 import { sha256Of, type FileIntake, type FileStore } from './file-intake.ts';
 import { nextKey } from './items.ts';
 
@@ -16,7 +16,8 @@ export function isPdf(bytes: Uint8Array): boolean {
 }
 
 export type { FileKind };
-export type EvidenceFile = typeof evidenceFiles.$inferSelect;
+/** `unchecked`: stored without a malware check, and none has been made since. */
+export type EvidenceFile = typeof evidenceFiles.$inferSelect & { unchecked: boolean };
 
 /** Original evidence files, stored unchanged with their hash. The audit entry repeats the hash, so the sealed audit trail protects it too. */
 export class EvidenceFiles {
@@ -31,14 +32,15 @@ export class EvidenceFiles {
     ensure((replaces === null) === (reason === null), 'a replacement, and only a replacement, needs a reason');
     const limit = input.cad ? maxCadBytes : maxFileBytes, kind: FileKind = input.cad ? 'cad' : isPdf(bytes) ? 'pdf' : 'other';
     ensure(bytes.length <= limit, `the file is larger than ${limit / 1024 / 1024} MB`);
-    const { sha256 } = await this.#intake.check(actor, 'evidence', input.name.trim(), bytes);
+    const { sha256, malwareChecked } = await this.#intake.check(actor, 'evidence', input.name.trim(), bytes);
     // Stored before it is registered. If registration fails, an unused copy remains, but never a record without its file.
     await store.put(id, bytes);
     return this.#uow.run(actor, async (tx) => {
       if (replaces) await this.file(tx.db, replaces);
       const key = await nextKey(tx, evidenceFiles, 'EF');
       await tx.db.insert(evidenceFiles).values({ id, key, name: input.name.trim(), description: input.description.trim(), origin: input.origin.trim(), size: bytes.length, sha256, kind, replacesFileId: replaces, replacementReason: reason, uploadedBy: userId(tx) });
-      await tx.audit({ action: 'evidence file uploaded', objectType: 'file', objectId: id, after: { key, name: input.name.trim(), size: bytes.length, sha256, kind, replacesFileId: replaces }, reason: reason ?? undefined });
+      if (!malwareChecked) await markUnchecked(tx, { evidenceFileId: id });
+      await tx.audit({ action: 'evidence file uploaded', objectType: 'file', objectId: id, after: { key, name: input.name.trim(), size: bytes.length, sha256, kind, malwareChecked, replacesFileId: replaces }, reason: reason ?? undefined });
       return { id, key };
     });
   }
@@ -48,13 +50,15 @@ export class EvidenceFiles {
     if (sha256Of(bytes) !== file.sha256) throw new DomainError(`${file.key} no longer matches its recorded hash; tell the quality lead`);
     return { file, bytes };
   }
-  async file(db: Db, fileId: string): Promise<EvidenceFile> { return found((await db.select().from(evidenceFiles).where(eq(evidenceFiles.id, fileId)))[0], 'evidence file'); }
-  async list(db: Db): Promise<EvidenceFile[]> { return db.select().from(evidenceFiles).orderBy(evidenceFiles.key); }
+  async file(db: Db, fileId: string): Promise<EvidenceFile> { return (await withMarks(db, [found((await db.select().from(evidenceFiles).where(eq(evidenceFiles.id, fileId)))[0], 'evidence file')]))[0]!; }
+  async list(db: Db): Promise<EvidenceFile[]> { return withMarks(db, await db.select().from(evidenceFiles).orderBy(evidenceFiles.key)); }
   #needStore(): FileStore { if (!this.#store) throw new DomainError('file storage is not set up on this system'); return this.#store; }
 }
 
-export async function filesById(db: Db, fileIds: string[]): Promise<Pick<EvidenceFile, 'id' | 'key' | 'name' | 'size' | 'sha256' | 'kind'>[]> {
-  return fileIds.length ? db.select({ id: evidenceFiles.id, key: evidenceFiles.key, name: evidenceFiles.name, size: evidenceFiles.size, sha256: evidenceFiles.sha256, kind: evidenceFiles.kind }).from(evidenceFiles).where(inArray(evidenceFiles.id, fileIds)).orderBy(evidenceFiles.key) : [];
+async function withMarks<F extends { id: string }>(db: Db, files: F[]): Promise<(F & { unchecked: boolean })[]> { const marked = await uncheckedIds(db); return files.map((f) => ({ ...f, unchecked: marked.has(f.id) })); }
+
+export async function filesById(db: Db, fileIds: string[]): Promise<Pick<EvidenceFile, 'id' | 'key' | 'name' | 'size' | 'sha256' | 'kind' | 'unchecked'>[]> {
+  return fileIds.length ? withMarks(db, await db.select({ id: evidenceFiles.id, key: evidenceFiles.key, name: evidenceFiles.name, size: evidenceFiles.size, sha256: evidenceFiles.sha256, kind: evidenceFiles.kind }).from(evidenceFiles).where(inArray(evidenceFiles.id, fileIds)).orderBy(evidenceFiles.key)) : [];
 }
 /** Refuses a reference to a file that does not exist or is of the wrong kind. CAD files belong only beside a drawing. */
 export async function checkFiles(db: Db, fileIds: string[], needed: 'cad' | 'pdf' | 'not cad' = 'not cad'): Promise<void> {
@@ -63,4 +67,4 @@ export async function checkFiles(db: Db, fileIds: string[], needed: 'cad' | 'pdf
   for (const f of files) ensure(needed === 'not cad' ? f.kind !== 'cad' : f.kind === needed, { cad: `${f.key} was not uploaded as a CAD file`, pdf: `${f.key} is not a PDF`, 'not cad': `${f.key} is a CAD file, which belongs to a drawing` }[needed]);
 }
 /** How reviewers see exactly which file they approve. */
-export const fileFact = (f: { key: string; name: string; sha256: string }): string => `${f.key} ${f.name}\nSHA-256 ${f.sha256}`;
+export const fileFact = (f: { key: string; name: string; sha256: string; unchecked: boolean }): string => `${f.key} ${f.name}\nSHA-256 ${f.sha256}${f.unchecked ? '\nNot checked for malware' : ''}`;

@@ -2,7 +2,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
 import { auditPackageFiles } from '@qms/change';
 import { frozenFiles } from '@qms/documents';
-import { AuditDigest, ClamAv, FileChecks, S3DigestStore, S3FileStore, UnitOfWork, utcDay } from '@qms/kernel';
+import { AuditDigest, FileChecks, S3DigestStore, S3FileStore, scanningFrom, UnitOfWork, utcDay } from '@qms/kernel';
 
 // Usage: main.js seal          once a day, after midnight UTC or later
 //        main.js verify        on a schedule
@@ -24,9 +24,10 @@ const commands: Record<string, () => Promise<void>> = {
     if (problems.length) { console.error(`AUDIT TRAIL PROBLEMS\n${problems.join('\n')}`); process.exitCode = 1; } else console.log('The sealed audit trail is intact.');
   }),
   'check-files': () => withDatabase('DATABASE_URL', async (pool) => {
-    const checks = new FileChecks(new UnitOfWork(pool), new S3FileStore(s3('FILE'), need('FILE_S3_BUCKET')), new ClamAv({ host: need('CLAMAV_HOST'), port: Number(process.env.CLAMAV_PORT ?? 3310) }));
+    const scanning = scanningFrom(process.env); if (!scanning) throw new Error('CLAMAV_HOST is not set');
+    const checks = new FileChecks(new UnitOfWork(pool), new S3FileStore(s3('FILE'), need('FILE_S3_BUCKET')), scanning);
     const { files, clean, problems, newlyBlocked } = await checks.run({ kind: 'system', name: 'Nightly file check' }, async (db) => [...(await frozenFiles(db)), ...(await auditPackageFiles(db))]);
-    console.log(`Checked ${files} files, ${clean} are clean.`);
+    console.log(scanning === 'off' ? `Checked ${files} files, ${clean} are unchanged. Malware scanning is off.` : `Checked ${files} files, ${clean} are clean.`);
     if (newlyBlocked.length) console.error(`MALWARE FOUND, NOW BLOCKED: ${newlyBlocked.join(', ')}`);
     if (problems.length) console.error(`NOT CHECKED\n${problems.join('\n')}`);
     if (newlyBlocked.length || problems.length) process.exitCode = 1;

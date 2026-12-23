@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DERIVED_FROM, FULFILLS } from '@qms/design';
-import { contentHash, ensure, revisionLabel, type Actor, type CheckedFile, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
+import { contentHash, ensure, revisionLabel, type Actor, type AcceptedFile, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
 import { REDUCED_BY, type Classification, type ControlType, type Hazard, type NewHazards, type TriggerType } from '@qms/risk';
 import type { Services } from '../services.ts';
 import { columnsOf, numbersIn, readRows, type Field, type Row } from './rows.ts';
@@ -78,7 +78,7 @@ export class ExcelImport {
     });
   }
 
-  async #check(input: Input, file: CheckedFile): Promise<Plan> {
+  async #check(input: Input, file: AcceptedFile): Promise<Plan> {
     const active = new Set((await this.s.accounts.list()).filter((u) => u.active).map((u) => u.id));
     ensure(input.authorIds.every((a) => active.has(a)), 'every named author needs an active account');
     let rows: Row[] = [], problems: Problem[];
@@ -99,7 +99,7 @@ export class ExcelImport {
   }
 
   /** Finds every record the rows refer to (IMP-3). */
-  async #plan(db: Db, input: Input, file: CheckedFile, rows: Row[], found: Problem[]): Promise<Plan> {
+  async #plan(db: Db, input: Input, file: AcceptedFile, rows: Row[], found: Problem[]): Promise<Plan> {
     const problems = [...found], product = input.productItemId, resolved: Resolved = { product, fmeaOf: new Map(), targets: new Map() }, kinds = this.#kinds();
     ensure((await this.s.product.products.list(db)).some((p) => p.item.id === product), 'choose a product');
     const system = new Map<string, Existing & { kind: string; productItemId: unknown }>();

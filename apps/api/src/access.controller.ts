@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { approvalFunctions, ROSTER_KEY, rosterFunctions } from '@qms/access';
-import { isTestInstallation } from '@qms/kernel';
+import { approvalFunctions, ROSTER_KEY, rosterFunctions, temporaryPassword } from '@qms/access';
+import { auditHistory, isTestInstallation } from '@qms/kernel';
 import { CurrentSession, Public, type Session } from './http.ts';
 import { Services } from './services.ts';
 
@@ -12,10 +12,12 @@ const approvalFunction = z.enum(approvalFunctions), rosterFunction = z.enum(rost
 const credentials = z.strictObject({ username: z.string().max(100), password: z.string().max(200) });
 const passwordChange = z.strictObject({ username: z.string().max(100), currentPassword: z.string().max(200), newPassword: z.string().max(200) });
 const confirmation = z.strictObject({ ...credentials.shape, subjectId: id, manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved', 'performed', 'closed', 'participated']), approvalFunction: approvalFunction.nullable() });
-const newUser = z.strictObject({ username: z.string().max(100), fullName: z.string().max(200), temporaryPassword: z.string().max(200), systemAdministrator: z.boolean().optional() });
-const reset = z.strictObject({ temporaryPassword: z.string().max(200), ...reason.shape });
+const newUser = z.strictObject({ username: z.string().max(100), fullName: z.string().max(200), systemAdministrator: z.boolean().optional() });
 const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction: rosterFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional() });
 const delegation = z.strictObject({ approvalFunction: rosterFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
+
+/** Sign-ins and signatures stay out: this shows how an account was managed, not what its owner does. */
+const accountSteps = ['user created', 'password reset by administrator', 'password changed', 'user deactivated', 'user reactivated'];
 
 @ApiBearerAuth()
 @Controller()
@@ -30,7 +32,7 @@ export class AccessController {
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
   async me(@CurrentSession() session: Session) {
-    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db) }));
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning }));
   }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */
@@ -42,9 +44,23 @@ export class AccessController {
   @Get('users')
   users() { return this.s.accounts.list(); }
   @Post('users')
-  async createUser(@CurrentSession() session: Session, @Body({ schema: newUser }) b: z.infer<typeof newUser>) { return { id: await this.s.accounts.createUser(session.actor, b) }; }
-  @Post('users/:id/password-reset') @HttpCode(204)
-  resetPassword(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: reset }) b: z.infer<typeof reset>) { return this.s.accounts.resetPassword(session.actor, userId, b.temporaryPassword, b.reason); }
+  async createUser(@CurrentSession() session: Session, @Body({ schema: newUser }) b: z.infer<typeof newUser>) { const password = temporaryPassword(); return { id: await this.s.accounts.createUser(session.actor, { ...b, temporaryPassword: password }), temporaryPassword: password }; }
+  /** Only for an IT Admin, with what else matters when managing accounts. */
+  @Get('accounts')
+  async accounts(@CurrentSession() session: Session) {
+    const accounts = await this.s.accounts.overview(session.actor);
+    return this.s.uow.read(async (db) => { const roster = await this.s.approvers.inForce(db); return accounts.map((a) => ({ ...a, functions: roster.filter((e) => e.userId === a.id).map(({ approvalFunction, capacity }) => ({ approvalFunction, capacity })) })); });
+  }
+  @Get('accounts/:id/history')
+  async accountHistory(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string) {
+    await this.s.accounts.overview(session.actor); // Refuses everyone else.
+    return (await this.s.uow.read((db) => auditHistory(db, 'user', userId))).filter((e) => accountSteps.includes(e.action));
+  }
+  /** Like a reset, it returns a temporary password that is shown only once. The IT Admin cannot choose one. */
+  @Post('users/:id/reactivation') @HttpCode(200)
+  async reactivate(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { const password = temporaryPassword(); await this.s.accounts.reactivate(session.actor, userId, password, b.reason); return { temporaryPassword: password }; }
+  @Post('users/:id/password-reset') @HttpCode(200)
+  async resetPassword(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { const password = temporaryPassword(); await this.s.accounts.resetPassword(session.actor, userId, password, b.reason); return { temporaryPassword: password }; }
   @Post('users/:id/deactivation') @HttpCode(204)
   deactivate(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.accounts.deactivate(session.actor, userId, b.reason); }
 

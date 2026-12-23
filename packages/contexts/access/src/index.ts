@@ -3,3 +3,4 @@ export { rosterFunctions, type RosterEntry, type RosterFunction } from './domain
 export * from './application/accounts.ts';
 export * from './application/approvers.ts';
 export * from './application/setup.ts';
+export { temporaryPassword } from './infrastructure/secrets.ts';

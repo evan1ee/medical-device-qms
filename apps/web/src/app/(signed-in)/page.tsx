@@ -24,8 +24,8 @@ export default async function Overview() {
           <h2>Problems with stored files</h2>
           <ul>
             {blocked.map((b) => <li key={b.id}><Link href="/evidence#blocked">{b.file.key} {b.file.name}</Link> is blocked, because malware was found in it</li>)}
-            {files.overdue && <li>The nightly malware check has not run for two days. Tell IT.</li>}
-            {unchecked > 0 && <li>The last nightly malware check had problems. See <Link href="/evidence#blocked">Stored files</Link>.</li>}
+            {files.overdue && <li>The nightly file check has not run for two days. Tell IT.</li>}
+            {unchecked > 0 && <li>The last nightly file check had problems. See <Link href="/evidence#blocked">Stored files</Link>.</li>}
           </ul>
         </section>
       )}

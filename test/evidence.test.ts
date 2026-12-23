@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { Design, DesignReviews, type DesignInput, type ReviewEntries } from '@qms/design';
-import { EvidenceFiles, FileBlocks, FileChecks, FileIntake, type Actor, type FileStore, type Tx } from '@qms/kernel';
+import { EvidenceFiles, FileBlocks, FileChecks, FileIntake, type Actor, type FileStore, type Scanning, type Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, type FmeaLine } from '@qms/risk';
 import { eicar, testScanner } from '@qms/testing';
@@ -399,7 +399,7 @@ function fileSystem() {
   };
 }
 // Files that other tests stored elsewhere are not in this storage.
-const forgetFiles = () => w.db.owner.query("set session_replication_role = replica; delete from kernel.file_blocks; delete from kernel.file_checks; delete from kernel.evidence_files; set session_replication_role = origin");
+const forgetFiles = () => w.db.owner.query("set session_replication_role = replica; delete from kernel.unchecked_files; delete from kernel.file_blocks; delete from kernel.file_checks; delete from kernel.evidence_files; set session_replication_role = origin");
 
 describe('evidence files', () => {
   test('an original is kept unchanged, and a damaged copy is never handed out', async () => {
@@ -428,6 +428,31 @@ describe('malware', () => {
     await expect(f.upload()).rejects.toMatchObject({ rule: 'FIL-1', message: expect.stringContaining('tell IT') });
     await expect(new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, undefined)).upload(w.who.author, f.meta, Buffer.from('x'))).rejects.toMatchObject({ rule: 'FIL-1' });
     expect(f.disk.size).toBe(0);
+  });
+  test('FIL-1: while scanning is off, files are stored with a mark that only a later check ends', async () => {
+    const f = fileSystem(), off = new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, 'off')), upload = (text: string) => off.upload(w.who.author, f.meta, Buffer.from(text));
+    const marks = async () => (await read((db) => f.files.list(db))).filter((x) => x.unchecked).map((x) => x.key), checked = await f.upload();
+    const fine = await upload('fine'), bad = await upload(eicar.toString()), damaged = await upload('whole');
+    expect(await marks()).toEqual([fine.key, bad.key, damaged.key]);
+    expect((await off.download(bad.id)).file).toMatchObject({ unchecked: true });
+    const { rows } = await w.db.owner.query("select after->'malwareChecked' as checked from kernel.audit_entries where action = 'evidence file uploaded' and object_id = any($1) order by id", [[checked.id, fine.id]]);
+    expect(rows).toEqual([{ checked: true }, { checked: false }]);
+
+    // It can be used as evidence.
+    const t = await start(); await record(t.recordId, entries(undefined, { fileIds: [fine.id] })); await sign(t.recordId, w.who.author);
+
+    // Without a scanner, the nightly check still finds changed files, but ends no mark.
+    f.disk.set(damaged.id, Buffer.from('changed'));
+    const night = (scanner: Scanning) => new FileChecks(w.uow, f.store, scanner).run({ kind: 'system', name: 'Nightly file check' });
+    expect(await night('off')).toMatchObject({ files: 4, clean: 3, scanned: false, newlyBlocked: [], problems: [expect.stringMatching(`${damaged.key}: .*recorded hash`)] });
+    expect(await marks()).toHaveLength(3);
+    f.scanner.down = true; await night(f.scanner); expect(await marks()).toHaveLength(3); f.scanner.down = false;
+
+    // Once scanning is on, a clear result ends the mark: clean or blocked.
+    expect(await night(f.scanner)).toMatchObject({ clean: 2, scanned: true, newlyBlocked: [bad.key] });
+    expect(await marks()).toEqual([damaged.key]);
+    await expect(f.files.download(bad.id)).rejects.toMatchObject({ rule: 'FIL-3' });
+    for (const q of ['delete from kernel.unchecked_files', 'update kernel.unchecked_files set checked_at = null, signatures = null where checked_at is not null', "update kernel.unchecked_files set checked_at = now(), signatures = 'x' where checked_at is not null"]) await expect(w.db.owner.query(q)).rejects.toThrow(/FIL-1/);
   });
   test('FIL-2: a file with malware is not stored, and the attempt is recorded', async () => {
     const f = fileSystem();

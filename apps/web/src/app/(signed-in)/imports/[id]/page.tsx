@@ -16,7 +16,7 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
         <dl>
           <div><dt>Imported by</dt><dd>{name(i.importedBy)}, {time(i.importedAt)}</dd></div>
           <div><dt>Other authors</dt><dd>{i.authorIds.map(name).join(', ') || 'None named'}</dd></div>
-          <div><dt>Original file</dt><dd>{blocks.some((b) => b.file.id === i.id && !b.lifted) ? <>Blocked, because malware was found in it. See <Link href="/evidence#blocked">Evidence files</Link>.</> : <a href={`/files/imports/${i.id}`} download>Download</a>}</dd></div>
+          <div><dt>Original file</dt><dd>{blocks.some((b) => b.file.id === i.id && !b.lifted) ? <>Blocked, because malware was found in it. See <Link href="/evidence#blocked">Evidence files</Link>.</> : <a href={`/files/imports/${i.id}`} download>Download</a>}{i.unchecked && <strong> Not checked for malware</strong>}</dd></div>
           {i.undoneAt && <div><dt>Undone by</dt><dd>{name(i.undoneBy!)}, {time(i.undoneAt)}: {i.undoReason}</dd></div>}
         </dl>
       </section>

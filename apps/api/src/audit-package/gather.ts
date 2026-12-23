@@ -91,6 +91,8 @@ async function facts(s: Services, db: Db, g: Omit<Gathered, 'facts' | 'names'>, 
   const found: string[] = [], entries = g.released.flatMap((p) => p.entries), releasing = entries.filter((e) => e.action === 'release'), open = main.actions.filter((a) => !a.finished);
   found.push(main.closed ? 'The change is closed.' : 'The change is released but not closed.');
   if (open.length) found.push(`${plural(open.length, 'follow-up action')} still open: ${open.map((a) => a.text).join('; ')}.`);
+  const unchecked = g.files.filter((f) => f.unchecked).map((f) => f.key);
+  if (unchecked.length) found.push(`Stored without a check for malware: ${unchecked.join(', ')}. Check before you open.`);
   if (g.notReleased.length) found.push(`Not released: ${g.notReleased.map((p) => `package ${p.number} (${p.status.replace('_', ' ')})`).join(', ')}.`);
 
   const now = g.tests.flatMap((t) => (t.record.type === 'verification.test' ? [{ ...t, content: t.versions[0]!.content as unknown as Test }] : []));

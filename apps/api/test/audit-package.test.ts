@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { firstSetup } from '@qms/access';
 import type { Suggestion } from '@qms/ai-work';
 import { auditPackageFiles } from '@qms/change';
-import { FileChecks, type Actor, type Tx } from '@qms/kernel';
+import { FileChecks, markUnchecked, type Actor, type Tx } from '@qms/kernel';
 import { testDatabase, testScanner } from '@qms/testing';
 import type { Entry } from '@qms/verification';
 import { acceptedRequest, approveAll, passGate1, releaseChange } from './accepted-request.ts';
@@ -120,6 +120,12 @@ test('nothing in a record can run or load anything on the pages', async () => {
   const { files } = await make();
   for (const name of ['index.html', 'audit-trail.html']) { const html = page(files, name); expect(html).not.toMatch(/<script|<img|<iframe|\son\w+=|https?:\/\//i); expect(html).toContain(`content="default-src 'none'; style-src 'unsafe-inline'"`); }
   expect(plain(page(files))).toContain(evil);
+});
+test('FIL-1: a file that was not checked for malware is named as such', async () => {
+  const mark = /EF-001 [^E]*not checked for malware/; expect(plain(page((await make()).files))).not.toMatch(mark);
+  await run(async (tx) => { await markUnchecked(tx, { evidenceFileId: fileId }); await tx.audit({ action: 'test', objectType: 'file', objectId: fileId }); });
+  const text = plain(page((await make()).files)); expect(text).toMatch(mark); expect(text).toContain('Stored without a check for malware: EF-001.');
+  await new FileChecks(s.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' }); expect(plain(page((await make()).files))).not.toMatch(mark);
 });
 test('FIL-3: a file with known malware is left out and named, and earlier packages that hold it are blocked', async () => {
   const earlier = await make(); scanner.known.set('force;30', 'Test.Late'); await new FileChecks(s.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });

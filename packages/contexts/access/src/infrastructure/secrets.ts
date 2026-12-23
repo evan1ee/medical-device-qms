@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 const N = 2 ** 17, r = 8, p = 1;
 const derive = (password: string, salt: Buffer, n: number, blockSize: number, parallel: number) => new Promise<Buffer>((resolve, reject) =>
@@ -17,3 +17,6 @@ export const decoyHash = await hashPassword(randomBytes(16).toString('hex'));
 
 export const newToken = (): string => randomBytes(32).toString('base64url');
 export const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+/** For one sign-in only. It has no characters that look alike, because someone reads it out. */
+export const temporaryPassword = (): string => Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('')).join('-');

@@ -8,7 +8,7 @@ import { lookups } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
 import type { AgentTask, Content, Preview, Problem } from '../lib/types.ts';
 
-export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number };
+export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number; password?: { name: string; value: string } };
 type Data = FormData;
 const text = (d: Data, name: string) => String(d.get(name) ?? '');
 
@@ -43,6 +43,16 @@ export async function signOut() {
   (await cookies()).delete(SESSION_COOKIE);
   redirect('/sign-in');
 }
+
+async function givePassword(name: string, path: string, body: object): Promise<FormState> {
+  let value = '';
+  const state = await attempt(async () => { value = (await api<{ temporaryPassword: string }>('POST', path, body)).temporaryPassword; });
+  return state.error ? state : { ...state, password: { name, value } };
+}
+export async function createAccount(_: FormState, d: Data) { return givePassword(text(d, 'fullName'), 'users', { username: text(d, 'username'), fullName: text(d, 'fullName'), systemAdministrator: d.has('systemAdministrator') }); }
+/** Both give a new temporary password, so they share one form and the password stays visible after the page updates. */
+export async function resetOrReactivate(_: FormState, d: Data) { return givePassword(text(d, 'name'), `users/${text(d, 'userId')}/${text(d, 'active') === 'yes' ? 'password-reset' : 'reactivation'}`, { reason: text(d, 'reason') }); }
+export async function deactivateAccount(_: FormState, d: Data) { return attempt(() => api('POST', `users/${text(d, 'userId')}/deactivation`, { reason: text(d, 'reason') })); }
 
 const files = (d: Data) => d.getAll('fileIds').map(String);
 const typedText = (source: string, pictures: PictureFile[]) => { try { return parseText(source, pictures); } catch (e) { if (e instanceof TextError) throw new Refusal(e.message.replace(/\.$/, '')); throw e; } };

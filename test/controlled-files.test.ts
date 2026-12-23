@@ -39,6 +39,12 @@ describe('stored files', () => {
   test('FIL-1: CAD files are scanned like all others', async () => { await expect(upload('a.step', eicar, true)).rejects.toMatchObject({ rule: 'FIL-2' }); });
 });
 
+test('FIL-1: an approver reads that a file was not checked for malware', async () => {
+  const { id } = await new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, 'off')).upload(w.who.author, { name: 'b.pdf', description: 'A file', origin: 'Test' }, pdf('unchecked'));
+  const { revisionId } = await run((tx) => design.outputs.create(tx, { productItemId, partItemId: null, title: 'Unchecked', documentNumber: 'D-77', documentRevision: 'A', documentLocation: '', drawing: { fileId: id, cadFileIds: [], madeFromCad: false } }));
+  expect((await w.view(await w.pack([revisionId]))).entries[0]!.facts).toMatchObject([{ value: expect.stringMatching(/Not checked for malware$/) }]);
+});
+
 describe('DES-3: drawings with their CAD files', () => {
   const content = (over: Partial<DesignOutput> = {}): DesignOutput => ({ productItemId, partItemId: null, title: 'Clip', documentNumber: 'D-1', documentRevision: 'A', documentLocation: '', ...over });
   const create = (over: Partial<DesignOutput> = {}) => run((tx) => design.outputs.create(tx, content(over)));
@@ -59,6 +65,7 @@ describe('DES-3: drawings with their CAD files', () => {
     await edit(o.revisionId, { drawing: { fileId: drawing, cadFileIds: [cad], madeFromCad: true } });
     expect(await problems(id)).toEqual([]);
     const facts = (await w.view(id)).entries[0]!.facts; // The approver sees exactly which files are approved.
+    expect(facts.every((f) => !f.value.includes('malware'))).toBe(true);
     expect(facts.map((f) => f.label).sort()).toEqual(['CAD file', 'Drawing file']); expect(facts.every((f) => /SHA-256 [0-9a-f]{64}$/.test(f.value))).toBe(true);
     await w.releaseAll(id);
 
