@@ -35,7 +35,7 @@ const name = `qms-evidence-${commit.slice(0, 12)}.html`, html = page(e, [
   ['Tests started', started.toISOString()], ['Tests ended', new Date().toISOString()],
   ...(process.env.GITHUB_RUN_ID ? [['Run by', `GitHub Actions, ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`] as [string, string]] : []),
   ['Operating system', `${process.platform} ${release()} ${arch()}`], ['Node.js', process.version], ['PostgreSQL of the tests', embedded.split('-')[0]!], ['Chrome', version(chrome, '--version')],
-  ['ClamAV', version(process.env.CLAMD, '--version')], ['Object storage of the tests', version(process.env.VERSITYGW, '--version')], ['pg_dump', version(process.env.PG_TOOLS ? `${process.env.PG_TOOLS}/pg_dump` : 'pg_dump', '--version')],
+  ['ClamAV', version(process.env.CLAMD, '--version')], ['Object storage of the tests', `Versity S3 Gateway, ${version(process.env.VERSITYGW, '--version').replace(/\s+/g, ' ')}, SHA-256 of the program ${process.env.VERSITYGW ? sha256(readFileSync(process.env.VERSITYGW)) : 'unknown'}`], ['pg_dump', version(process.env.PG_TOOLS ? `${process.env.PG_TOOLS}/pg_dump` : 'pg_dump', '--version')],
 ]);
 writeFileSync(join(out, name), html);
 console.log(`\nevidence/${name}\nSHA-256: ${sha256(html)}`);
