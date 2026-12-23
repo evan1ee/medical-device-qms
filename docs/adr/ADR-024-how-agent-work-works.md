@@ -109,7 +109,7 @@ The owner reviewed and accepted these before part 4.
 
 ## Details added while building part 4
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before Step 6.
 
 - **A check covers one product and starts from the traceability page.** All its records are ticked beforehand, in their newest revision. The person can leave some out.
 - **The agent also gets the links,** with their state and rationale, and which tests exist with their outcome and approval. It gets no measured values, ratings or acceptability results.
