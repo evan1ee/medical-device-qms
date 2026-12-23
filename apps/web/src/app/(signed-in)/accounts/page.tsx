@@ -22,7 +22,7 @@ export default async function Accounts() {
         <p className="soft">One person has one account for good. If someone returns, reactivate the old one.</p>
         <ActionForm action={createAccount} submit="Create account">
           <div className="field"><label htmlFor="fullName">Full name *</label><input id="fullName" name="fullName" required aria-describedby="fullName-help" /><small id="fullName-help">It appears beside every signature and cannot be changed later.</small></div>
-          <div className="field"><label htmlFor="username">Username *</label><input id="username" name="username" required aria-describedby="username-help" autoComplete="off" /><small id="username-help">3 to 50 letters, digits, dots, hyphens or underscores.</small></div>
+          <div className="field"><label htmlFor="username">Username *</label><input id="username" name="username" spellCheck={false} autoCapitalize="none" required aria-describedby="username-help" autoComplete="off" /><small id="username-help">3 to 50 letters, digits, dots, hyphens or underscores.</small></div>
           <label className="check"><input type="checkbox" name="systemAdministrator" /> IT Admin: manages accounts</label>
         </ActionForm>
       </section>

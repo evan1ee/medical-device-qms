@@ -11,6 +11,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: .875rem/1.55 Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 a { color: var(--link); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+h1, h2, h3 { text-wrap: balance; }
+a, button, input, select, textarea, summary, label { touch-action: manipulation; -webkit-tap-highlight-color: color-mix(in srgb, var(--link) 18%, transparent); }
+aside nav, .choices, dialog { overscroll-behavior: contain; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 1em; height: 1em; flex: none; vertical-align: -.125em; }
@@ -35,6 +39,7 @@ main.narrow { max-width: 24rem; padding: 14vh 1rem 2rem; }
 footer { max-width: 72rem; margin: 0 auto; padding: 0 2rem 1.5rem; font-size: .75rem; color: var(--soft); }
 .test { display: flex; justify-content: center; align-items: center; gap: .5rem; margin: 0; padding: .3rem 1rem; font-size: .8125rem; font-weight: 600; color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 9%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--status-warning) 35%, var(--bg)); text-align: center; }
 @media (max-width: 60rem) {
+  html { scroll-padding-top: 4rem; } /* The bar never covers what has the focus. */
   .bar { display: flex; align-items: center; gap: .75rem; position: sticky; top: 0; z-index: 10; padding: .5rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 600; }
   aside { transform: translateX(-100%); visibility: hidden; transition: transform .16s, visibility .16s; width: min(17rem, 85vw); }
   aside.open { transform: none; visibility: visible; }
@@ -198,6 +203,14 @@ ins.line::before { content: 'Added'; font-size: .75rem; color: var(--status-succ
 .document { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem 1.75rem; } .document h4, .document h5 { font-size: 1rem; margin: 1.1rem 0 .3rem; } .document h5 { font-size: .9375rem; }
 .hash { overflow-wrap: anywhere; min-width: 16rem; display: block; font-family: ui-monospace, monospace; }
 .narrow .card { padding: 1.25rem; }
+
+/* Fingers need larger targets. Text of 16px in a field also stops phones from zooming into it. */
+@media (pointer: coarse) {
+  input, textarea, select, .goto input { font-size: 1rem; }
+  aside nav a { padding-block: .5rem; }
+  .tools button, .tools select { min-height: var(--control); }
+  summary, .answers label, .choices label, label.check { padding-block: .35rem; }
+}
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media print { aside, .bar { display: none; } .page { margin-left: 0; } }

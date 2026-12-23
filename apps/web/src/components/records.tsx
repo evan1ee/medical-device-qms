@@ -70,9 +70,9 @@ export function TestFields({ t, names }: { t: Test; names: Lookups }) {
         <div className="scroll"><table className="grid"><thead><Checks t={t} /></thead><tbody>{t.results.map((s, i) => (
           <tr key={i}><td><input name="sample" aria-label={`Name of sample ${i + 1}`} defaultValue={s.sample} /></td>
             {s.entries.map((e, c) => { const at = `${t.checks[c]!.key}, sample ${i + 1}`; return (
-              <td key={c}><input name="value" inputMode="decimal" placeholder="Value" aria-label={`Value of ${at}`} defaultValue={e.value ?? ''} />
+              <td key={c}><input name="value" inputMode="decimal" placeholder="Value…" aria-label={`Value of ${at}`} defaultValue={e.value ?? ''} />
                 <select name="result" aria-label={`Result of ${at}`} defaultValue={e.result}>{results.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select>
-                <input name="observation" placeholder="Observation" aria-label={`Observation of ${at}`} defaultValue={e.observation} /></td>); })}</tr>))}</tbody></table></div>
+                <input name="observation" placeholder="Observation…" aria-label={`Observation of ${at}`} defaultValue={e.observation} /></td>); })}</tr>))}</tbody></table></div>
       </fieldset>
       <div className="field"><label htmlFor="notes">Notes</label><textarea id="notes" name="notes" rows={2} defaultValue={t.notes} /></div>
       <FileChoice ids={t.fileIds} names={names} />
@@ -120,7 +120,7 @@ export function ReviewFields({ r, names, people, items }: Shared & { r?: Review;
       <div className="field"><label htmlFor="scope">Scope</label><textarea id="scope" name="scope" rows={2} defaultValue={r?.scope} /></div>
       <fieldset><legend>Reviewed records</legend><div className="choices">{[...older, ...options].map((o) => <label key={o.id}><input type="checkbox" name="reviewedRevisionIds" value={o.id} defaultChecked={chosen.has(o.id)} /> {o.text}</label>)}</div></fieldset>
       <fieldset className="rows"><legend>Participants</legend><table><tbody>
-        {[...(r?.participants ?? []), ...Array.from({ length: 3 }, () => ({ userId: '', role: '' }))].map((p, i) => <tr key={i}><td><Who name="participant" value={p.userId} title={`Participant ${i + 1}`} /></td><td><input name="role" placeholder="Role in this review" aria-label={`Role ${i + 1}`} defaultValue={p.role} /></td></tr>)}
+        {[...(r?.participants ?? []), ...Array.from({ length: 3 }, () => ({ userId: '', role: '' }))].map((p, i) => <tr key={i}><td><Who name="participant" value={p.userId} title={`Participant ${i + 1}`} /></td><td><input name="role" placeholder="Role in this review…" aria-label={`Role ${i + 1}`} defaultValue={p.role} /></td></tr>)}
       </tbody></table><small>Every participant signs. At least one must not have written any of the reviewed records. Save to get more rows.</small></fieldset>
       <div className="field"><label htmlFor="guests">Guests without an account</label><input id="guests" name="guests" defaultValue={r?.guests} /></div>
       <div className="field"><label htmlFor="decisions">Decisions</label><textarea id="decisions" name="decisions" rows={3} defaultValue={r?.decisions} /></div>

@@ -15,7 +15,7 @@ export default async function NewRecord({ params }: { params: Promise<{ kind: st
       <h1>New {lower(kind.one)}</h1>
       <section>
         <p className="soft">This creates a draft. You can save it incomplete and finish it later.{kind.fields.some((f) => f.later) && ' More fields appear once the draft exists.'}</p>
-        <ActionForm action={createRecord} submit="Create draft" hidden={{ recordKind: kind.slug }}><Fields kind={kind} names={await lookups()} /></ActionForm>
+        <ActionForm action={createRecord} submit="Create draft" keep hidden={{ recordKind: kind.slug }}><Fields kind={kind} names={await lookups()} /></ActionForm>
       </section>
     </>
   );

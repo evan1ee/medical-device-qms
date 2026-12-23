@@ -32,7 +32,7 @@ export async function RequestFields({ revisionId, questions: q, request: r, test
       <div className="field"><label htmlFor="plannedOn">Planned completion</label><input id="plannedOn" name="plannedOn" type="date" defaultValue={r?.plannedOn ?? ''} /></div>
       <AffectedFields request={r} />
       <h2>Classification</h2>
-      <p className="soft">The answers set the lowest path. Choose "Not sure" rather than guess.</p>
+      <p className="soft">The answers set the lowest path. Choose “Not sure” rather than guess.</p>
       <Question name="settings" text={q.settings} answer={answers?.settings} /><Question name="administrative" text={q.administrative} answer={answers?.administrative} />
       {q.major.map((text, i) => <Question key={i} name={`major-${i}`} text={text} answer={answers?.major[i]} />)}
       <div className="field"><label htmlFor="answersReason">Reason for these answers</label><textarea id="answersReason" name="answersReason" rows={2} defaultValue={r?.answersReason} /></div>

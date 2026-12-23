@@ -169,7 +169,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           <h2>Draft PDFs</h2>
           <p>Made from the records as they are now, for reading and discussion. They are marked as drafts and prove nothing. Signed PDFs come only from released packages.</p>
           {pdfs.length > 0 && <div className="scroll"><table><thead><tr><th>Document</th><th>Draft</th><th>Made</th></tr></thead><tbody>{pdfs.map((p) => <tr key={p.id}><td><a href={`/pdfs/changes/${p.id}`} target="_blank">{draftNames[p.kind]}</a></td><td>{p.number}</td><td>{p.madeByName}, {time(p.madeAt)}</td></tr>)}</tbody></table></div>}
-          <ActionForm action={makeDraftPdf} submit="Make draft PDF" quiet keep hidden={hidden}><div className="field"><label htmlFor="pdf-kind">Document</label><select id="pdf-kind" name="kind">{Object.entries(draftNames).filter(([k]) => k !== 'assessment' || assessment.applies).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div></ActionForm>
+          <ActionForm action={makeDraftPdf} submit="Make draft PDF" quiet keep warn={false} hidden={hidden}><div className="field"><label htmlFor="pdf-kind">Document</label><select id="pdf-kind" name="kind">{Object.entries(draftNames).filter(([k]) => k !== 'assessment' || assessment.applies).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div></ActionForm>
         </section>
       )}
       {r.decisions.length > 0 && (
