@@ -10,7 +10,7 @@ import { cancelTask, endAgentKey, issueTask, submitAnswer } from '../../../actio
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [t, audit] = await Promise.all([get<AgentTask>(`agent-tasks/${id}`), get<AuditEntry[]>(`audit/agent_task/${id}`)]), { snapshot: c, proposal: p } = t, a = c.firstAssessment, hidden = { taskId: t.id };
+  const [t, audit] = await Promise.all([get<AgentTask>(`agent-tasks/${id}`), get<AuditEntry[]>(`audit/agent_task/${id}`)]), { snapshot: c, proposal: p } = t, a = c.firstAssessment, check = t.type === 'check_traceability', hidden = { taskId: t.id };
   const link = (key: string) => { const r = t.records.find((x) => x.key === key); return r ? <Link href={`/items/${r.itemId}`}>{key}</Link> : key; };
   const contents = (
     <dl>
@@ -21,8 +21,9 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
       {c.answers.map((a, i) => <div key={i}><dt>Answer to: {a.question}</dt><dd>{a.answer}</dd></div>)}
       <div><dt>Instructions {c.instructions.id}, revision {c.instructions.revision}</dt><dd>{c.instructions.text}</dd></div>
       {c.records.map((r) => <div key={r.id}><dt>{r.kind} {link(r.id)}, revision {r.revision} ({label(r.status).toLowerCase()}){t.records.some((x) => x.key === r.id && x.changed) && <><br /><span className="badge outdated">Changed since</span></>}</dt><dd>{namedFields(r.kind, r.content).map((f) => `${f.label}: ${f.value || '(empty)'}`).join('\n')}</dd></div>)}
-      {c.links && c.links.length > 0 && <div><dt>How they are connected</dt><dd>{c.links.map((l) => `${l.from} ${l.relation} ${l.to}`).join('\n')}</dd></div>}
-      <div><dt>May suggest</dt><dd>{a ? <>That one of these may also change: {c.mayRevise.join(', ') || 'none'}</> : <>New design inputs{c.mayRevise.length > 0 && <>, and changes to {c.mayRevise.join(', ')}</>}</>}</dd></div>
+      {c.links && c.links.length > 0 && <div><dt>How they are connected</dt><dd>{c.links.map((l) => `${l.from} ${l.relation} ${l.to}${l.state ? ` (${l.state})` : ''}${l.rationale ? `: ${l.rationale}` : ''}`).join('\n')}</dd></div>}
+      {c.knownGaps && c.knownGaps.length > 0 && <div><dt>Already decided</dt><dd>{c.knownGaps.map((g) => `${g.records.join(', ')}: ${g.gap} (${g.decision}: ${g.reason})`).join('\n')}</dd></div>}
+      <div><dt>May suggest</dt><dd>{check ? 'Possible gaps between these records. It can change nothing.' : a ? <>That one of these may also change: {c.mayRevise.join(', ') || 'none'}</> : <>New design inputs{c.mayRevise.length > 0 && <>, and changes to {c.mayRevise.join(', ')}</>}</>}</dd></div>
     </dl>
   );
   return (
@@ -75,9 +76,10 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <div><dt>{p.receivedVia === 'mcp' ? 'Sent directly by' : 'Brought in by'}</dt><dd>{p.receivedByName}, {time(p.receivedAt)}</dd></div>
             {p.extraSources.length > 0 && <div><dt>Used besides the task</dt><dd>{p.extraSources.join('\n')}</dd></div>}
           </dl>
-          {t.suggestions.length > 0 && <div className="scroll"><table><thead><tr><th>Suggestion</th><th>For</th><th>{a ? 'What may change' : 'Requirement'}</th><th>Status</th></tr></thead><tbody>{t.suggestions.map((s) => (
+          {t.suggestions.length > 0 && <div className="scroll"><table><thead><tr><th>Suggestion</th><th>For</th><th>{check ? 'What is missing or does not fit' : a ? 'What may change' : 'Requirement'}</th><th>Status</th></tr></thead><tbody>{t.suggestions.map((s) => (
             <tr key={s.number}><td><Link href={`/ai-tasks/${t.id}/${s.number}`}>Suggestion {s.number}</Link></td><td>{s.target ? link(s.target) : s.decision?.itemId ? <Link href={`/items/${s.decision.itemId}`}>New design input</Link> : 'New design input'}</td><td>{summaryOf(s)}</td>
-              <td>{s.decision ? <TaskBadge code={s.decision.decision} /> : <>Open{s.outdated.length > 0 && <> <span className="badge outdated">Outdated</span></>}{s.unsourced && <> <span className="badge rejected">No source</span></>}</>}</td></tr>))}</tbody></table></div>}
+              <td>{s.decision ? <TaskBadge code={check && s.decision.decision !== 'rejected' ? (s.solution ? 'solved' : 'gap') : s.decision.decision} /> : <>Open{s.outdated.length > 0 && <> <span className="badge outdated">Outdated</span></>}{s.unsourced && <> <span className="badge rejected">No source</span></>}</>}</td></tr>))}</tbody></table></div>}
+          {check && t.suggestions.length === 0 && <p>The assistant reported no gap. This does not show that there is none.</p>}
           {p.openQuestions.length > 0 && <><h3 className="after">Questions from the assistant</h3><ul>{p.openQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul></>}
         </section>
       )}

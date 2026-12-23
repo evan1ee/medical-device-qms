@@ -17,7 +17,7 @@ const rating = (when: 'initial' | 'residual', text: string): Field[] => [
 const oneLine = 'One level per line, from lowest to highest. Describe each so two people would choose the same one.';
 
 /** What an AI task can be for. */
-export const taskTypes: [value: string, text: string][] = [['draft_design_inputs', 'Draft design inputs'], ['propose_change_impacts', 'Further impacts of a change']];
+export const taskTypes: [value: string, text: string][] = [['draft_design_inputs', 'Draft design inputs'], ['propose_change_impacts', 'Further impacts of a change'], ['check_traceability', 'Check traceability']];
 /** How each record type is shown. The rules live in the API. */
 export const kinds: Kind[] = [
   { slug: 'products', type: 'product.product', group: 'Product', one: 'Product', many: 'Products', title: 'name', fields: [
@@ -101,11 +101,13 @@ export const kinds: Kind[] = [
     { name: 'text', label: 'Instructions', input: 'long', required: true, help: 'What makes a good result in this company. The system always adds its own rules, such as never inventing a value and naming every source.' }] },
 ];
 export const settings = ['classification-questions', 'document-templates', 'task-instructions'];
-/** What an agent may suggest for a design input. The product comes from the task. */
 /** What accepting a possible impact writes into the Change Plan. */
 export const suggestedImpact: Kind = { slug: '', type: '', group: 'AI', one: 'Possible impact', many: '', title: 'note', fields: [
   { name: 'decision', label: 'Decision', input: 'choice', options: [['changes', 'Will change'], ['stays', 'Not affected']] },
   { name: 'note', label: 'What will change, or why it is not affected', input: 'long', required: true }] };
+/** What accepting a possible gap writes onto the list of gaps. */
+export const suggestedGap: Kind = { slug: '', type: '', group: 'AI', one: 'Possible gap', many: '', title: 'gap', fields: [{ name: 'gap', label: 'What is missing or does not fit', input: 'long', required: true }] };
+/** What an agent may suggest for a design input. The product comes from the task. */
 export const suggestedInput: Kind = { ...kinds.find((k) => k.slug === 'design-inputs')!, fields: kinds.find((k) => k.slug === 'design-inputs')!.fields.filter((f) => f.name !== 'productItemId') };
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
@@ -122,5 +124,5 @@ export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : 
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const recordNames: Record<string, string> = { 'verification.test': 'Test', 'verification.deviation': 'Deviation', 'design.review': 'Design review' };
 export const recordName = (type: string) => recordNames[type] ?? type;
-export const suggestedKind = (taskType: string): Kind => (taskType === 'propose_change_impacts' ? suggestedImpact : suggestedInput);
+export const suggestedKind = (taskType: string): Kind => ({ propose_change_impacts: suggestedImpact, check_traceability: suggestedGap }[taskType] ?? suggestedInput);
 export const taskTitle = (taskType: string) => (taskTypes.find(([v]) => v === taskType)?.[1] ?? taskType).toLowerCase();

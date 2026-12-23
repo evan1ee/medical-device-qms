@@ -18,7 +18,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 5, agent work.** Parts 1 to 3 are built: task instructions, tasks with frozen content, file handoff, review of suggestions for design inputs, declared AI help, the mark for personal data, the MCP connection with a key per task, and change impacts after a person's first assessment. Traceability gaps are not started. Of Steps 2 to 4, only loading real pilot data, releasing one real document and the real replay remain, and all happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+**Current phase: Step 5, agent work.** All four parts are built: task instructions, tasks with frozen content, file handoff, review of suggestions for design inputs, declared AI help, the mark for personal data, the MCP connection with a key per task, change impacts after a person's first assessment, and checks of traceability with a list of gaps. Of Steps 2 to 4, only loading real pilot data, releasing one real document and the real replay remain, and all happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

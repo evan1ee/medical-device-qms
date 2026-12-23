@@ -114,11 +114,14 @@ export type AgentTaskSummary = { id: string; key: string; type: string; status: 
 export type SuggestedDecision = { decision: string; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: string };
 export type Suggestion = {
   number: number; kind: string; target: string | null; targetItemId: string | null; writesTo: string | null; content: Fields; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[];
-  unsourced: boolean; before: Fields | null; now: Fields | null; result: Fields; outdated: string[]; basis: string; blocked: string | null; decision: SuggestedDecision | null;
+  unsourced: boolean; before: Fields | null; now: Fields | null; result: Fields; outdated: string[]; basis: string; blocked: string | null; decision: SuggestedDecision | null; about: { key: string; itemId: string }[]; solution: Solution | null;
 };
+export type Solution = { note: string; byName: string; at: string };
+/** A gap that a person accepted as real. */
+export type Gap = { taskId: string; taskKey: string; suggestion: number; productItemId: string; gap: string; reason: string; about: { key: string; itemId: string }[]; outdated: string[]; byName: string; at: string; solution: Solution | null };
 export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
   snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[];
-    firstAssessment?: { plan: string; requests: { id: string; title: string; description: string; reason: string }[]; decided: { record: string; decision: string; note: string }[] }; links?: { from: string; relation: string; to: string }[] };
+    firstAssessment?: { plan: string; requests: { id: string; title: string; description: string; reason: string }[]; decided: { record: string; decision: string; note: string }[] }; links?: { from: string; relation: string; to: string; state?: string; rationale?: string }[]; knownGaps?: { records: string[]; gap: string; decision: string; reason: string }[] };
   snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[]; issuedByName: string | null; issuedAt: string | null;
   proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedVia: string; receivedByName: string; receivedAt: string } | null; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; suggestions: Suggestion[];
 };

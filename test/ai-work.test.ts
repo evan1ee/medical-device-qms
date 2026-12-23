@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { AgentKeys, AgentTasks, AiHelp, isUnsourced, PersonalData, ProposalRefused, proposalProblems, resulting, type Acceptance, type Proposal, type Snapshot, type Suggestion, type TaskInput } from '@qms/ai-work';
 import { Services } from '@qms/api';
 import { contentHash, type Actor, type Tx } from '@qms/kernel';
@@ -45,7 +45,7 @@ const added = (over: Partial<Suggestion> = {}): Suggestion => ({ kind: 'new_item
 const proposal = async (id: string, suggestions: Suggestion[], over: Partial<Proposal> = {}): Promise<Proposal> => { const { key, snapshotHash } = await view(id); return { task: key, snapshotHash, submissionKey: 'submission-1', agent: 'Example assistant', model: 'example-1', extraSources: [], suggestions, openQuestions: [], ...over }; };
 const submit = async (id: string, suggestions: Suggestion[], over: Partial<Proposal> = {}) => { const p = await proposal(id, suggestions, over); return run((tx) => tasks.submit(tx, id, p, 'file')); };
 const proposed = async (suggestions: Suggestion[], over: Partial<TaskInput> = {}, more: Partial<Proposal> = {}) => { const id = await issued(over); await submit(id, suggestions, more); return id; };
-const accept = async (id: string, number = 1, over: Partial<Acceptance> = {}, actor?: Actor) => { const x = (await view(id)).suggestions[number - 1]!; return run((tx) => tasks.accept(tx, id, number, { content: x.result, basis: x.basis, checkedUnsourced: false, reassessment: '', ...over }), actor); };
+const accept = async (id: string, number = 1, over: Partial<Acceptance> = {}, actor?: Actor) => { const x = (await view(id)).suggestions[number - 1]!; return run((tx) => tasks.accept(tx, id, number, { content: x.result, basis: x.basis, checkedUnsourced: false, reassessment: '', reason: '', ...over }), actor); };
 const revisionFor = async (id: string, key: string, content: Suggestion['content'], about = Object.keys(content)): Promise<Suggestion> => { const base = (await view(id)).snapshot.records.find((r) => r.id === key)!; return { kind: 'revised_item', target: key, baseHash: base.hash, content: { ...base.content, ...content }, claims: [{ about, text: 'From the notes', source: 'notes' }], assumptions: [] }; };
 const itemCount = async () => Number((await w.db.owner.query('select count(*) as n from kernel.item_revisions')).rows[0].n);
 const openContent = (itemId: string) => w.uow.read(async (db) => s.design.inputs.load(db, (await s.items.open(db, itemId))!.id));
@@ -112,9 +112,9 @@ describe('a proposal', () => {
     const before = await itemCount(), id = await proposed([added()]);
     expect(await itemCount()).toBe(before);
     await expect(accept(id, 1, {}, { kind: 'system', name: 'Agent' })).rejects.toThrow(/named person/);
-    const { itemId } = await accept(id), { revisions } = await w.uow.read((db) => s.items.history(db, itemId));
+    const { itemId } = await accept(id), { revisions } = await w.uow.read((db) => s.items.history(db, itemId!));
     expect(revisions).toMatchObject([{ status: 'draft', content: { statement: 'The holder withstands a pull.', lowerLimit: '25', acceptanceCriterion: '', productItemId } }]);
-    expect(await w.uow.read((db) => s.items.authorsOf(db, itemId))).toEqual([w.who.author.id]); // IND-1
+    expect(await w.uow.read((db) => s.items.authorsOf(db, itemId!))).toEqual([w.who.author.id]); // IND-1
     expect(await view(id)).toMatchObject({ status: 'reviewed', suggestions: [{ decision: { decision: 'accepted', byName: w.who.author.name } }] });
     await expect(accept(id)).rejects.toThrow(/already decided/);
   });
@@ -160,7 +160,7 @@ describe('deciding on suggestions', () => {
     await run((tx) => tasks.reject(tx, id, 2, 'Says the same as the first'));
     const v = await view(id);
     expect(v).toMatchObject({ status: 'reviewed', suggestions: [{ content: { lowerLimit: '25' }, decision: { decision: 'edited', content: { lowerLimit: '30' }, byName: w.who.writer.name } }, { decision: { decision: 'rejected', reason: 'Says the same as the first' } }] });
-    const revisionId = (await w.uow.read((db) => s.items.open(db, itemId)))!.id;
+    const revisionId = (await w.uow.read((db) => s.items.open(db, itemId!)))!.id;
     expect(await w.uow.read((db) => help.with(db, [revisionId]))).toMatchObject([{ tool: 'Example assistant, example-1', byName: w.who.writer.name, task: { key: v.key, suggestion: 1, edited: true } }]);
   });
   test('AIW-4: an outdated suggestion needs a reassessment, and keeps the changes made since', async () => {
@@ -338,6 +338,85 @@ describe('the impacts of a change', () => {
     const { hash } = await w.uow.read((db) => s.changes.view(db, request)); await run((tx) => s.changes.decide(tx, request, { decision: 'accepted', path: 'minor', basedOn: hash, reason: 'Same' }), w.who.qual);
     await expect(accept(id, 1)).rejects.toMatchObject({ rule: 'CHG-9' });
     await savePlan([own()]); await accept(id, 1);
+  });
+});
+
+describe('a check of traceability', () => {
+  type Made = { itemId: string; revisionId: string; key: string };
+  let holder: Made, wish: Made, tube: Made, stop: Made, linkId: string;
+  const link = async (from: Made, to: Made, rationale = 'It says the same') => { const { contentHash: upstreamHash } = await w.uow.read((db) => s.items.revision(db, to.revisionId)); return run((tx) => s.trace.link(tx, { type: 'derived_from', dependentRevisionId: from.revisionId, upstreamRevisionId: to.revisionId, upstreamHash, rationale })); };
+  const all = () => [wish, tube, stop].map((r) => r.revisionId);
+  const makeCheck = (over: Partial<TaskInput> = {}) => make({ type: 'check_traceability', productItemId: holder.itemId, goal: 'Look for gaps', notes: '', readRevisionIds: all(), ...over });
+  const issuedCheck = async (over: Partial<TaskInput> = {}) => { const id = await makeCheck(over); await issue(id); return id; };
+  const gap = async (id: string, key: string, over: Partial<Suggestion> = {}): Promise<Suggestion> => ({ kind: 'possible_gap', target: key, baseHash: (await view(id)).snapshot.records.find((r) => r.id === key)!.hash, content: { gap: 'No design input covers this need' }, claims: [{ about: ['gap'], text: 'No link names it', source: key }], assumptions: [], ...over });
+  const checked = async (...suggestions: Partial<Suggestion>[]) => { const id = await issuedCheck(); await submit(id, await Promise.all(suggestions.map((x) => gap(id, x.target ?? wish.key, x)))); return id; };
+  const gapsOf = async (id: string) => (await w.uow.read((db) => tasks.gaps(db))).filter((g) => g.taskId === id);
+  const editNeed = async (statement: string) => { const { contentHash: h } = await w.uow.read((db) => s.items.revision(db, wish.revisionId)); await run(async (tx) => s.design.userNeeds.edit(tx, wish.revisionId, { ...(await s.design.userNeeds.load(tx.db, wish.revisionId)), statement }, h)); };
+
+  beforeAll(async () => { const t = await run((tx) => tasks.createInstructions(tx, { taskType: 'check_traceability', text: 'Look at needs first.' })); await release('settings', t.revisionId); });
+  beforeEach(async () => {
+    holder = await run((tx) => s.product.products.create(tx, { name: 'Second holder', description: '' }));
+    wish = await run((tx) => s.design.userNeeds.create(tx, { productItemId: holder.itemId, statement: 'It opens with one hand.', source: 'Interview 4' }));
+    tube = await run((tx) => s.design.inputs.create(tx, { productItemId: holder.itemId, statement: 'It holds the tube.', otherSource: '', acceptanceCriterion: '', lowerLimit: null, upperLimit: null, unit: '' }));
+    stop = await run((tx) => s.risk.controls.create(tx, { productItemId: holder.itemId, description: 'A stop', type: 'design', newHazards: 'none', newHazardsAssessment: 'None' }));
+    linkId = await link(tube, stop);
+  });
+
+  test('AIW-3: the agent gets the links with their state, and learns only the kind of a record that was left out', async () => {
+    const { snapshot } = await view(await makeCheck());
+    expect(snapshot).toMatchObject({ product: holder.key, knownGaps: [], links: [{ from: tube.key, relation: 'is derived from', to: stop.key, state: 'confirmed by a person', rationale: 'It says the same' }] });
+    expect(snapshot.mayRevise).toEqual([holder.key, wish.key, tube.key, stop.key]);
+    await run((tx) => personal.mark(tx, stop.itemId)); await expect(makeCheck()).rejects.toMatchObject({ rule: 'AIW-7' });
+    const without = JSON.stringify((await view(await makeCheck({ readRevisionIds: [tube.revisionId] }))).snapshot); expect(without).toContain('a risk control outside this task'); expect(without).not.toContain(stop.key); expect(without).not.toContain('It says the same');
+    const upstreamOnly = await run((tx) => s.design.inputs.create(tx, { productItemId: holder.itemId, statement: 'Secret text', otherSource: '', acceptanceCriterion: '', lowerLimit: null, upperLimit: null, unit: '' })); await link(upstreamOnly, wish, 'Secret reason');
+    const other = await view(await makeCheck({ readRevisionIds: [wish.revisionId] })); expect(other.snapshot.links).toEqual([{ from: 'a design input outside this task', relation: 'is derived from', to: wish.key }]);
+    await expect(makeCheck({ readRevisionIds: [] })).rejects.toThrow(/choose the records/); await expect(makeCheck({ readRevisionIds: [need.revisionId] })).rejects.toThrow(/another product/); await expect(makeCheck({ reviseRevisionIds: [tube.revisionId] })).rejects.toThrow(/cannot change a record/);
+  });
+  test('it is not issued if a link changed after it was made', async () => {
+    const id = await makeCheck(); await run((tx) => s.trace.unlink(tx, linkId, 'Wrong'));
+    await expect(issue(id)).rejects.toThrow(new RegExp(`the links of ${tube.key}.* changed after`));
+  });
+  test('finding nothing is a valid answer', async () => {
+    const id = await checked(); expect(await view(id)).toMatchObject({ status: 'reviewed', suggestions: [] });
+    await expect(submit(await issued(), [])).rejects.toThrow(/refused/); // Not for the other kinds.
+  });
+  test('an agent can only report gaps, at records of the task, with a reason', async () => {
+    const id = await issuedCheck(), good = await gap(id, wish.key), problemsOf = async (x: Suggestion) => submit(id, [x]).then(() => [], (e: ProposalRefused) => e.problems.map((p) => p.message));
+    expect(await problemsOf({ ...good, target: need.key })).toEqual([expect.stringMatching(/does not ask about/)]); expect(await problemsOf({ ...good, claims: [] })).toEqual([expect.stringMatching(/why this is a gap/)]);
+    expect(await problemsOf(added())).toEqual([expect.stringMatching(/no suggestion of the kind new_item/)]); expect(await problemsOf({ ...good, baseHash: 'x' })).toEqual([expect.stringMatching(/base hash/)]);
+    await submit(id, [good, { ...good, content: { gap: 'Another one at the same record' } }]); expect((await view(id)).suggestions).toHaveLength(2);
+  });
+  test('AIW-1: each possible gap needs a decision with a reason, and none changes a record', async () => {
+    const id = await checked({}, { target: tube.key, claims: [{ about: ['gap'], text: 'The stop is no source for this', source: stop.key }] }, {}), state = async () => (await w.db.owner.query('select id, content_hash, status from kernel.item_revisions order by id')).rows, before = await state();
+    await expect(accept(id, 1)).rejects.toThrow(/why this is a gap/); await expect(accept(id, 1, { reason: 'x', content: { gap: ' ' } })).rejects.toThrow(/what is missing/); await expect(run((tx) => tasks.reject(tx, id, 3, ''))).rejects.toThrow(/reason/);
+    await accept(id, 1, { reason: 'We forgot it' }); await accept(id, 2, { reason: 'The need is missing', content: { gap: 'Link the user need' } }, w.who.writer); await run((tx) => tasks.reject(tx, id, 3, 'The same as the first'));
+    expect(await state()).toEqual(before); expect((await view(id)).status).toBe('reviewed');
+    expect(await gapsOf(id)).toMatchObject([{ suggestion: 1, gap: 'No design input covers this need', reason: 'We forgot it', about: [{ key: wish.key }], solution: null }, { suggestion: 2, gap: 'Link the user need', about: [{ key: tube.key }, { key: stop.key }] }]);
+    const open = await checked({}); for (const [reason, revision] of [['', null], ['x', wish]] as const) await expect(w.db.owner.query(`insert into ai_work.decisions (task_id, suggestion, decision, reason, reassessment, checked_unsourced, content, item_id, revision_id, decided_by, decided_by_name) values ($1, 1, 'accepted', $2, '', true, '{}', $3, $4, $5, 'x')`, [open, reason, revision?.itemId ?? null, revision?.revisionId ?? null, w.who.author.id])).rejects.toThrow(/decided with a reason and changes no record/);
+  });
+  test('AIW-4, TRC-3: it is outdated when a link was added meanwhile, and the agent cannot add or clear one', async () => {
+    const id = await checked({}, { target: stop.key }); await link(tube, wish);
+    expect((await view(id)).suggestions.map((x) => x.outdated)).toEqual([[`the links of ${wish.key}`], []]);
+    await expect(accept(id, 1, { reason: 'x' })).rejects.toThrow(/say why the suggestion still fits/); await accept(id, 1, { reason: 'x', reassessment: 'The link is not enough' });
+    const direct = await issuedCheck(), { key: made } = await run((tx) => keys.make(tx, direct)), agent = (await w.uow.read((db) => keys.agent(db, made)))!.actor;
+    for (const attempt of [(tx: Tx) => s.trace.unlink(tx, linkId, 'x'), (tx: Tx) => tasks.solve(tx, id, 1, 'x'), (tx: Tx) => s.trace.assess(tx, { linkId, upstreamRevisionId: stop.revisionId, rationale: 'x' })]) await expect(run(attempt, agent)).rejects.toThrow(/agent|named person/);
+  });
+  test('a real gap stays on the list until a person says how it was solved', async () => {
+    const id = await checked({}, {}); await accept(id, 1, { reason: 'We forgot it' }); await run((tx) => tasks.reject(tx, id, 2, 'Not one'));
+    await link(tube, wish); expect(await gapsOf(id)).toMatchObject([{ outdated: [`the links of ${wish.key}`], solution: null }]); // A change does not close it.
+    await expect(run((tx) => tasks.solve(tx, id, 1, ' '))).rejects.toThrow(/how the gap was solved/); await expect(run((tx) => tasks.solve(tx, id, 2, 'x'))).rejects.toThrow(/not a gap on the list/);
+    await run((tx) => tasks.solve(tx, id, 1, 'Linked to the input'), w.who.writer); expect(await gapsOf(id)).toMatchObject([{ solution: { note: 'Linked to the input', byName: w.who.writer.name } }]);
+    await expect(run((tx) => tasks.solve(tx, id, 1, 'Again'))).rejects.toThrow(/already/); await expect(w.db.app.query('delete from ai_work.gap_solutions where task_id = $1', [id])).rejects.toThrow(/permission|permanent/);
+    await expect(w.db.owner.query(`insert into ai_work.gap_solutions (task_id, suggestion, note, solved_by, solved_by_name) values ($1, 2, 'x', $2, 'x')`, [id, w.who.author.id])).rejects.toThrow(/only an accepted gap/);
+  });
+  test('the next check knows open gaps, and rejected ones until something changes', async () => {
+    const id = await checked({}, { target: stop.key, content: { gap: 'The stop has no test' } }), known = async (over: Partial<TaskInput> = {}) => (await view(await makeCheck(over))).snapshot.knownGaps!.map((g) => [g.records, g.decision, g.reason]);
+    expect(await known()).toEqual([]); await accept(id, 1, { reason: 'We forgot it' }); await run((tx) => tasks.reject(tx, id, 2, 'Tested with the holder'));
+    expect(await known()).toEqual([[[wish.key], 'open gap', 'We forgot it'], [[stop.key], 'no gap', 'Tested with the holder']]);
+    expect(await known({ readRevisionIds: [stop.revisionId] })).toEqual([[[stop.key], 'no gap', 'Tested with the holder']]); // Nothing about a record that was left out.
+    await run((tx) => s.trace.unlink(tx, linkId, 'Wrong')); await editNeed('It opens and closes with one hand.');
+    expect(await known()).toEqual([[[wish.key], 'open gap', 'We forgot it']]);
+    await run((tx) => tasks.solve(tx, id, 1, 'Done')); expect(await known()).toEqual([]);
   });
 });
 

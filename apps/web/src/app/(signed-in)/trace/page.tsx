@@ -1,13 +1,18 @@
 import Link from 'next/link';
+import { ActionForm } from '../../../components/action-form.tsx';
+import { TaskBadge } from '../../../components/ai-work.tsx';
 import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
-import type { Link as TraceLink, Listed } from '../../../lib/types.ts';
+import { time } from '../../../lib/kinds.ts';
+import type { AgentTaskSummary, Gap, Link as TraceLink, Listed } from '../../../lib/types.ts';
+import { solveGap } from '../../actions.ts';
 
 type Coverage = { itemId: string; testId: string; key: string; outcome: string; signed: boolean; approved: boolean; usable: boolean; testedHash: string };
 
 /** User needs, the design inputs derived from them, the design outputs that fulfill those and the tests. */
 export default async function Traceability() {
-  const [coverage, needs, inputs, outputs, links] = await Promise.all([get<Coverage[]>('verification-coverage'), get<Listed[]>('user-needs'), get<Listed[]>('design-inputs'), get<Listed[]>('design-outputs'), get<TraceLink[]>('links')]);
+  const [coverage, needs, inputs, outputs, links, gaps, products, tasks] = await Promise.all([get<Coverage[]>('verification-coverage'), get<Listed[]>('user-needs'), get<Listed[]>('design-inputs'), get<Listed[]>('design-outputs'), get<TraceLink[]>('links'), get<Gap[]>('traceability-gaps'), get<Listed[]>('products'), get<AgentTaskSummary[]>('agent-tasks')]);
+  const open = gaps.filter((g) => !g.solution), solved = gaps.filter((g) => g.solution), checks = tasks.filter((t) => t.type === 'check_traceability' && !['reviewed', 'cancelled'].includes(t.status)), nameOf = (id: string) => { const p = products.find((x) => x.item.id === id); return p && `${p.item.key} ${String((p.open ?? p.released)!.content.name)}`; };
   // The newest revision of each item decides: its open draft, or else its release.
   const newest = new Set([...inputs, ...outputs].map((r) => (r.open ?? r.released)!.id));
   const using = (itemId: string) => links.filter((l) => l.upstreamItemId === itemId && newest.has(l.dependentRevisionId));
@@ -37,6 +42,20 @@ export default async function Traceability() {
           </tbody>
         </table>
         {needs.length + inputs.length === 0 && <p className="soft">Nothing to show yet.</p>}
+      </section>
+      <section id="gaps">
+        <h2>Open gaps</h2>
+        {open.length === 0 ? <p className="soft">None on the list. This does not show that there are none.</p> : (
+          <div className="scroll"><table><thead><tr><th>Product</th><th>Records</th><th>Gap</th><th>Decided</th><th>Status</th></tr></thead><tbody>{open.map((g) => (
+            <tr key={`${g.taskId}-${g.suggestion}`}><td>{nameOf(g.productItemId)}</td><td>{g.about.map((r) => <div key={r.key} style={{ whiteSpace: 'nowrap' }}><Link href={`/items/${r.itemId}`}>{r.key}</Link></div>)}</td><td className="wrap">{g.gap}<br /><small>Why: {g.reason}</small></td><td><Link href={`/ai-tasks/${g.taskId}/${g.suggestion}`}>{g.taskKey}, suggestion {g.suggestion}</Link><br /><small>{g.byName}, {time(g.at)}</small></td>
+              <td>{g.outdated.length > 0 && <p><span className="badge outdated">Changed since</span> <small>{g.outdated.join(', ')}</small></p>}<details><summary>Mark as solved</summary><ActionForm action={solveGap} submit="Mark as solved" quiet hidden={{ taskId: g.taskId, number: String(g.suggestion) }}><div className="field"><label htmlFor={`note-${g.taskId}-${g.suggestion}`}>How it was solved *</label><textarea id={`note-${g.taskId}-${g.suggestion}`} name="note" rows={2} required /></div></ActionForm></details></td></tr>))}</tbody></table></div>)}
+        {solved.length > 0 && <details className="after"><summary>Solved gaps ({solved.length})</summary><ul>{solved.map((g) => <li key={`${g.taskId}-${g.suggestion}`}><Link href={`/ai-tasks/${g.taskId}/${g.suggestion}`}>{g.about.map((r) => r.key).join(', ')}</Link>: {g.gap} <span className="soft">Solved by {g.solution!.byName}, {time(g.solution!.at)}: {g.solution!.note}</span></li>)}</ul></details>}
+      </section>
+      <section>
+        <h2>Look for gaps with an AI assistant</h2>
+        <p className="soft">It compares the records of one product and their links. You decide on each possible gap. No record changes.</p>
+        {checks.length > 0 && <ul>{checks.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> <TaskBadge code={t.status} />{t.suggestions > 0 && ` ${t.decided} of ${t.suggestions} decided`}</li>)}</ul>}
+        {products.length === 0 ? <p>There is no product yet.</p> : <form action="/ai-tasks/new"><div className="field"><label htmlFor="check">Product</label><select id="check" name="check" required defaultValue={products.length === 1 ? products[0]!.item.id : ''}><option value="">Choose…</option>{products.map((p) => <option key={p.item.id} value={p.item.id}>{nameOf(p.item.id)}</option>)}</select></div><button className="quiet">Ask an AI assistant</button></form>}
       </section>
     </>
   );

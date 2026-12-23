@@ -6,18 +6,19 @@ import type { AgentTask, Listed, PlanView, Revision } from '../../../../lib/type
 import { createTask } from '../../../actions.ts';
 
 /** First the product, then the records of that product. */
-export default async function NewTask({ searchParams }: { searchParams: Promise<{ product?: string; from?: string; change?: string }> }) {
-  const { product, from, change } = await searchParams;
+export default async function NewTask({ searchParams }: { searchParams: Promise<{ product?: string; from?: string; change?: string; check?: string }> }) {
+  const { product, from, change, check } = await searchParams;
   const [instructions, products, earlier] = await Promise.all([get<Listed[]>('task-instructions'), get<Listed[]>('products'), from ? get<AgentTask>(`agent-tasks/${encodeURIComponent(from)}`) : null]);
-  const changeRequestId = earlier?.changeRequestId ?? change, type = changeRequestId ? 'propose_change_impacts' : 'draft_design_inputs';
+  const changeRequestId = earlier?.changeRequestId ?? change, checked = earlier?.type === 'check_traceability' ? earlier.productItemId! : check, type = changeRequestId ? 'propose_change_impacts' : checked ? 'check_traceability' : 'draft_design_inputs';
   if (!instructions.some((i) => i.released?.content.taskType === type)) return <><h1>New AI task</h1><section><p>Quality must first write and release the <Link href="/records/task-instructions">task instructions</Link> for “{taskTitle(type)}”.</p></section></>;
   if (changeRequestId) return <NewImpactTask changeRequestId={changeRequestId} earlier={earlier} />;
+  if (checked) return <NewCheck product={products.find((p) => p.item.id === checked)} earlier={earlier} />;
   const chosen = products.find((p) => p.item.id === (earlier?.productItemId ?? product));
   if (!chosen) return (
     <>
       <h1>New AI task: draft design inputs</h1>
       <section><form><div className="field"><label htmlFor="product">Product</label><select id="product" name="product" required defaultValue=""><option value="">Choose…</option>{products.map((p) => <option key={p.item.id} value={p.item.id}>{p.item.key} {String((p.open ?? p.released)!.content.name)}</option>)}</select></div><button>Continue</button></form></section>
-      <p className="soft">To ask for further impacts of a change, start from its Change Plan.</p>
+      <p className="soft">To ask for further impacts of a change, start from its Change Plan. To look for gaps between records, start from <Link href="/trace">Traceability</Link>.</p>
     </>
   );
   const slugs = ['user-needs', 'risk-controls', 'design-inputs'], [marked, ...lists] = await Promise.all([get<string[]>('personal-data'), ...slugs.map((s) => get<Listed[]>(s))]);
@@ -65,8 +66,7 @@ async function NewImpactTask({ changeRequestId, earlier }: { changeRequestId: st
   const c = p.content, ready = c.goal.trim() && c.risk.trim() && c.impacts.some((i) => i.note.trim()), decided = new Set(c.impacts.map((i) => i.itemId)), next = new Set(p.rows.map((r) => r.itemId)), before = earlier && new Set(earlier.records.map((r) => r.itemId));
   if (!ready) return <><h1>New AI task: further impacts of a change</h1><section><p>First write your own assessment in the {back}: what will change, the effect on risk, and your decision about at least one record. The assistant then looks for what is missing.</p></section></>;
   // Only records of the products that the change touches. A record without a product is shown, because the system cannot tell.
-  const all = lists.flat(), fmeas = new Map(all.filter((x) => x.item.type === 'risk.fmea').map((x) => [x.item.id, String((x.released ?? x.open)!.content.productItemId)]));
-  const productOf = (x: Listed) => { const v = (x.released ?? x.open)!.content; return x.item.type === 'product.product' ? x.item.id : v.productItemId ? String(v.productItemId) : v.fmeaItemId ? fmeas.get(String(v.fmeaItemId)) : undefined; };
+  const all = lists.flat(), productOf = productFinder(all);
   const touched = new Set(all.filter((x) => next.has(x.item.id)).map(productOf));
   return (
     <>
@@ -83,6 +83,39 @@ async function NewImpactTask({ changeRequestId, earlier }: { changeRequestId: st
               <div key={k.slug} className="after"><strong>{k.many}</strong><div className="choices">{shown.map((x) => { const r = (x.released ?? x.open)!, personal = marked.includes(x.item.id); return <label key={r.id}><input type="checkbox" name="read" value={r.id} defaultChecked={!personal && (before ? before.has(x.item.id) : next.has(x.item.id))} disabled={personal} /> {x.item.key}, revision {r.label} ({label(r.status).toLowerCase()}): {titleOf(k, r.content).slice(0, 100)}{personal && ' (contains personal data)'}</label>; })}</div></div>); })}
           </fieldset>
         </ActionForm>
+      </section>
+    </>
+  );
+}
+
+function productFinder(all: Listed[]) {
+  const fmeas = new Map(all.filter((x) => x.item.type === 'risk.fmea').map((x) => [x.item.id, String((x.released ?? x.open)!.content.productItemId)]));
+  return (x: Listed) => { const v = (x.released ?? x.open)!.content; return x.item.type === 'product.product' ? x.item.id : v.productItemId ? String(v.productItemId) : v.fmeaItemId ? fmeas.get(String(v.fmeaItemId)) : undefined; };
+}
+
+/** A check needs all records of a product, so all are ticked. The newest revision counts, as on the traceability page. */
+async function NewCheck({ product, earlier }: { product: Listed | undefined; earlier: AgentTask | null }) {
+  if (!product) return <><h1>New AI task: check traceability</h1><section><p>That product does not exist. Choose it under <Link href="/trace">Traceability</Link>.</p></section></>;
+  const usable = kinds.filter((k) => !settings.includes(k.slug) && !['products', 'rating-mappings'].includes(k.slug)), [marked, ...lists] = await Promise.all([get<string[]>('personal-data'), ...usable.map((k) => get<Listed[]>(k.slug))]);
+  const productOf = productFinder(lists.flat()), before = earlier && new Set(earlier.records.map((r) => r.itemId));
+  const groups = usable.map((k, i) => ({ k, shown: lists[i]!.filter((x) => [undefined, product.item.id].includes(productOf(x))) })).filter((g) => g.shown.length > 0);
+  return (
+    <>
+      <h1>New AI task: check traceability</h1>
+      {earlier && <p>Another round of <Link href={`/ai-tasks/${earlier.id}`}>{earlier.key}</Link>. Records and links are taken as they are now.</p>}
+      <section>
+        {groups.length === 0 ? <p>{product.item.key} has no records to check yet.</p> : (
+          <ActionForm action={createTask} submit="Prepare task" keep hidden={{ type: 'check_traceability', productItemId: product.item.id, continuesTaskId: earlier?.id ?? '' }}>
+            <p>For {product.item.key} {String((product.open ?? product.released)!.content.name)}. The assistant gets the records you choose, the links between them, which tests exist, and the gaps people already decided on. It looks for what is missing or does not fit. It can change nothing.</p>
+            <Common earlier={earlier} goal="Look for missing links and for linked records that do not fit together" />
+            <fieldset>
+              <legend>Records to check</legend>
+              <small>Leave out only what must not go to an assistant. It is told that something was left out, but not what.{earlier && ` Records that were not in ${earlier.key} are not ticked. Tick the new ones.`}</small>
+              {groups.map(({ k, shown }) => (
+                <div key={k.slug} className="after"><strong>{k.many}</strong><div className="choices">{shown.map((x) => { const r = (x.open ?? x.released)!, personal = marked.includes(x.item.id), known = productOf(x) !== undefined; return <label key={r.id}><input type="checkbox" name="read" value={r.id} defaultChecked={!personal && (before ? before.has(x.item.id) : known)} disabled={personal} /> {x.item.key}, revision {r.label} ({label(r.status).toLowerCase()}): {titleOf(k, r.content).slice(0, 100)}{personal ? ' (contains personal data)' : !known ? ' (names no product)' : before && !before.has(x.item.id) && ` (not in ${earlier!.key})`}</label>; })}</div></div>))}
+            </fieldset>
+          </ActionForm>
+        )}
       </section>
     </>
   );

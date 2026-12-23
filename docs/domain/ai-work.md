@@ -1,6 +1,6 @@
 # AI work
 
-In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). Built so far: file handoff, the direct connection, drafting design inputs, change impacts, review, and declared AI help. The rest is described as planned.
+In the first release, users run external agents. The QMS issues work, receives proposals and controls human review. It has no AI provider integration. The decisions are in [ADR-006](../adr/ADR-006-external-agents.md) and [ADR-024](../adr/ADR-024-how-agent-work-works.md). The three task types, both ways of handing over, review and declared AI help are built. Agent work on hazards and on prose is described as planned.
 
 ## Objects
 
@@ -34,7 +34,7 @@ Refused submissions leave the task issued, so the agent can correct them.
 
 For hazard and impact work, the task is not issued until the engineer records a first assessment. For impacts, that is their own Change Plan with the goal, the effect on risk and at least one decided record. The task keeps that version. The agent can only say that a record may also change, never that one is not affected. Accepting writes the person's decision into the Change Plan.
 
-A traceability gap that a person confirms stays on a list until someone marks it as solved.
+A traceability gap that a person confirms stays on a list until someone marks it as solved. It changes no record and blocks nothing. A check may also find no gap.
 
 ## Handoff
 
@@ -67,8 +67,8 @@ A valid source reference shows that the source exists, not that it supports the 
 - Ordinary prose may be accepted by section.
 - Unsourced suggestions cannot be accepted in bulk.
 - Edited suggestions are recorded as AI content modified by a person.
-- Acceptance changes a draft only. It is not a review signature or approval.
-- Anyone who may edit the draft may decide. Rejecting needs a reason.
+- Acceptance changes a draft only, or puts a gap on the list. It is not a review signature or approval.
+- Anyone who may edit the draft may decide. Rejecting needs a reason, and so does confirming a gap.
 - Users must declare AI-assisted text that they paste in by hand, with the name of the tool. The draft shows it to approvers.
 
 ## What can be proved

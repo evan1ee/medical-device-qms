@@ -277,10 +277,11 @@ export async function submitAnswer(_: FormState, d: Data) {
 const nextSuggestion = async (d: Data) => { const next = (await api<AgentTask>('GET', task(d))).suggestions.find((s) => !s.decision); return `/ai-tasks/${text(d, 'taskId')}${next ? `/${next.number}` : ''}`; };
 export async function acceptSuggestion(_: FormState, d: Data) {
   return attempt(async () => {
-    await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/acceptance`, { content: await contentFrom(suggestedKind(text(d, 'type')), d), basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') });
+    await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/acceptance`, { content: await contentFrom(suggestedKind(text(d, 'type')), d), basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment'), reason: text(d, 'why') });
     return nextSuggestion(d);
   });
 }
+export async function solveGap(_: FormState, d: Data) { return attempt(() => api('POST', `${task(d)}/suggestions/${text(d, 'number')}/solution`, { note: text(d, 'note') })); }
 export async function rejectSuggestion(_: FormState, d: Data) { return attempt(async () => { await api('POST', `${task(d)}/suggestions/${text(d, 'number')}/rejection`, { reason: text(d, 'reason') }); return nextSuggestion(d); }); }
 
 export async function declareHelp(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/ai-help`, { tool: text(d, 'tool'), use: text(d, 'use') })); }

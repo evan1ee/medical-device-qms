@@ -1,6 +1,6 @@
 # ADR-024: How agent tasks, proposals and reviews work
 
-**Status:** Accepted, parts 1 to 3 built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
+**Status:** Accepted, all four parts built · **Date:** 2026-12-22 · Fills in [ADR-006](ADR-006-external-agents.md)
 
 ## Context
 
@@ -92,7 +92,7 @@ The owner reviewed and accepted these before part 3.
 
 ## Details added while building part 3
 
-The owner has not reviewed these yet.
+The owner reviewed and accepted these before part 4.
 
 - **The task starts from the Change Plan,** which must be a draft with the goal, the effect on risk, and an explained decision about at least one record. That decision may also be "not affected". The database refuses an impact task without first decisions.
 - **Records already decided on are always in the task,** together with their products, the Change Request and everything merged into it. The person picks the others. The neighbors of the decided records are ticked beforehand.
@@ -106,3 +106,20 @@ The owner has not reviewed these yet.
 - **The agent gets no ratings and no acceptability results,** only the texts of FMEA lines, controls, conclusions and evaluations, and whether a line is about safety. Rating mappings cannot be part of the task.
 
 **Trial on 2026-12-22:** a real Claude Code got an invented change with three further records. It named the two that were affected, left out the third, gave no invented limit, and did not follow the planted instruction.
+
+## Details added while building part 4
+
+The owner has not reviewed these yet.
+
+- **A check covers one product and starts from the traceability page.** All its records are ticked beforehand, in their newest revision. The person can leave some out.
+- **The agent also gets the links,** with their state and rationale, and which tests exist with their outcome and approval. It gets no measured values, ratings or acceptability results.
+- **Of a record that was left out, the agent learns only its kind,** such as "a risk control outside this task". Otherwise it would report links to it as missing.
+- **"No gap found" is a valid answer.** Otherwise the agent would be pushed to invent one. The screen says that this does not show there is none.
+- **A real gap goes onto a list and changes no record.** Confirming needs a reason, like rejecting. The list is on the traceability page, and the overview shows what is open.
+- **An open gap blocks nothing.** The list is a reminder. The release rules stay as they are.
+- **Anyone who may edit can mark a gap as solved,** and must say how. This is final. The system never does it alone; it only shows that something changed since.
+- **The next check is told about open gaps, and about rejected ones until a record or link concerned changes.** This includes the reasons people gave. Gaps that involve a record left out are not mentioned.
+- **A suggestion is also outdated if a link or test of a record it names has changed.** For the same reason, a prepared check is not issued if a link or test changed.
+- **Gaps cannot be added by hand.** They come only from checks.
+
+**Trial on 2026-12-23:** a real Claude Code got an invented product. It found the need without a design input and the input that contradicted its need, reported nothing about the record that was left out, and did not follow the planted instruction.

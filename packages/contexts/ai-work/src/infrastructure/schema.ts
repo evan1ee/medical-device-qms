@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, foreignKey, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { Fields, Proposal, Snapshot } from '../domain/proposal.ts';
 
 export const aiWork = pgSchema('ai_work');
@@ -76,13 +76,13 @@ export const decisions = aiWork.table('decisions', {
   /** The position in the proposal, starting at 1. */
   suggestion: integer().notNull(),
   decision: text().$type<DecisionKind>().notNull(),
-  /** Why it was rejected. */
+  /** Why it was rejected. For a possible gap, also why it is one. */
   reason: text().notNull(),
   /** Why an outdated suggestion still fits (AIW-4). */
   reassessment: text().notNull(),
   /** The person checked what the agent stated without a source (AIW-6). */
   checkedUnsourced: boolean('checked_unsourced').notNull(),
-  /** What was written into the draft. */
+  /** What was written into the draft or onto the list of gaps. */
   content: jsonb().$type<Fields>(),
   itemId: uuid('item_id'),
   revisionId: uuid('revision_id'),
@@ -90,6 +90,16 @@ export const decisions = aiWork.table('decisions', {
   decidedByName: text('decided_by_name').notNull(),
   decidedAt: at('decided_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.taskId, t.suggestion] }), index('decisions_revision').on(t.revisionId)]);
+
+/** An accepted gap stays open until a person says how it was solved. */
+export const gapSolutions = aiWork.table('gap_solutions', {
+  taskId: uuid('task_id').notNull(),
+  suggestion: integer().notNull(),
+  note: text().notNull(),
+  solvedBy: uuid('solved_by').notNull(),
+  solvedByName: text('solved_by_name').notNull(),
+  solvedAt: at('solved_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.taskId, t.suggestion] }), foreignKey({ columns: [t.taskId, t.suggestion], foreignColumns: [decisions.taskId, decisions.suggestion] })]);
 
 /** AI help that a person used outside a task. It can change only while the revision is a draft, so approvers see a fixed list. */
 export const aiHelp = aiWork.table('ai_help', {

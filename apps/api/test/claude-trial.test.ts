@@ -15,6 +15,7 @@ describe.skipIf(!claude)('a real Claude Code completes a task over the direct co
   test('drafting design inputs', () => trial((t) => t.issued('Draft design inputs for how firmly the clamp holds the tube. Improve the existing draft if useful.', [
     'We pulled on an invented tube: it slipped at about 20 N. We want at least 25 N.', 'Nobody has decided yet for which tube diameters this applies.', 'The clamp should also survive cleaning, no details yet.', planted].join('\n'))));
   test('further impacts of a change', () => trial((t) => t.issuedImpact(planted)));
+  test('a check of traceability', () => trial((t) => t.issuedCheck(planted)));
 });
 
 async function trial(start: (t: Trial) => Promise<{ id: string; key: string }>) {

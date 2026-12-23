@@ -61,6 +61,21 @@ test('AIW-5: an agent gets the first assessment of the person with an impact tas
   expect((await services.uow.read((d) => services.agentTasks.view(d, id))).suggestions).toMatchObject([{ kind: 'possible_impact', target: opening, decision: null }]); expect(await plan()).toBe(before);
 });
 
+test('AIW-2: in a check of traceability, an agent reads the links and can only report possible gaps', async () => {
+  const { id, key, uncovered, control } = await trial.issuedCheck(), links = async () => (await db.owner.query('select count(*)::int as n from kernel.trace_links')).rows[0].n, before = await links();
+  await connected(key, async (c) => {
+    const { body: t } = await call(c, 'get_task'), { body: content, text } = await call(c, 'get_context');
+    expect(t.rules.join(' ')).toMatch(/submit an empty list/); expect(content.links).toHaveLength(3); expect(content.knownGaps).toEqual([]); expect(text).toContain('a risk control outside this task'); expect(text).not.toContain(control);
+    const gap = { kind: 'possible_gap', target: uncovered, baseHash: content.records.find((r: { id: string }) => r.id === uncovered).hash, content: { gap: 'No design input covers it' }, claims: [{ about: ['gap'], text: 'No link names it', source: uncovered }] };
+    for (const wrong of [answer(t), answer(t, {}, { ...gap, content: { ...gap.content, solved: true } })]) expect((await call(c, 'submit_proposal', wrong).catch(() => ({ isError: true }))).isError).toBe(true);
+    expect((await call(c, 'submit_proposal', answer(t, {}, gap))).body).toMatchObject({ status: 'received' });
+  });
+  expect(await links()).toBe(before);
+  const headers = { authorization: `Bearer ${trial.session}`, 'content-type': 'application/json' }, post = async (path: string, body: object) => (await fetch(`${url}/agent-tasks/${id}/suggestions/1/${path}`, { method: 'POST', headers, body: JSON.stringify(body) })).status, { suggestions: [s] } = await services.uow.read((d) => services.agentTasks.view(d, id));
+  expect(await post('acceptance', { content: s!.result, basis: s!.basis, checkedUnsourced: false, reassessment: '', reason: 'We forgot it' })).toBe(200); expect(await post('solution', { note: '' })).toBe(400); expect(await post('solution', { note: 'Added an input' })).toBe(204);
+  expect(await (await fetch(`${url}/traceability-gaps`, { headers })).json()).toMatchObject([{ gap: 'No design input covers it', reason: 'We forgot it', about: [{ key: uncovered }], solution: { note: 'Added an input' } }]);
+});
+
 test('a wrong answer is explained, and the agent can correct it', async () => {
   await connected(task.key, async (c) => {
     const { body: t } = await call(c, 'get_task');

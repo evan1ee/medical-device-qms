@@ -2,7 +2,7 @@ import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, Pars
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ProposalRefused } from '@qms/ai-work';
-import { agentTaskTypes, designInputFields, impactFields, readProposal, taskFile, type AgentTaskType } from './ai/proposal-format.ts';
+import { agentTaskTypes, designInputFields, gapFields, impactFields, readProposal, taskFile, type AgentTaskType } from './ai/proposal-format.ts';
 import { CurrentSession, type Session } from './http.ts';
 import { attachment, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
@@ -10,11 +10,11 @@ import { Services } from './services.ts';
 const taskType = z.enum(agentTaskTypes), hash = z.string().max(100), sentence = z.string().trim().max(2000);
 const instructions = z.strictObject({ taskType, text: z.string().trim().max(20_000) }), instructionsEdit = edit(instructions);
 const task = z.strictObject({
-  type: taskType, productItemId: id.nullable().default(null), changeRequestId: id.nullable().default(null), goal: main, notes: z.string().trim().max(50_000), readRevisionIds: z.array(id).max(200), reviseRevisionIds: z.array(id).max(50),
+  type: taskType, productItemId: id.nullable().default(null), changeRequestId: id.nullable().default(null), goal: main, notes: z.string().trim().max(50_000), readRevisionIds: z.array(id).max(500), reviseRevisionIds: z.array(id).max(50),
   continuesTaskId: id.nullable(), answers: z.array(z.strictObject({ question: sentence, answer: optional })).max(50),
 });
 const issue = z.strictObject({ snapshotHash: hash, noPersonalData: z.boolean() }), answer = z.strictObject({ text: z.string().min(1).max(500_000) }), reason = z.strictObject({ reason: main });
-const acceptance = z.strictObject({ content: z.union([designInputFields, impactFields]), basis: hash, checkedUnsourced: z.boolean(), reassessment: sentence });
+const acceptance = z.strictObject({ content: z.union([designInputFields, impactFields, gapFields]), basis: hash, checkedUnsourced: z.boolean(), reassessment: sentence, reason: sentence.default('') }), solution = z.strictObject({ note: main });
 const help = z.strictObject({ tool: z.string().trim().min(1).max(300), use: main });
 
 /**
@@ -58,6 +58,9 @@ export class AiWorkController extends RecordRoutes {
   }
   @Post('agent-tasks/:id/suggestions/:number/acceptance') @HttpCode(200) accept(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Param('number', ParseIntPipe) n: number, @Body({ schema: acceptance }) b: z.infer<typeof acceptance>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.accept(tx, t, n, b)); }
   @Post('agent-tasks/:id/suggestions/:number/rejection') @HttpCode(204) reject(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Param('number', ParseIntPipe) n: number, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.reject(tx, t, n, b.reason)); }
+
+  @Get('traceability-gaps') gaps() { return this.s.uow.read((db) => this.s.agentTasks.gaps(db)); }
+  @Post('agent-tasks/:id/suggestions/:number/solution') @HttpCode(204) solve(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Param('number', ParseIntPipe) n: number, @Body({ schema: solution }) b: z.infer<typeof solution>) { return this.s.uow.run(u.actor, (tx) => this.s.agentTasks.solve(tx, t, n, b.note)); }
 
   @Get('items/:id/ai-help') itemHelp(@Param('id', { schema: id }) item: string) { return this.s.uow.read(async (db) => this.s.aiHelp.with(db, (await this.s.items.history(db, item)).revisions.map((r) => r.id))); }
   @Get('packages/:id/ai-help') packageHelp(@Param('id', { schema: id }) p: string) { return this.s.uow.read(async (db) => this.s.aiHelp.with(db, (await this.s.packages.contents(db, p)).filter((e) => e.action === 'release').map((e) => e.revisionId))); }

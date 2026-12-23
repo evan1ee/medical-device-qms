@@ -8,6 +8,7 @@ export const designInputFields = input.omit({ productItemId: true });
 const line = z.string().trim().min(1).max(300), sentence = z.string().trim().min(1).max(2000);
 /** The person may also decide that the record is not affected. An agent cannot suggest that. */
 export const impactFields = z.strictObject({ decision: z.enum(['changes', 'stays']), note: z.string().trim().max(2000) });
+export const gapFields = z.strictObject({ gap: z.string().trim().max(2000) });
 const claims = (fields: [string, ...string[]]) => z.array(z.strictObject({
   about: z.array(z.enum(fields)).min(1).describe('The fields of content that this claim explains.'),
   text: sentence.describe('What you took from the source, or what you assumed.'),
@@ -27,6 +28,13 @@ const impactSuggestion = z.strictObject({
   content: z.strictObject({ decision: z.literal('changes').describe('Always "changes". Only a person can decide that a record is not affected.'), note: sentence.describe('What may have to change in this record, worded for the Change Plan.') }),
   claims: claims(['decision', 'note']).describe('Why the record may be affected. At least one claim must be about note.'), assumptions,
 });
+const gapSuggestion = z.strictObject({
+  kind: z.literal('possible_gap'),
+  target: line.describe('The id of the record in the task at which something is missing or does not fit.'),
+  baseHash: line.describe('The hash of that record as given in the task.'),
+  content: z.strictObject({ gap: sentence.describe('What seems to be missing or not to fit, in one or two plain sentences.') }),
+  claims: claims(['gap']).describe('Why this is a gap. Name every other record concerned as the source of a claim. At least one claim is needed.'), assumptions,
+});
 const answer = <S extends z.ZodType>(suggestion: S) => z.strictObject({
   task: line, snapshotHash: line,
   submissionKey: z.string().trim().min(8).max(100).describe('Any text of at least 8 characters that you have not used before.'),
@@ -34,9 +42,9 @@ const answer = <S extends z.ZodType>(suggestion: S) => z.strictObject({
   extraSources: z.array(line).max(50).describe('Everything outside this task that you relied on, such as a standard with its edition and clause.'),
   suggestions: z.array(suggestion).max(50), openQuestions: z.array(sentence).max(50),
 });
-export const agentTaskTypes = ['draft_design_inputs', 'propose_change_impacts'] as const;
+export const agentTaskTypes = ['draft_design_inputs', 'propose_change_impacts', 'check_traceability'] as const;
 export type AgentTaskType = (typeof agentTaskTypes)[number];
-const formats = { draft_design_inputs: answer(inputSuggestion), propose_change_impacts: answer(impactSuggestion) };
+const formats = { draft_design_inputs: answer(inputSuggestion), propose_change_impacts: answer(impactSuggestion), check_traceability: answer(gapSuggestion) };
 export const formatOf = (type: AgentTaskType) => formats[type];
 
 /** Rules that hold for every task. The company's own instructions come on top and cannot replace them. */
@@ -53,7 +61,15 @@ const impactRules = [
   'Never conclude that a record is not affected, that a risk is acceptable, or that a test can be left out.',
   'If a record outside this task may be affected, or a new one may be needed, say so in openQuestions.',
 ];
-export const rulesFor = (type: AgentTaskType): string[] => (type === 'propose_change_impacts' ? [...rules, ...impactRules] : rules);
+const gapRules = [
+  'Compare the records with links. Look for connections that are missing, and for connected records whose content does not fit together.',
+  'A record "outside this task" exists, but was left out on purpose. Its connection is no gap.',
+  'Do not repeat what knownGaps already contains, whatever people decided about it.',
+  'Report one gap per suggestion. Do not conclude that a risk is acceptable, that a test is enough, or that everything is complete.',
+  'If you find no gap, submit an empty list of suggestions. That is a good answer.',
+];
+const ownRules: Record<AgentTaskType, string[]> = { draft_design_inputs: [], propose_change_impacts: impactRules, check_traceability: gapRules };
+export const rulesFor = (type: AgentTaskType): string[] => [...rules, ...ownRules[type]];
 /** The complete file for an assistant without a direct connection. */
 export const taskFile = (snapshot: Snapshot, snapshotHash: string): string => JSON.stringify({ rules: ['Answer with one JSON object that follows answerFormat, and nothing else.', ...rulesFor(snapshot.type as AgentTaskType)], snapshotHash, context: snapshot, answerFormat: z.toJSONSchema(formatOf(snapshot.type as AgentTaskType), { io: 'input' }) }, null, 2);
 

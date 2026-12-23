@@ -18,7 +18,7 @@ export async function agentTrial(s: Services, owner: pg.Pool) {
   const { token: session } = await s.accounts.signIn('ada', 'ada-own-password');
 
   const instructions: string[] = [];
-  for (const [taskType, text] of [['draft_design_inputs', 'One requirement each.'], ['propose_change_impacts', 'Look at interfaces too.']] as const) instructions.push((await run((tx) => s.agentTasks.createInstructions(tx, { taskType, text }))).revisionId);
+  for (const [taskType, text] of [['draft_design_inputs', 'One requirement each.'], ['propose_change_impacts', 'Look at interfaces too.'], ['check_traceability', 'Look at needs first.']] as const) instructions.push((await run((tx) => s.agentTasks.createInstructions(tx, { taskType, text }))).revisionId);
   const packageId = await run(async (tx) => { const p = await s.packages.create(tx, { kind: 'settings', title: 'Instructions' }); for (const id of instructions) await s.packages.addDraft(tx, p, id); await s.packages.submit(tx, p); return p; });
   const { manifestHash } = await s.uow.read((d) => s.packages.view(d, packageId)), intent = { subjectId: packageId, manifestHash, meaning: 'approved' as const, approvalFunction: 'quality' as const };
   const confirmation = await s.accounts.confirmIdentity(quinn, { username: 'quinn', password: 'quinn-own-password' }, intent);
@@ -48,5 +48,16 @@ export async function agentTrial(s: Services, owner: pg.Pool) {
     const id = await run((tx) => s.agentTasks.create(tx, { type: 'propose_change_impacts', productItemId: null, changeRequestId: request, goal: 'Find records that this change may also affect', notes, readRevisionIds: [opening, color, control].map((r) => r.revisionId), reviseRevisionIds: [], continuesTaskId: null, answers: [] }));
     return { ...(await issue(id)), request, range: range.key, opening: opening.key, color: color.key, control: control.key };
   };
-  return { session, issued, issuedImpact };
+  /** An invented product of its own: one need without an input, one input that contradicts its need, one confirmed pair, and a record that is left out. */
+  const issuedCheck = async (notes = '') => {
+    const { itemId: product } = await run((tx) => s.product.products.create(tx, { name: 'Example cup holder', description: 'Holds a cup at a bed' }));
+    const need = (statement: string) => run((tx) => s.design.userNeeds.create(tx, { productItemId: product, statement, source: 'Interview 7' })), add = (statement: string, acceptanceCriterion: string) => run((tx) => s.design.inputs.create(tx, { productItemId: product, statement, otherSource: '', acceptanceCriterion, lowerLimit: null, upperLimit: null, unit: '' }));
+    const link = (from: { revisionId: string }, to: { revisionId: string }, rationale: string) => run((tx) => s.trace.link(tx, { type: 'derived_from', dependentRevisionId: from.revisionId, upstreamRevisionId: to.revisionId, rationale }));
+    const uncovered = await need('The holder can be cleaned without tools.'), oneHand = await need('A patient can take out the cup with one hand.'), wide = await need('It takes the usual cups of the ward.');
+    const twoHands = await add('The user opens the lock with one hand and takes the cup with the other hand.', 'Both hands are needed'), cups = await add('The holder takes cups with an outer diameter from 60 to 90 mm.', 'Both sizes fit'), control = await run((tx) => s.risk.controls.create(tx, { productItemId: product, description: 'Left out of the task', type: 'design', newHazards: 'none', newHazardsAssessment: 'None' }));
+    await link(twoHands, oneHand, 'It describes how the cup is taken'); await link(cups, wide, 'The ward uses cups of 60 to 90 mm'); await link(cups, control, 'x');
+    const id = await run((tx) => s.agentTasks.create(tx, { type: 'check_traceability', productItemId: product, changeRequestId: null, goal: 'Look for missing links and for linked records that do not fit together', notes, readRevisionIds: [uncovered, oneHand, wide, twoHands, cups].map((r) => r.revisionId), reviseRevisionIds: [], continuesTaskId: null, answers: [] }));
+    return { ...(await issue(id)), uncovered: uncovered.key, oneHand: oneHand.key, twoHands: twoHands.key, control: control.key };
+  };
+  return { session, issued, issuedImpact, issuedCheck };
 }

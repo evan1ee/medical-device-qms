@@ -861,6 +861,29 @@ test('a person assesses a change first, then an AI assistant names further recor
   expect(errors).toEqual([]);
 });
 
+test('an AI assistant looks for gaps, and a person puts the real ones on a list until they are solved', async () => {
+  await releaseSetting('Check instructions', await create(ada, 'Task instructions', 'task instructions', { 'Instructions': 'Look at needs first.' }, { 'Kind of task': 'Check traceability' }));
+  const cup = `${await create(ada, 'Products', 'product', { 'Name': 'Cup holder' })} Cup holder`, need = await create(ada, 'User needs', 'user need', { 'Need': 'It can be cleaned.', 'Source': 'Interview 7' }, { 'Product': cup }), input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'It takes cups of 60 mm.' }, { 'Product': cup });
+  await nav(ada, 'Traceability'); await ada.getByRole('heading', { name: 'Traceability', exact: true }).waitFor(); await ada.getByLabel('Product').selectOption({ label: cup }); await ada.getByRole('button', { name: 'Ask an AI assistant' }).click(); await ada.getByRole('heading', { name: 'New AI task: check traceability' }).waitFor();
+  const chosen = ada.getByRole('group', { name: 'Records to check' }); expect(await chosen.getByLabel(need).isChecked()).toBe(true); expect(await chosen.getByLabel('DI-001').count()).toBe(0); await shot(ada, 'new-check');
+  await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('It can change nothing.').waitFor(); await shot(ada, 'check-ready');
+  await ada.getByLabel('I read all of this').check(); await ada.getByRole('button', { name: 'Issue task' }).click(); await ada.getByRole('button', { name: 'Download task file' }).waitFor(); const url = ada.url();
+  const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('button', { name: 'Download task file' }).click()]);
+  const file = JSON.parse(readFileSync(await download.path(), 'utf8')) as { snapshotHash: string; context: { task: string; records: { id: string; hash: string }[] } };
+  const gap = (target: string, text: string, other = target) => ({ kind: 'possible_gap', target, baseHash: file.context.records.find((r) => r.id === target)!.hash, content: { gap: text }, claims: [{ about: ['gap'], text: 'No link names it', source: target }, { about: ['gap'], text: 'It is about something else', source: other }], assumptions: [] });
+  await ada.getByLabel('Answer of the assistant').fill(JSON.stringify({ task: file.context.task, snapshotHash: file.snapshotHash, submissionKey: 'check-test', agent: 'Example assistant', model: 'example-1', extraSources: [], openQuestions: [], suggestions: [gap(need, 'No design input covers cleaning', input), gap(input, 'It has no source')] }));
+  await ada.getByRole('button', { name: 'Check and save answer' }).click(); await ada.getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'It is a real gap' }).waitFor(); await shot(ada, 'gap-suggestion');
+  await ada.getByLabel('Why it is a gap').fill('We forgot cleaning'); await ada.getByRole('button', { name: 'Put on the list' }).click();
+  await ada.getByRole('heading', { name: 'Suggestion 2 of 2' }).waitFor(); await ada.getByLabel('Reason *').fill('The source follows with the first draft'); await ada.getByRole('button', { name: 'Reject' }).click();
+  await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.getByText('Open gap').waitFor(); await shot(ada, 'check-decided');
+  await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Open traceability gaps' }).getByRole('link', { name: need }).click();
+  await ada.getByText('Why: We forgot cleaning').waitFor(); await ada.getByText('Mark as solved').first().click(); await shot(ada, 'gaps'); await ada.getByLabel('How it was solved').fill('Added a design input'); await ada.getByRole('button', { name: 'Mark as solved' }).click();
+  await ada.getByText('Solved gaps (1)').click(); await ada.getByText('Added a design input').waitFor();
+  await ada.goto(url); await ada.getByRole('link', { name: 'New task from this one' }).click(); await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('no gap: The source follows with the first draft').waitFor(); // The solved gap would be reported again.
+  expect(await ada.getByText('We forgot cleaning').count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('nothing is readable after signing out', async () => {
   await nav(quinn, 'Packages');
   const url = quinn.url();

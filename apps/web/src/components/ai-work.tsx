@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { declareHelp, markPersonalData, removeHelp, unmarkPersonalData } from '../app/actions.ts';
 import { get } from '../lib/api.ts';
-import { kinds, suggestedImpact, time, type Field } from '../lib/kinds.ts';
+import { kinds, suggestedGap, suggestedImpact, time, type Field } from '../lib/kinds.ts';
 import type { AgentTask, Fields, Help, Suggestion } from '../lib/types.ts';
 import { planTexts } from './change-plan.tsx';
 import { ActionForm } from './action-form.tsx';
@@ -9,13 +9,13 @@ import { Reason } from './content.tsx';
 
 const states: Record<string, [text: string, look: string]> = {
   ready: ['Not issued', ''], issued: ['Waiting for the answer', 'submitted'], proposed: ['Waiting for decisions', 'submitted'], reviewed: ['Decided', 'approved'], Open: ['Open', 'submitted'], cancelled: ['Cancelled', 'cancelled'],
-  accepted: ['Accepted', 'approved'], edited: ['Accepted with changes', 'approved'], rejected: ['Rejected', 'rejected'],
+  accepted: ['Accepted', 'approved'], edited: ['Accepted with changes', 'approved'], rejected: ['Rejected', 'rejected'], gap: ['Open gap', 'rejected'], solved: ['Solved', 'approved'],
 };
 export const TaskBadge = ({ code }: { code: string }) => <span className={`badge ${states[code]?.[1] ?? ''}`}>{states[code]?.[0] ?? code}</span>;
 const planFields: Record<string, Field[]> = { 'Change Plan': planTexts.map(([name, label]) => ({ name, label, input: 'long' })) };
 /** The fields of a record as people know them, in the order of its form. The database does not keep an order. */
 export function namedFields(kindName: string, content: Fields): { name: string; label: string; value: string | null }[] {
-  const fields = [suggestedImpact, ...kinds].find((k) => k.one === kindName)?.fields ?? planFields[kindName] ?? [], at = (name: string) => { const i = fields.findIndex((f) => f.name === name); return i < 0 ? fields.length : i; };
+  const fields = [suggestedImpact, suggestedGap, ...kinds].find((k) => k.one === kindName)?.fields ?? planFields[kindName] ?? [], at = (name: string) => { const i = fields.findIndex((f) => f.name === name); return i < 0 ? fields.length : i; };
   return Object.entries(content).sort(([a], [b]) => at(a) - at(b)).map(([name, value]) => {
     const field = fields.find((f) => f.name === name);
     return { name, label: field?.label ?? name, value: field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value };
@@ -29,7 +29,7 @@ export function Source({ source, task }: { source: string | null; task: AgentTas
   const record = task.records.find((r) => r.key === source);
   return record ? <Link href={`/items/${record.itemId}`} target="_blank">{source}</Link> : <><span className="badge outdated">Not in the task</span> {source}</>;
 }
-export const summaryOf = (s: Suggestion) => (s.decision?.content ?? s.content).statement ?? (s.decision?.content ?? s.content).note ?? '';
+export const summaryOf = (s: Suggestion) => { const c = s.decision?.content ?? s.content; return c.statement ?? c.note ?? c.gap ?? ''; };
 
 /** Shown to approvers next to the content. */
 export function HelpList({ help }: { help: Help[] }) {

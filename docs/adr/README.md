@@ -27,6 +27,6 @@
 | [021](ADR-021-documents-and-controlled-files.md) | How documents, templates and controlled files work | Accepted; built |
 | [022](ADR-022-frozen-pdfs.md) | How linked tables and frozen PDFs work | Accepted, built |
 | [023](ADR-023-how-changes-work.md) | How Change Requests, plans and gates work | Accepted, all four parts built |
-| [024](ADR-024-how-agent-work-works.md) | How agent tasks, proposals and reviews work | Accepted, parts 1 to 3 built |
+| [024](ADR-024-how-agent-work-works.md) | How agent tasks, proposals and reviews work | Accepted, all four parts built |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.
