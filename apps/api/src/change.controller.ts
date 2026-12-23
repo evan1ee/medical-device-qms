@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { answers, firstViews, oldPartEffects, paths, starts } from '@qms/change';
 import { CurrentSession, type Session } from './http.ts';
-import { edit, id, main, optional, RecordRoutes } from './records.ts';
+import { attachment, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
 
 const questions = z.strictObject({ settings: optional, administrative: optional, major: z.array(z.string().trim().max(1000)).max(50) }), questionsEdit = edit(questions);
@@ -45,6 +45,12 @@ export class ChangeController extends RecordRoutes {
   @Post('change-requests/:id/actions') @HttpCode(204) addAction(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: action }) b: z.infer<typeof action>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.add(tx, r, b)); }
   @Post('change-requests/:id/actions/:actionId/outcome') @HttpCode(204) finishAction(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Param('actionId', { schema: id }) a: string, @Body({ schema: outcome }) b: z.infer<typeof outcome>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.finish(tx, r, a, b.outcome)); }
   @Post('change-requests/:id/closure') @HttpCode(204) close(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: closure }) b: z.infer<typeof closure>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.closing.close(tx, r, b)); }
+
+  /** The audit package of a released change (ADR-025). */
+  @Get('change-requests/:id/audit-packages') auditPackages(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.changes.auditPackages.list(db, r)); }
+  @Post('change-requests/:id/audit-packages') makeAuditPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return this.s.auditPackages.make(u.actor, r); }
+  @Get('audit-packages/:id/content') @Header('X-Content-Type-Options', 'nosniff') @Header('Cache-Control', 'no-store')
+  async auditPackage(@Param('id', { schema: id }) p: string) { const { name, bytes } = await this.s.auditPackages.download(p); return new StreamableFile(bytes, attachment(name)); }
 
   @Get('change-requests/:id/plan') async plan(@Param('id', { schema: id }) r: string) { return { plan: await this.s.uow.read((db) => this.s.changes.plans.view(db, r)) }; }
   @Post('change-requests/:id/plan') @HttpCode(204) startPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.start(tx, r)); }

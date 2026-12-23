@@ -193,7 +193,7 @@ describe('RSK-9: old text ratings, their mapping and the reassessment', () => {
   test('a new Risk Plan revision ends the use of a mapping until it is approved again', async () => {
     const { plan, line, fmeaItemId } = await setup(), m = await map(fmeaItemId);
     await release([(await open(fmeaItemId)).id, m.revisionId]);
-    const request = await acceptedRequest(s, who.ada, who.quinn, 'minor'), people = { engineering: who.eva, quality: who.quinn, risk: who.eva, regulatory: who.quinn }; await passGate1(s, request, plan.itemId, who.ada, people);
+    const request = await acceptedRequest(s, who.ada, who.quinn, 'minor'), people = { engineering: who.eva, quality: who.quinn, risk: who.eva, regulatory: who.quinn }; await passGate1(s, request, [plan.itemId], who.ada, people);
     const next = await run((tx) => s.changes.openDraft(tx, request, plan.itemId)), content = await s.uow.read((d) => s.risk.plans.load(d, next));
     await run(async (tx) => s.risk.plans.edit(tx, next, { ...content, scope: 'New scope' }, (await s.items.revision(tx.db, next)).contentHash));
     await releaseChange(s, request, who.ada, people);

@@ -61,4 +61,15 @@ A frozen export for one change contains:
 - AI proposals and review decisions relevant to released content
 - file list with hashes and a completeness report
 
-The report states facts such as "no effectiveness evidence linked". People judge whether evidence is adequate. Abandoned AI work is only counted. [ADR-025](../adr/ADR-025-audit-package-trial-and-go-live.md) describes its form and when it can be made.
+The report states facts such as "no effectiveness evidence linked". People judge whether evidence is adequate. Abandoned AI work is only counted. The ZIP file holds:
+
+| Place | Content |
+|---|---|
+| `index.html` | Start page with the whole story |
+| `audit-trail.html` | Audit entries about the records involved |
+| `signatures/`, `documents/` | Signature pages and signed PDFs |
+| `files/` | Original evidence files |
+| `signed/` | Exact content behind each signed hash |
+| `SHA256SUMS.txt` | Hash of every other file |
+
+The QMS records the hash of the ZIP file itself. [ADR-025](../adr/ADR-025-audit-package-trial-and-go-live.md) describes its form and when it can be made.

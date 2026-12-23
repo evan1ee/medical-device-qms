@@ -7,7 +7,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 /** Rules that belong to a later roadmap step. Remove each entry when its step adds the tests. */
 const later: Record<string, string[]> = {
-  'step 6': ['AUD-4', 'IND-7'], // IND-7 is a procedure outside the system.
+  'step 6': ['IND-7'], // IND-7 is a procedure outside the system.
 };
 
 test('every invariant has a test that names it, or is planned for a later step', () => {

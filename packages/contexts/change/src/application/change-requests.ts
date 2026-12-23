@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
+import { AuditPackageRegister } from './audit-package-register.ts';
 import { ChangeClosing } from './change-closing.ts';
 import { ChangePlans, OWN, PLAN } from './change-plans.ts';
 import { ChangeReleases, DECISION, REVIEW } from './change-releases.ts';
@@ -24,6 +25,7 @@ export class ChangeRequests {
   readonly plans: ChangePlans;
   readonly releases: ChangeReleases;
   readonly closing: ChangeClosing;
+  readonly auditPackages: AuditPackageRegister;
   readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
@@ -36,8 +38,10 @@ export class ChangeRequests {
       ensureInProgress: async (db, id) => { const r = await this.#inProgress(db, id); ensure(!hasOnePackage(r.path!), `${r.key} is not a design change`); },
       otherHolder: async (db, revisionId, id) => { const holder = await this.#holder(db, revisionId); return holder && holder.id !== id ? holder.key : null; },
     });
+    const accepted = async (db: Db, id: string) => { const r = await this.#request(db, id); ensure(r.status === 'accepted', `${r.key} was not accepted at triage`, 'CHG-1'); return r.key; };
+    this.auditPackages = new AuditPackageRegister({ accepted, isReleased: (db, id) => this.#isReleased(db, id) });
     this.closing = new ChangeClosing(policy, this.plans, {
-      accepted: async (db, id) => { const r = await this.#request(db, id); ensure(r.status === 'accepted', `${r.key} was not accepted at triage`, 'CHG-1'); return r.key; },
+      accepted,
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       isReleased: (db, id) => this.#isReleased(db, id),
     });

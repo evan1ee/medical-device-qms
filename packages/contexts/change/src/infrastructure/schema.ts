@@ -1,4 +1,4 @@
-import { bigint, date, index, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, index, integer, jsonb, pgSchema, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Answers, Path } from '../domain/classification.ts';
 import type { FollowUpAction } from '../domain/closing.ts';
 import type { Basis, FirstView, Impact } from '../domain/plan.ts';
@@ -125,3 +125,20 @@ export const closures = change.table('closures', {
   actingForName: text('acting_for_name'),
   closedAt: at('closed_at').notNull().defaultNow(),
 });
+
+/** Every audit package made of a change. The file itself is in file storage under this id. */
+export const auditPackages = change.table('audit_packages', {
+  id: uuid().primaryKey(),
+  changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),
+  sha256: text().notNull(),
+  size: bigint({ mode: 'number' }).notNull(),
+  /** Number of files inside. */
+  files: integer().notNull(),
+  /** Evidence files inside. If malware is found in one later, the package is blocked too. */
+  evidenceFileIds: jsonb('evidence_file_ids').$type<string[]>().notNull(),
+  /** Whether the change was closed when it was made. */
+  closed: boolean().notNull(),
+  madeBy: uuid('made_by').notNull(),
+  madeByName: text('made_by_name').notNull(),
+  madeAt: at('made_at').notNull().defaultNow(),
+}, (t) => [index('audit_packages_change_request').on(t.changeRequestId)]);

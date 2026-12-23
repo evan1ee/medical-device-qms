@@ -1,6 +1,6 @@
 # ADR-025: Audit package, cloud trial and go-live
 
-**Status:** Accepted, not built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
+**Status:** Accepted, part 1 built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
 
 ## Context
 
@@ -51,8 +51,26 @@ Step 6 must show that an outsider can follow a change, that lost data can be res
 - **Continuous backup:** loses only minutes, but costs more and makes a matching restore harder.
 - **Approving the report inside the QMS:** relies on signatures that are not validated yet.
 
-## Details still proposed
+## Details accepted by the owner
+
+The owner reviewed and accepted these before part 1.
 
 - The restore is tested before the trial, before go-live and once a year.
 - The IT Admin should be someone who never signs records.
-- Start page in English. The package names files that were not checked for malware.
+- Start page in English. The package names files that were not checked for malware. This comes with part 2, when such files can exist.
+
+## Details added while building part 1
+
+The owner has not reviewed these yet.
+
+- **Anyone who is signed in can make and download a package.** Making one is in the audit trail with its hash. Downloading is not recorded, as for other files.
+- **The company decides who receives it.** The screen reminds people that it names persons and may hold confidential files. The start page names records marked as containing personal data.
+- **It covers merged requests too,** and tests, deviations and design reviews of the released content, with every version.
+- **The exact signed content is included as files.** Anyone can recalculate a signed hash from them, without the QMS.
+- **The audit trail is a second page.** It shows all entries about the records involved, also those from before the change.
+- **Previous revisions are shown beside the new ones** with what changed. Their old files are not included.
+- **The system lists facts, not judgments,** such as a failed test, a risk control without a conclusion, or a record that was replaced since.
+- **A file that is blocked because of malware, or no longer matches its hash, is left out and named.** If malware is found later in a file of an earlier package, that package is blocked too.
+- **If recorded content or a signed PDF no longer matches its hash, no package is made,** and Quality is told to look.
+- **The evidence files of one package may have 500 MB together.** A larger change is refused with a message.
+- **The nightly file check also covers audit packages.**

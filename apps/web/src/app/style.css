@@ -70,3 +70,4 @@ ins.line::before { content: 'Added'; font-size: .8125rem; color: var(--good); } 
 .shown { margin: .8rem 0; } .shown td { white-space: pre-line; vertical-align: top; min-width: 7rem; }
 .document { border: 1px solid var(--line); border-radius: 4px; padding: 1.25rem 1.5rem; } .document h4, .document h5 { font-size: 1.05rem; margin: 1.1rem 0 .3rem; } .document h5 { font-size: 1rem; }
 .test { margin: 0; padding: .4rem 1.5rem; background: var(--bad); color: var(--card); font-weight: 600; text-align: center; } .late { color: var(--bad); } .badge.closed { color: var(--good); } .badge.replay { color: var(--bad); }
+.hash { overflow-wrap: anywhere; min-width: 16rem; display: block; }

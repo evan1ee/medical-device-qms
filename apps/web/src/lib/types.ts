@@ -45,6 +45,7 @@ export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'
   mergedInto: { id: string; key: string; title: string } | null; merged: { id: string; key: string; title: string }[]; packages: { id: string; number: number; title: string; status: string }[];
   decisions: { id: number; decision: string; path: string | null; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
 };
+export type AuditPackage = { id: string; sha256: string; size: number; files: number; closed: boolean; madeByName: string; madeAt: string };
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; note: string };
 export type Plan = { changeRequestId: string; goal: string; risk: string; tests: string; basis: { decisionId: number; requests: string[] }; impacts: Impact[]; actions: FollowUpAction[]; firstView: { view: string; reason: string; name: string; actingForName: string | null } | null };
 export type EvidenceReview = { results: string; controls: string; residualRisk: string; records: { itemId: string; revisionId: string; key: string; label: string; action: 'release' | 'withdraw' }[]; tests: { recordId: string; key: string; note: string }[] };

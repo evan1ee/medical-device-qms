@@ -117,6 +117,7 @@ export async function savePlan(_: FormState, d: Data) {
 export async function addFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'actions'), { text: text(d, 'action'), ownerId: text(d, 'owner'), dueOn: text(d, 'dueOn') })); }
 export async function finishFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, `actions/${text(d, 'actionId')}/outcome`), { outcome: text(d, 'outcome') })); }
 export async function closeChange(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'closure'), { note: text(d, 'note'), basedOn: text(d, 'basedOn') })); }
+export async function makeAuditPackage(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'audit-packages')); }); }
 export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
 export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
 const basedOn = (d: Data) => text(d, 'basedOn') || null;

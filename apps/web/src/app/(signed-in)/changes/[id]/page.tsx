@@ -3,13 +3,14 @@ import { ActionForm } from '../../../../components/action-form.tsx';
 import { answerNames, Due, OwnerChoice, pathNames, RequestFields } from '../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
-import { label, time } from '../../../../lib/kinds.ts';
-import type { Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
-import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, openPackage, returnRequest, startPlan } from '../../../actions.ts';
+import { label, size, time } from '../../../../lib/kinds.ts';
+import type { AuditPackage, Me, Person, Questions, RequestSummary, RequestView } from '../../../../lib/types.ts';
+import { addFollowUp, closeChange, decideRequest, editRequest, finishFollowUp, makeAuditPackage, openPackage, returnRequest, startPlan } from '../../../actions.ts';
 
 export default async function Change({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [r, all, people, me, { current }] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<RequestSummary[]>('change-requests'), get<Person[]>('users'), get<Me>('me'), get<{ current: { revisionId: string; questions: Questions } | null }>('classification-questions/in-force')]);
+  const auditPackages = r.released ? await get<AuditPackage[]>(`change-requests/${id}/audit-packages`) : [];
   const person = (userId: string) => people.find((p) => p.id === userId)?.name ?? 'Unknown', hidden = { requestId: r.id }, waiting = r.status === 'submitted', mine = r.submittedBy === me.id, quality = me.approvalFunctions.includes('quality');
   const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status));
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
@@ -97,6 +98,16 @@ export default async function Change({ params }: { params: Promise<{ id: string 
             : r.actions.some((a) => !a.finished) ? <p>This change stays open until every follow-up action is done.</p>
             : quality ? <><p>Everything is done. After closing, nothing can be added.</p><ActionForm action={closeChange} submit="Close this change" hidden={{ ...hidden, basedOn: r.actionsHash }}><div className="field"><label htmlFor="note">Note</label><input id="note" name="note" /></div></ActionForm></>
             : <p>A Quality approver closes this change.</p>}
+        </section>
+      )}
+      {r.released && (
+        <section>
+          <h2>Audit package</h2>
+          <p>One ZIP file for someone who has no account here. It holds the whole story of this change with its signed PDFs and evidence files. Unpack it and open <code>index.html</code>.</p>
+          {auditPackages.length > 0 && <div className="scroll"><table><thead><tr><th>Made</th><th>By</th><th>State of the change</th><th>File</th><th>SHA-256 of the ZIP file</th></tr></thead>
+            <tbody>{auditPackages.map((p) => <tr key={p.id}><td>{time(p.madeAt)}</td><td>{p.madeByName}</td><td>{p.closed ? 'Closed' : 'Released, not closed'}</td><td><a href={`/files/audit-packages/${p.id}`} download>Download</a>, {p.files} files, {size(p.size)}</td><td><small className="hash">{p.sha256}</small></td></tr>)}</tbody></table></div>}
+          {!r.closed && <p className="soft">Follow-up actions that are still open are listed as open. You can make another one after closing. Earlier ones are kept.</p>}
+          <ActionForm action={makeAuditPackage} submit="Make audit package" quiet={auditPackages.length > 0} hidden={hidden}><p className="soft">This can take a minute. It names people and may hold confidential files, so check who receives it.</p></ActionForm>
         </section>
       )}
       {r.status === 'accepted' && (

@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { unzipSync } from 'fflate';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { INestApplication } from '@nestjs/common';
 import { chromium, type Browser, type Page } from 'playwright-core';
@@ -539,12 +541,27 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await quinn.goto(url); await quinn.getByText('stays open until every follow-up action is done').waitFor(); expect(await quinn.getByRole('button', { name: 'Close this change' }).count()).toBe(0);
   await quinn.getByText('Add an action').click(); await quinn.getByLabel('What must be done').fill('Use up old clips'); await quinn.getByLabel('Owner *').selectOption({ label: 'Ada Author' }); await quinn.getByLabel('Due *').fill('2030-01-31'); await quinn.getByRole('button', { name: 'Add action' }).click();
   await quinn.getByText('added outside the plan').waitFor(); await shot(quinn, 'follow-up');
+  // An outsider without an account or a network opens the audit package from a folder.
+  const makePackage = async (rows: number) => {
+    await quinn.getByRole('button', { name: 'Make audit package' }).click(); await quinn.getByRole('link', { name: 'Download' }).nth(rows - 1).waitFor({ timeout: 40_000 });
+    const [download] = await Promise.all([quinn.waitForEvent('download'), quinn.getByRole('link', { name: 'Download' }).first().click()]), zip = readFileSync(await download.path()), folder = mkdtempSync(join(tmpdir(), 'qms-audit-'));
+    await quinn.getByText(createHash('sha256').update(zip).digest('hex')).waitFor();
+    const files = unzipSync(zip); for (const [name, bytes] of Object.entries(files)) { mkdirSync(dirname(join(folder, name)), { recursive: true }); writeFileSync(join(folder, name), bytes); }
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 900 }, offline: true })).newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`file://${folder}/index.html`); await page.getByText('TEST, not an official record').waitFor();
+    return { page, files, close: async () => { await page.context().close(); rmSync(folder, { recursive: true, force: true }); } };
+  };
+  const open = await makePackage(1); await shot(quinn, 'audit-package');
+  expect(await open.page.locator('#facts').innerText()).toMatch(/2 follow-up actions still open/); await shot(open.page, 'audit-package-start');
+  const pages = Object.entries(open.files).filter(([name]) => name.startsWith('signatures/')); expect(pages.length).toBe(3); for (const [, pdf] of pages) expect(pdfPages(pdf).join()).toContain('Signature page');
+  await open.page.getByRole('link', { name: 'Audit trail' }).click(); await open.page.getByRole('cell', { name: 'package released' }).first().waitFor(); await shot(open.page, 'audit-package-trail'); await open.close();
   await eva.goto(url);
   for (const [i, what] of ['Four people trained', 'All used up'].entries()) { await eva.getByText('Record the outcome').first().click(); await eva.getByLabel('What was done').first().fill(what); await eva.getByRole('button', { name: 'Finish action' }).first().click(); await eva.getByText(what).waitFor(); expect(await eva.getByText('Record the outcome').count()).toBe(1 - i); }
   await eva.getByText('A Quality approver closes this change.').waitFor();
   await nav(quinn, 'Overview'); await quinn.locator('section', { hasText: 'Released changes that Quality can close' }).getByRole('link', { name: /Drawing B/ }).click();
   await quinn.getByLabel('Note').fill('Checked the training list'); await quinn.getByRole('button', { name: 'Close this change' }).click(); await quinn.locator('h1 .badge.closed').waitFor();
-  expect(await quinn.getByText('Add an action').count()).toBe(0); await shot(quinn, 'closed');
+  expect(await quinn.getByText('Add an action').count()).toBe(0);
+  const closed = await makePackage(2); expect(await closed.page.locator('#facts').innerText()).toMatch(/The change is closed/); expect(await closed.page.locator('#actions').innerText()).toMatch(/All used up/); await closed.close(); await shot(quinn, 'closed');
   expect(errors).toEqual([]);
 });
 

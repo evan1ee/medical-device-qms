@@ -22,19 +22,20 @@ export async function acceptedRequest(s: Services, author: User, quality: User, 
 }
 
 /** Submits, signs for every required function and releases. */
-async function approveAll(s: Services, id: string, people: Record<string, User>) {
-  await s.uow.run(people.quality!, (tx) => s.packages.submit(tx, id));
+export async function approveAll(s: Services, id: string, people: Record<string, User>) {
+  await s.packages.prepareAndSubmit(s.uow, people.quality!, id);
   const { requiredApprovals, manifestHash } = await s.uow.read((db) => s.packages.view(db, id)), original = s.accounts.consume;
   s.accounts.consume = async () => {};
   try { for (const f of requiredApprovals) await s.uow.run(people[f]!, (tx) => s.packages.sign(tx, { packageId: id, manifestHash, meaning: 'approved', approvalFunction: f, confirmation: 'x' })); } finally { s.accounts.consume = original; }
   await s.uow.run(people.quality!, (tx) => s.packages.release(tx, id));
 }
-/** Takes a request through Gate 1 with a plan that changes one record and leaves its neighbors as they are. */
-export async function passGate1(s: Services, request: string, itemId: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }) {
+/** Takes a request through Gate 1 with a plan that changes these records and leaves their neighbors as they are. `assessed` runs after the first assessment. */
+export async function passGate1(s: Services, request: string, itemIds: string[], author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }, assessed = async () => {}) {
   await s.uow.run(author, (tx) => s.changes.plans.start(tx, request));
-  const view = async () => (await s.uow.read((db) => s.changes.plans.view(db, request)))!, { id: revisionId } = (await s.uow.read((db) => s.items.released(db, itemId)))!;
-  const save = async () => { const p = await view(); await s.uow.run(author, (tx) => s.changes.plans.edit(tx, p.revision.id, { goal: 'What', risk: 'None', tests: 'None', actions: [], impacts: [{ itemId, revisionId, changes: true, note: 'What' }, ...p.rows.filter((r) => r.itemId !== itemId).map((r) => ({ itemId: r.itemId, revisionId: r.current!.revisionId, changes: false, note: 'Not affected' }))] }, p.revision.contentHash)); };
-  await save(); await save();
+  const view = async () => (await s.uow.read((db) => s.changes.plans.view(db, request)))!, changing: { itemId: string; revisionId: string; changes: boolean; note: string }[] = [];
+  for (const itemId of itemIds) changing.push({ itemId, revisionId: (await s.uow.read(async (db) => (await s.items.released(db, itemId)) ?? (await s.items.open(db, itemId))))!.id, changes: true, note: 'What' });
+  const save = async () => { const p = await view(); await s.uow.run(author, (tx) => s.changes.plans.edit(tx, p.revision.id, { goal: 'What', risk: 'None', tests: 'None', actions: [], impacts: [...changing, ...p.rows.filter((r) => !itemIds.includes(r.itemId)).map((r) => ({ itemId: r.itemId, revisionId: r.current!.revisionId, changes: false, note: 'Not affected' }))] }, p.revision.contentHash)); };
+  await save(); await assessed(); await save();
   const p = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'No effect' }, p.revision.contentHash));
   await approveAll(s, await s.uow.run(author, (tx) => s.changes.openGate1(tx, request)), people);
 }

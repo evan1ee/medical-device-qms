@@ -5,4 +5,5 @@ export * from './domain/closing.ts';
 export * from './application/change-plans.ts';
 export * from './application/change-releases.ts';
 export * from './application/change-closing.ts';
+export * from './application/audit-package-register.ts';
 export * from './application/change-requests.ts';

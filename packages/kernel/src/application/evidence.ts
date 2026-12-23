@@ -112,6 +112,12 @@ export class EvidenceService {
   }
 
   async set(db: Db, setId: string): Promise<EvidenceSet> { return found((await db.select().from(evidenceSets).where(eq(evidenceSets.id, setId)))[0], 'evidence approval'); }
+  /** Every approval that covers one of these records, oldest first. */
+  async setsWith(db: Db, recordIds: string[]): Promise<EvidenceSet[]> {
+    if (recordIds.length === 0) return [];
+    const ids = (await db.selectDistinct({ id: evidenceSetEntries.setId }).from(evidenceSetEntries).where(inArray(evidenceSetEntries.recordId, recordIds))).map((r) => r.id);
+    return ids.length ? db.select().from(evidenceSets).where(inArray(evidenceSets.id, ids)).orderBy(evidenceSets.key) : [];
+  }
   async sets(db: Db): Promise<EvidenceSet[]> { return db.select().from(evidenceSets).orderBy(desc(evidenceSets.key)); }
   /** What an approver reads: each record in full, with everything that belongs to it. */
   async view(db: Db, setId: string) {

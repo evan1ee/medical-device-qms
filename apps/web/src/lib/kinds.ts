@@ -121,6 +121,7 @@ export function titleOf(kind: Kind | undefined, content: Record<string, unknown>
 const words: Record<string, string> = { submitted: 'Waiting for triage', accepted: 'In progress', open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
 export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
 export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
+export const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const recordNames: Record<string, string> = { 'verification.test': 'Test', 'verification.deviation': 'Deviation', 'design.review': 'Design review' };
 export const recordName = (type: string) => recordNames[type] ?? type;

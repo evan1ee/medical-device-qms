@@ -288,6 +288,20 @@
       "when": 1797984759907,
       "tag": "0040_traceability_gaps_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797989136623,
+      "tag": "0041_audit_packages",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797989137446,
+      "tag": "0042_audit_packages_rules",
+      "breakpoints": true
     }
   ]
 }

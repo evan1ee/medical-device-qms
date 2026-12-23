@@ -8,6 +8,7 @@ import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemSe
 import { ProductDefinition } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification } from '@qms/verification';
+import { AuditPackages } from './audit-package/audit-packages.ts';
 import { checkTraceability, draftDesignInputs, proposeChangeImpacts } from './ai/task-types.ts';
 
 /** Connects the contexts to the kernel. REST and MCP use these same services. */
@@ -32,6 +33,7 @@ export class Services {
   readonly controlledFiles: ControlledFiles;
   readonly packages: PackageService;
   readonly changes: ChangeRequests;
+  readonly auditPackages: AuditPackages;
   readonly imports: Imports;
   readonly personalData = new PersonalData(this.items);
   readonly aiHelp = new AiHelp(this.items);
@@ -60,5 +62,6 @@ export class Services {
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this), checkTraceability(this)]);
     this.agentKeys = new AgentKeys(this.agentTasks); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
+    this.auditPackages = new AuditPackages(this, store);
   }
 }
