@@ -47,6 +47,8 @@ Don't enter certificate numbers, notified body identifiers, file numbers or tech
 
 The tolerance change stays a proposed pilot case until this evidence has been reviewed. Evidence that can't be found is recorded as a gap. Don't write a justification after the fact, and don't read a missing record as proof that the change was non-compliant.
 
+A [proposal](domain/regulatory-assessment-proposal.md) describes how the QMS could record this assessment and its gaps. It is not confirmed.
+
 ## Regulatory points to confirm
 
 These came from general knowledge and were not checked against the current texts:
