@@ -5,6 +5,9 @@ import type { ActivityRule, Procedure, RuleTest } from '../lib/types.ts';
 type Kinds = { value: string; text: string }[];
 const testNames: Record<RuleTest['type'], string> = { always: 'Always', changes: 'A record of this kind changes', next_to: 'A record of this kind is linked to a changed one', yes: 'This question is answered yes' };
 
+/** Kept outside the editor: a component made inside it would be a new one on every change, and its buttons would lose the focus. */
+const Tools = ({ name, first, up, remove }: { name: string; first: boolean; up: () => void; remove: () => void }) => <div className="tools"><button type="button" className="quiet" disabled={first} aria-label={`Move ${name} up`} onClick={up}>Up</button><button type="button" className="quiet" aria-label={`Remove ${name}`} onClick={remove}>Remove</button></div>;
+
 /** Sections, questions and activities in one editor, because activities name the other two. New ones get their identifier from the API. */
 export function ProcedureEditor({ stored, kinds }: { stored: Procedure; kinds: Kinds }) {
   const [p, setP] = useState<Procedure>({ sections: stored.sections ?? [], questions: stored.questions ?? [], activities: stored.activities ?? [] }), next = useRef(1);
@@ -12,7 +15,7 @@ export function ProcedureEditor({ stored, kinds }: { stored: Procedure; kinds: K
   const set = <K extends keyof Procedure>(list: K, i: number, change: Partial<Procedure[K][number]>) => setP((all) => ({ ...all, [list]: all[list].map((x, n) => (n === i ? { ...x, ...change } : x)) }));
   const remove = (list: keyof Procedure, i: number) => setP((all) => ({ ...all, [list]: (all[list] as unknown[]).filter((_, n) => n !== i) }));
   const move = (list: keyof Procedure, i: number) => setP((all) => { const to = [...all[list]] as unknown[], [x] = to.splice(i, 1); to.splice(i - 1, 0, x); return { ...all, [list]: to }; });
-  const Tools = ({ list, i, name }: { list: keyof Procedure; i: number; name: string }) => <div className="tools"><button type="button" className="quiet" disabled={i === 0} aria-label={`Move ${name} up`} onClick={() => move(list, i)}>Up</button><button type="button" className="quiet" aria-label={`Remove ${name}`} onClick={() => remove(list, i)}>Remove</button></div>;
+  const reorder = (list: keyof Procedure, i: number) => ({ first: i === 0, up: () => move(list, i), remove: () => remove(list, i) });
   const newTest = (type: RuleTest['type']): RuleTest => (type === 'always' ? { type } : type === 'yes' ? { type, question: p.questions[0]?.id ?? '' } : { type, kinds: [] });
   return (
     <>
@@ -20,7 +23,7 @@ export function ProcedureEditor({ stored, kinds }: { stored: Procedure; kinds: K
       <fieldset>
         <legend>Sections</legend><p className="soft">Copy the wording of the approved procedure. Assistants search and quote it by section.</p>
         {p.sections.map((s, i) => { const name = `section ${i + 1}`; return (
-          <div key={i} className="card" role="group" aria-label={`Section ${i + 1}`}><div className="top"><b>Section {i + 1}</b><Tools list="sections" i={i} name={name} /></div>
+          <div key={i} className="card" role="group" aria-label={`Section ${i + 1}`}><div className="top"><b>Section {i + 1}</b><Tools name={name} {...reorder('sections', i)} /></div>
             <div className="field"><label htmlFor={`s-${i}-number`}>Section number</label><input id={`s-${i}-number`} value={s.number} onChange={(e) => set('sections', i, { number: e.target.value })} /></div>
             <div className="field"><label htmlFor={`s-${i}-title`}>Section title</label><input id={`s-${i}-title`} value={s.title} onChange={(e) => set('sections', i, { title: e.target.value })} /></div>
             <div className="field"><label htmlFor={`s-${i}-text`}>Section text</label><textarea id={`s-${i}-text`} rows={4} value={s.text} onChange={(e) => set('sections', i, { text: e.target.value })} /></div></div>); })}
@@ -28,13 +31,13 @@ export function ProcedureEditor({ stored, kinds }: { stored: Procedure; kinds: K
       </fieldset>
       <fieldset>
         <legend>Questions about a change</legend><p className="soft">Only for facts that the records cannot show, such as whether the part still fits. Each needs a yes or no. A yes can make an activity apply.</p>
-        {p.questions.map((q, i) => <div key={q.id} className="card"><div className="top"><b>Question {i + 1}</b><Tools list="questions" i={i} name={`question ${i + 1}`} /></div><div className="field"><label htmlFor={`q-${i}`}>Question text</label><input id={`q-${i}`} value={q.text} onChange={(e) => set('questions', i, { text: e.target.value })} /></div></div>)}
+        {p.questions.map((q, i) => <div key={q.id} className="card"><div className="top"><b>Question {i + 1}</b><Tools name={`question ${i + 1}`} {...reorder('questions', i)} /></div><div className="field"><label htmlFor={`q-${i}`}>Question text</label><input id={`q-${i}`} value={q.text} onChange={(e) => set('questions', i, { text: e.target.value })} /></div></div>)}
         <button type="button" className="quiet" onClick={() => setP((a) => ({ ...a, questions: [...a.questions, { id: id(), text: '' }] }))}>Add question</button>
       </fieldset>
       <fieldset>
         <legend>Activities</legend><p className="soft">What this procedure asks for, and when. The system applies these rules to every design change. Leave this empty for a work instruction without such rules.</p>
         {p.activities.map((a, i) => { const f = (field: string) => `a-${i}-${field}`, tests = (change: (t: RuleTest[]) => RuleTest[]) => set('activities', i, { when: { ...a.when, tests: change(a.when.tests) } }), others = p.activities.filter((x) => x.id !== a.id); return (
-          <div key={a.id} className="card" role="group" aria-label={`Activity ${i + 1}`}><div className="top"><b>Activity {i + 1}</b><Tools list="activities" i={i} name={`activity ${i + 1}`} /></div>
+          <div key={a.id} className="card" role="group" aria-label={`Activity ${i + 1}`}><div className="top"><b>Activity {i + 1}</b><Tools name={`activity ${i + 1}`} {...reorder('activities', i)} /></div>
             <div className="field"><label htmlFor={f('title')}>What must be done</label><input id={f('title')} value={a.title} onChange={(e) => set('activities', i, { title: e.target.value })} /></div>
             <div className="field"><label htmlFor={f('section')}>Section that asks for it</label><select id={f('section')} value={a.section} onChange={(e) => set('activities', i, { section: e.target.value })}><option value="">Choose…</option>{p.sections.map((s, n) => <option key={n} value={s.number}>{s.number} {s.title}</option>)}</select></div>
             <fieldset><legend>It applies if</legend>

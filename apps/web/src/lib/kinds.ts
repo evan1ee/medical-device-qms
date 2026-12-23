@@ -127,8 +127,6 @@ export function titleOf(kind: Kind | undefined, content: Record<string, unknown>
   return field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value;
 }
 
-const words: Record<string, string> = { submitted: 'Waiting for triage', prepared: 'Prepared, not submitted', accepted: 'In progress', open: 'Open', complete: 'Signed',  in_review: 'In review', awaiting_release: 'Matches a draft', current: 'Checked', suspect: 'Needs a check' };
-export const label = (code: string) => words[code] ?? code[0]!.toUpperCase() + code.slice(1).replaceAll('_', ' ');
 export const lower = (name: string) => (/^(FMEA|Risk Plan)/.test(name) ? name : name.toLowerCase());
 export const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 export const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
@@ -136,3 +134,4 @@ const recordNames: Record<string, string> = { 'verification.test': 'Test', 'veri
 export const recordName = (type: string) => recordNames[type] ?? type;
 export const suggestedKind = (taskType: string): Kind => ({ propose_change_impacts: suggestedImpact, check_traceability: suggestedGap }[taskType] ?? suggestedInput);
 export const taskTitle = (taskType: string) => (taskTypes.find(([v]) => v === taskType)?.[1] ?? taskType).toLowerCase();
+export { label } from './labels.ts';
