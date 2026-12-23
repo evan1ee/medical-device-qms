@@ -4,8 +4,8 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 
 | ID | Decision | Owner | Needed by |
 |---|---|---|---|
-| **OD-1** | Pilot product's certificate: MDR or older MDD | Regulatory lead | Before choosing the pilot change |
-| **OD-2** | The pilot is [chosen](roadmap.md#choosing-the-pilot-od-2) under a neutral name. Still open: record inside the company which real part and change it is, and confirm the choice once OD-1 is settled | Engineering | Before pilot data is loaded |
+| **OD-1** | Partly settled on 2026-12-23: the Quality Lead states that the marketed pilot product is covered by an MDR 2017/745 certificate. Still open: the risk class, and which rules applied to [tolerance change 1](roadmap.md#choosing-the-pilot-od-2) ([questions](#open-questions-for-od-1)) | Regulatory lead | Before accepting the pilot change |
+| **OD-2** | The pilot is [chosen](roadmap.md#choosing-the-pilot-od-2) under a neutral name. Still open: record inside the company which real part and change it is, and confirm the choice once OD-1 is settled and the historical evidence has been reviewed. Until then the change is only proposed | Engineering | Before pilot data is loaded |
 | **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests. A [proposal](domain/risk-scales-proposal.md) is ready for the Risk Owner to confirm or change | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | The trial runs on a server of our own, Supabase and AWS, all in the EU, and company IT holds the sealed storage and backups ([ADR-025](adr/ADR-025-audit-package-trial-and-go-live.md), [ADR-027](adr/ADR-027-trial-server-and-backup.md)). Still open: which company hosts the server, supplier assessments, and whether the same setup is used for real records. Real pilot data stays inside the company until then | Project owner | Step 6 |
@@ -25,20 +25,27 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-12** | Approvers for baseline packages, protocols and the Risk Plan | [ADR-013](adr/ADR-013-approvers-for-other-packages.md); quality lead confirms under OD-4 |
 | **OD-11** | Device characteristics | Sterile and patient-contacting; not implantable. See [Product scope](product.md) |
 
-## Questions for the Regulatory Lead (OD-1)
+## Open questions for OD-1
 
-The owner did not know the answers on 2026-12-22. They are in the certificate and in the file of [tolerance change 1](roadmap.md#choosing-the-pilot-od-2). Don't enter certificate or file numbers here.
+Don't enter certificate numbers, notified body identifiers, file numbers or technical documentation here.
 
-1. Is the marketed product certified under the MDR or the older MDD? What is its risk class?
-2. If MDD: are the conditions for the transition period met, and has the MDR certificate been applied for?
-3. When was the tolerance change decided, and under which rules?
-4. Did the change file record whether the notified body had to be told, and why?
+**Stated by the Quality Lead on 2026-12-23** (the certificate has not been checked against this):
 
-Searched on 2026-12-22, to be confirmed against the current legal text:
+- The product is covered by an MDR 2017/745 certificate.
+- Because of this, the MDD transition provisions of MDR Article 120, and their 31 December 2028 deadline, are not a basis for this pilot.
 
-- A class IIa or non-implantable class IIb device with an MDD certificate can be sold until 31 December 2028 at the latest, if the conditions of MDR Article 120 are met ([Commission guidance](https://health.ec.europa.eu/document/download/0f868301-8580-48e8-afa1-79aae839188e_en)).
-- [MDCG 2020-3 Rev. 1](https://health.ec.europa.eu/system/files/2023-09/mdcg_2020-3_en_1.pdf) has flowcharts for deciding whether a change is significant. How they treat this tolerance change was not checked.
-- A revision of the MDR is being negotiated and is not law yet.
+**Still open**, to be answered from documents:
+
+1. What is the risk class, according to the certificate and the classification documentation? Don't assume it.
+2. On which date was the tolerance change approved, and on which date was it implemented?
+3. Which regulatory requirements applied then? If it was decided before the MDR certificate was issued, the current status does not answer this, and the MDD and Article 120 may have applied.
+4. Which revision of the change control procedure applied?
+5. Was the change assessed for its effect on safety, performance and conformity with the approved product specification?
+6. Did the notified body have to be told or to approve it, and what was the documented reason? Not every tolerance change does.
+7. Was the notified body contacted, and did it answer before implementation?
+8. Did the change affect the certification scope or the technical documentation?
+
+The tolerance change stays a proposed pilot case until this evidence has been reviewed. Evidence that can't be found is recorded as a gap. Don't write a justification after the fact, and don't read a missing record as proof that the change was non-compliant.
 
 ## Regulatory points to confirm
 

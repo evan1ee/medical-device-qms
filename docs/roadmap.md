@@ -74,7 +74,7 @@ The owner chose **pilot part A** with **tolerance change 1**:
 | People | Someone who remembers the change, and an approver who wrote none of its records |
 | Expected path | Major, with three gates. Triage in the replay decides |
 
-These are the owner's statements; nobody has checked the originals yet. Real names and numbers stay in a record inside the company and never enter this repository.
+These are the owner's statements; nobody has checked the originals yet. The tolerance change stays a proposed case until its historical evidence has been reviewed ([open questions](open-decisions.md#open-questions-for-od-1)). Real names and numbers stay in a record inside the company and never enter this repository.
 
 The choice was made against these criteria:
 

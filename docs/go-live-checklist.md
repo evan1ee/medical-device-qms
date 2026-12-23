@@ -8,7 +8,7 @@ The work that remains before the QMS can hold official records, ordered by what 
 
 | ✓ | ID | Do | Who | Needs |
 |---|---|---|---|---|
-| ☐ | A1 | [OD-1](open-decisions.md): MDR or older MDD certificate, and the [other questions](open-decisions.md#questions-for-the-regulatory-lead-od-1) | Regulatory lead | |
+| ☐ | A1 | [OD-1](open-decisions.md): risk class, and the rules that applied to the tolerance change ([open questions](open-decisions.md#open-questions-for-od-1)). The MDR certificate is stated, not yet checked | Regulatory lead | |
 | ☐ | A2 | [OD-4](open-decisions.md): confirm approval matrix, independence, delegation and remaining roles; name approvers and delegates | Quality lead | |
 | ☐ | A3 | Approve the [intended use statement](product.md). Validation can't begin without it | Quality lead | |
 | ☐ | A4 | [OD-9](open-decisions.md#regulatory-points-to-confirm): confirm the regulatory points against current texts (already overdue: needed by Step 2) | Regulatory lead | |
@@ -31,7 +31,7 @@ Real pilot data never goes to the cloud trial, this repository or an agent.
 
 | ✓ | ID | Do | Who | Needs |
 |---|---|---|---|---|
-| ☐ | C1 | [OD-2](open-decisions.md): record the real part and change inside the company, and confirm the choice. Find the approved originals, including FMEA and drawing before the change | Engineering | A1 |
+| ☐ | C1 | [OD-2](open-decisions.md): record the real part and change inside the company, and confirm the choice after reviewing the historical evidence. Find the approved originals, including FMEA and drawing before the change | Engineering | A1 |
 | ☐ | C2 | [OD-3](open-decisions.md): severity and probability scales and acceptability criteria ([proposal](domain/risk-scales-proposal.md)) | Risk owner | |
 | ☐ | C3 | [OD-8](open-decisions.md): change classification questions ([proposal](domain/classification-questions-proposal.md)) | Quality and regulatory leads | |
 | ☐ | C4 | Set up the [malware scanner](development.md#malware-scanner), or Quality consents to [run without it](development.md#running-without-malware-scanning) | IT or quality lead | |
