@@ -117,6 +117,23 @@ Agent output is preserved, not reproducible. Validation relies on human review a
 - Files and pasted text are treated as data, never as instructions
 - Task instructions are controlled and tested on reference cases before change
 
+### Real data and agents (OD-7)
+
+**The MVP and demo use invented data only with agents.** The project owner also chose these rules for later. They apply once the open points of [OD-7](../open-decisions.md) are settled:
+
+| Point | Rule |
+|---|---|
+| **Assistant** | Only Claude Code over the direct connection. Every read on an assignment is logged, and there is one supplier to assess. Task files for other assistants stay for invented data |
+| **Data** | First only the records of the pilot part. After the pilot, Quality decides about other products |
+| **People** | Only named people who were trained. Quality keeps the list. The QMS does not enforce this yet, and must before real data is used |
+
+To choose between the two ways of getting Claude, checked on 2026-12-23:
+
+- **Commercial accounts:** Anthropic does not train on this data unless the customer agrees to it, and keeps it for 30 days by default. Personal plans have other terms and are not suitable ([Claude Code data usage](https://code.claude.com/docs/en/data-usage)).
+- **Place of storage:** other websites say that Team and Enterprise data is stored in the US. This was not confirmed with Anthropic. Claude Code also [works through Amazon Bedrock](https://code.claude.com/docs/en/amazon-bedrock) with EU regions; what AWS guarantees there was not checked.
+- **On the user's computer:** Claude Code keeps conversations as readable text for 30 days by default.
+- **Feedback:** `/feedback`, `/bug` and `/share` send the conversation to Anthropic, which keeps it for 5 years. They must be switched off before real data is used.
+
 ## Retention
 
 **OPEN (OD-6).** Nothing is deleted until this is decided. Suggested starting point, not a decision:
