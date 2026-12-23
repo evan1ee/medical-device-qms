@@ -34,6 +34,6 @@ function parsed(text: string): { message?: unknown; problems?: Problem[] } | und
 }
 function readable(message: unknown): string {
   const line = Array.isArray(message) ? message.map((m) => (typeof m === 'string' ? m : (m as { message?: string }).message ?? '')).join('; ') : message;
-  const words = typeof line === 'string' && line ? line : 'Something went wrong';
+  const words = typeof line === 'string' && line ? line : 'Something went wrong. Try again';
   return `${words[0]!.toUpperCase()}${words.slice(1)}.`.replace(/\.\.$/, '.');
 }

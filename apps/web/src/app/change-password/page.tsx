@@ -11,7 +11,7 @@ export default function ChangePassword() {
       <h1>Change password</h1>
       <div className="card">
         <ActionForm action={changePassword} submit="Change password">
-          <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="username" required /></div>
+          <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" spellCheck={false} autoCapitalize="none" autoComplete="username" required /></div>
           <Password name="currentPassword" text="Current or temporary password" complete="current-password" />
           <Password name="newPassword" text="New password" complete="new-password" />
           <Password name="repeated" text="New password again" complete="new-password" />

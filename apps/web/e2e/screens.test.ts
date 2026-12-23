@@ -139,9 +139,32 @@ test('a first design baseline is written, reviewed, signed and released through 
   await shot(quinn, 'released');
 
   await nav(quinn, 'Traceability');
+  await quinn.getByRole('heading', { name: 'Traceability' }).waitFor(); // The page before also names the design input.
   await quinn.getByRole('link', { name: input }).waitFor();
   expect(await quinn.locator('.badge.current').count()).toBe(1);
   await shot(quinn, 'trace');
+
+  // On a narrow screen, the page behind the open menu cannot take the focus.
+  await quinn.setViewportSize({ width: 390, height: 844 });
+  const behind = () => quinn.locator('.page').evaluate((p) => p.matches('[inert]'));
+  await quinn.getByRole('button', { name: 'Menu' }).click(); expect(await behind()).toBe(true);
+  await quinn.keyboard.press('Escape'); expect(await behind()).toBe(false);
+  await quinn.setViewportSize({ width: 1200, height: 900 });
+  // While a page is slow to arrive, the clicked link says so and the page before stays.
+  await nav(quinn, 'Overview'); await quinn.getByRole('heading', { name: 'Overview' }).waitFor();
+  let arrive = () => {};
+  const held = new Promise<void>((done) => { arrive = done; });
+  await quinn.route('**/packages**', async (route) => { await held; await route.continue(); });
+  await nav(quinn, 'Packages');
+  await quinn.getByRole('navigation', { name: 'Main' }).locator('a[href="/packages"] .pending').waitFor({ state: 'attached' });
+  expect(await quinn.getByRole('heading', { level: 1 }).innerText()).toBe('Overview');
+  arrive(); await quinn.getByRole('heading', { name: 'Packages' }).waitFor();
+  await quinn.locator('.hint.pending').waitFor({ state: 'detached' }); await quinn.unroute('**/packages**');
+  // What was typed into a new record is not left behind without a question.
+  await nav(quinn, 'Products'); await quinn.getByRole('link', { name: 'New product' }).click(); await quinn.getByLabel('Name *').fill('Not saved');
+  const asked = new Promise<string>((done) => quinn.once('dialog', (d) => { done(d.message()); void d.dismiss(); }));
+  await nav(quinn, 'Traceability'); expect(await asked).toContain('not saved'); expect(await quinn.getByLabel('Name *').inputValue()).toBe('Not saved');
+  quinn.once('dialog', (d) => void d.accept()); await nav(quinn, 'Traceability'); await quinn.getByRole('heading', { name: 'Traceability' }).waitFor();
 
   // A change to the released need waits until the design input that depends on it is checked.
   await classificationQuestions();
@@ -843,7 +866,7 @@ test('an AI assistant drafts design inputs in a file handoff, and a person decid
   await ada.reload(); await ada.getByText('Sent directly by').waitFor(); await ada.getByText('Is one hand still enough?').waitFor(); await shot(ada, 'ai-task-direct');
 
   // Approvers see the help of the assistant and what was declared by hand.
-  await ada.goto(url); await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByText('suggestion 1').waitFor();
+  await ada.goto(url); await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByRole('heading', { level: 1, name: new RegExp(own) }).waitFor(); await ada.getByRole('link', { name: /suggestion 1/ }).waitFor();
   await ada.getByText('Declare AI help').click(); await ada.getByLabel('Tool *').fill('Another assistant'); await ada.getByLabel('What it helped with').fill('Spelling'); await ada.getByRole('button', { name: 'Declare' }).click();
   await ada.getByText('Another assistant: Spelling').waitFor(); await shot(ada, 'ai-help');
   await nav(ada, 'Packages'); await ada.getByRole('link', { name: 'New package' }).click(); await ada.getByLabel('Title').fill('With AI help'); await ada.getByRole('button', { name: 'Create package' }).click();

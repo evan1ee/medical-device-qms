@@ -1,11 +1,16 @@
 'use client';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { signOut } from '../app/actions.ts';
 import { Icon } from './icons.tsx';
 
 export type NavGroup = { name: string; links: [href: string, name: string][] };
+
+/** A dot on the link that was clicked, while its page is being read. The style shows it only if that takes a moment. */
+function Pending() {
+  return <span className={useLinkStatus().pending ? 'hint pending' : 'hint'} aria-hidden="true" />;
+}
 
 /** The navigation, which stays beside the page on wide screens and opens over it on narrow ones. */
 export function Sidebar({ groups, user }: { groups: NavGroup[]; user: string }) {
@@ -14,8 +19,12 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: string }) 
   useEffect(() => {
     if (!open) return;
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    // Focus stays out of the page behind the menu, until the menu closes or the window gets wide enough to show both.
+    const page = document.querySelector<HTMLElement>('.page')!, wide = window.matchMedia('(min-width: 60.02rem)'), widened = () => { if (wide.matches) setOpen(false); };
+    page.inert = true;
+    wide.addEventListener('change', widened);
     document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
+    return () => { page.inert = false; wide.removeEventListener('change', widened); document.removeEventListener('keydown', close); };
   }, [open]);
   const here = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
   /** Goes to a record by its number, such as DI-012. */
@@ -33,9 +42,9 @@ export function Sidebar({ groups, user }: { groups: NavGroup[]; user: string }) 
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside id="sidebar" className={open ? 'open' : ''}>
         <Link href="/" className="brand"><span className="logo" aria-hidden="true">Q</span>Medical Device QMS</Link>
-        <form className="goto" role="search" onSubmit={go}><input name="number" aria-label="Go to number" placeholder="Go to number, e.g. DI-012" autoComplete="off" /></form>
+        <form className="goto" role="search" onSubmit={go}><input name="number" aria-label="Go to number" placeholder="Go to number, e.g. DI-012…" autoComplete="off" /></form>
         <nav aria-label="Main">
-          {groups.map((g) => <div key={g.name}><b>{g.name}</b>{g.links.map(([href, name]) => <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined}>{name}</Link>)}</div>)}
+          {groups.map((g) => <div key={g.name}><b>{g.name}</b>{g.links.map(([href, name]) => <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined}>{name}<Pending /></Link>)}</div>)}
         </nav>
         <form action={signOut} className="user">
           <div><span className="name">{user}</span><Link href="/change-password">Change password</Link></div>

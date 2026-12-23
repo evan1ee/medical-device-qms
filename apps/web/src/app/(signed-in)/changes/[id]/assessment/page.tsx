@@ -47,7 +47,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                   {questions.flatMap((p) => p.questions.map((q) => { const name = `${p.revisionId}|${q.id}`; return (
                     <fieldset key={name} className="answers"><legend>{q.text}</legend><input type="hidden" name="question" value={name} />
                       {(Object.entries(answerNames) as [Answer, string][]).map(([v, t]) => <label key={v}><input type="radio" name={`answer-${name}`} value={v} defaultChecked={q.answer?.by === 'person' && q.answer.answer === v} /> {t}</label>)}
-                      <input name={`why-${name}`} aria-label={`Reason for: ${q.text}`} placeholder="Reason" defaultValue={q.answer?.by === 'person' ? q.answer.reason : ''} /></fieldset>); }))}
+                      <input name={`why-${name}`} aria-label={`Reason for: ${q.text}`} placeholder="Reason…" defaultValue={q.answer?.by === 'person' ? q.answer.reason : ''} /></fieldset>); }))}
                 </ActionForm></details>}
             </section>
           )}

@@ -150,7 +150,7 @@ function Texts({ outline, names }: { outline: Outline; names: Lookups }) {
   return (
     <fieldset>
       <legend>Texts</legend>
-      <p className="soft">Every line is a paragraph. Start a line with "- " or "1. " for a list. Name a record in square brackets, such as [DI-012].</p>
+      <p className="soft">Every line is a paragraph. Start a line with “- ” or “1. ” for a list. Name a record in square brackets, such as [DI-012].</p>
       {outline.places.map((p) => <TextEditor key={p.id} place={p.id} label={p.label} help={p.help} required={p.required} content={p.content} files={files} />)}
       {outline.leftover.map((t) => <TextEditor key={t.blockId} place={t.blockId} label={`${t.label} (no longer in the template)`} help="Move this text to another place, then empty this field." required={false} content={t.content} files={files} />)}
     </fieldset>
@@ -198,7 +198,7 @@ export function FileChoice({ ids, names }: { ids: string[]; names: Lookups }) {
 export const Reason = ({ text = 'Reason', name = 'reason', id }: { text?: string; name?: string; id: string }) => <div className="field"><label htmlFor={id}>{text} *</label><input id={id} name={name} required /></div>;
 export const Credentials = () => (
   <>
-    <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="off" required /></div>
+    <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" spellCheck={false} autoCapitalize="none" autoComplete="off" required /></div>
     <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="off" required /></div>
   </>
 );

@@ -10,7 +10,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       <div className="card">
         {(await searchParams).changed && <p role="status" className="ok">Your password was changed. Sign in with the new one.</p>}
         <ActionForm action={signIn} submit="Sign in">
-          <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" autoComplete="username" required /></div>
+          <div className="field"><label htmlFor="username">Username</label><input id="username" name="username" spellCheck={false} autoCapitalize="none" autoComplete="username" required /></div>
           <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
         </ActionForm>
       </div>

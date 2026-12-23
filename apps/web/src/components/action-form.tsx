@@ -6,10 +6,10 @@ import { announce } from './toaster.tsx';
 
 /** Asked before a step that cannot be undone. */
 export type Confirm = { title: string; text: string; yes: string };
-type Props = { action: (state: FormState, data: FormData) => Promise<FormState>; submit: string; hidden?: Record<string, string>; quiet?: boolean; danger?: boolean; keep?: boolean; confirm?: Confirm; children?: ReactNode };
+type Props = { action: (state: FormState, data: FormData) => Promise<FormState>; submit: string; hidden?: Record<string, string>; quiet?: boolean; danger?: boolean; keep?: boolean; /** Warns before unsaved entries are left. A form that keeps only a choice needs no warning. */ warn?: boolean; confirm?: Confirm; children?: ReactNode };
 
 /** A form that shows why a request was refused and keeps what the person typed. */
-export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, confirm, children }: Props) {
+export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, warn = keep, confirm, children }: Props) {
   const [state, dispatch, pending] = useActionState(async (last: FormState, data: FormData) => {
     const next = await action(last, data);
     if (next?.done) announce();
@@ -20,7 +20,7 @@ export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, c
   useEffect(() => { if (state.error) edited.current = true; }, [state]);
   // Edit forms warn before entries that were not saved are left behind.
   useEffect(() => {
-    if (!keep) return;
+    if (!warn) return;
     const unload = (e: BeforeUnloadEvent) => { if (edited.current) e.preventDefault(); };
     const click = (e: MouseEvent) => {
       const link = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
@@ -30,7 +30,7 @@ export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, c
     window.addEventListener('beforeunload', unload);
     document.addEventListener('click', click, true);
     return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true); };
-  }, [keep]);
+  }, [warn]);
   // React clears a form after its action. Sending the data ourselves keeps it when the request is refused.
   const send = () => {
     const data = new FormData(form.current!);

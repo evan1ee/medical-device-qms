@@ -17,7 +17,7 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
       <div className="top"><h1>Change Requests</h1><Link className="button" href="/changes/new">New Change Request</Link></div>
       {requests.length > 0 && (
         <form className="find" role="search">
-          <input name="find" aria-label="Find a Change Request" defaultValue={find} placeholder="Number or title" />
+          <input name="find" aria-label="Find a Change Request" defaultValue={find} placeholder="Number or title…" />
           <select name="status" aria-label="Show status" defaultValue={status}><option value="">All statuses</option>{states.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select>
           <button className="quiet">Filter</button>
           {(find || status) && <Link href="/changes">Clear</Link>}

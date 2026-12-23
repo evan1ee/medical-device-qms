@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
 import { kindBySlug, suggestedKind, type Kind } from '../lib/kinds.ts';
-import { lookups } from '../lib/lookup.ts';
+import { listFiles } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
 import type { AgentTask, Assignment, Content, Preview, Problem, Procedure } from '../lib/types.ts';
 
@@ -58,7 +58,7 @@ const files = (d: Data) => d.getAll('fileIds').map(String);
 const typedText = (source: string, pictures: PictureFile[]) => { try { return parseText(source, pictures); } catch (e) { if (e instanceof TextError) throw new Refusal(e.message.replace(/\.$/, '')); throw e; } };
 type TypedPart = { id: string | null; type: string; content?: string };
 async function contentFrom(kind: Kind, d: Data): Promise<Content> {
-  const pictures = kind.fields.some((f) => f.input === 'texts') ? pictureFiles((await lookups()).files) : [];
+  const pictures = kind.fields.some((f) => f.input === 'texts') ? pictureFiles(await listFiles()) : [];
   return Object.fromEntries(kind.fields.map((f) => {
     const value = text(d, f.name).trim();
     switch (f.input) {

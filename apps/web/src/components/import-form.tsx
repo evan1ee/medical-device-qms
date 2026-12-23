@@ -1,7 +1,7 @@
 'use client';
 import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from 'react';
 import { importRecords } from '../app/actions.ts';
-import { label } from '../lib/kinds.ts';
+import { label } from '../lib/labels.ts';
 import type { Preview } from '../lib/types.ts';
 import { Problems } from './problems.tsx';
 
