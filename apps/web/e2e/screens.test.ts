@@ -921,7 +921,7 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   await ada.reload(); await ada.locator('#deactivation-reason').fill('Left the company'); await ada.getByRole('button', { name: 'Deactivate account' }).click(); await ada.getByRole('heading', { name: 'Reactivate' }).waitFor();
   await noa.reload(); await noa.getByRole('heading', { name: 'Medical Device QMS' }).waitFor();
   await ada.getByLabel('Reason').fill('Is back'); await ada.getByRole('button', { name: 'Reactivate account' }).click(); await ada.getByRole('heading', { name: 'Reset the password' }).waitFor(); await own(await given(), 'noa-third-password');
-  await ada.reload(); expect(await ada.locator('tbody tr').allInnerTexts()).toHaveLength(8); await ada.getByRole('cell', { name: 'Left the company' }).waitFor(); await noa.context().close();
+  await ada.reload(); expect(await ada.locator('tbody td:nth-child(3)').allInnerTexts()).toEqual(['Own password set', 'Reactivated', 'Deactivated', 'Own password set', 'Password reset', 'Own password set', 'Account created']); await ada.getByRole('cell', { name: 'Left the company' }).waitFor(); await noa.context().close();
 
   await nav(ada, 'Accounts'); await ada.getByLabel('Full name').fill('noa newcomer'); await ada.getByLabel('Username').fill('noa2'); await ada.getByRole('button', { name: 'Create account' }).click(); await ada.getByText('already has an account').waitFor();
   await ada.getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
