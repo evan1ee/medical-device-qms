@@ -32,7 +32,7 @@ The company is responsible for validating this software for its intended use. Th
 5. No agent-facing route changes a draft or official record.
 6. Altering a sealed audit entry on a test system is detected.
 7. Database and files are restored, and their hashes match.
-8. The validation report is approved under IND-7.
+8. The validation report is approved under IND-7, outside the QMS ([ADR-025](adr/ADR-025-audit-package-trial-and-go-live.md)).
 
 ## After go-live
 

@@ -1,0 +1,58 @@
+# ADR-025: Audit package, cloud trial and go-live
+
+**Status:** Accepted, not built · **Date:** 2026-12-23 · **Extends:** ADR-009 and ADR-011
+
+## Context
+
+Step 6 must show that an outsider can follow a change, that lost data can be restored, and that the software is validated. The owner answered the open points in an interview.
+
+## Decision
+
+**Audit package**
+
+1. **It is one ZIP file** with a start page that opens in any browser without internet, the signed PDFs, the original evidence files, and a list of all files with their hashes.
+2. **It can be made once a change is released.** Follow-up actions that are still open are listed as open. A newer package can be made after closing. Earlier ones are kept.
+3. **For AI tasks linked to the change, it shows accepted and rejected suggestions** with the reasons. Cancelled and unanswered tasks are only counted.
+4. **Outside auditors get the package, not an account.**
+
+**Cloud trial**
+
+5. **The MVP is a trial with invented data,** marked as a test installation. Real pilot data stays on a computer inside the company (ADR-018).
+6. **It runs on Supabase for PostgreSQL and AWS for the application, files and sealed storage,** both in the EU.
+7. **People sign in with username and password only.** This was decided for the MVP, not for real records.
+8. **Only an IT Admin resets passwords.** The admin checks who is asking outside the QMS and gives a temporary password. It must be changed at the next sign-in. Existing sessions end, and the audit trail records the reset. There is no email and no second factor.
+9. **Company IT holds the access to the sealed storage,** not the developer.
+10. **At most one day of work may be lost.** Database and files are backed up together every day to a separate account.
+
+**Validation**
+
+11. **The validation report is approved outside the QMS,** in the company's current document process. The QMS supplies the test evidence as a file.
+
+[ADR-026](ADR-026-files-without-malware-check.md) decides about malware scanning.
+
+## Consequences
+
+- The trial shows that the installation works. It doesn't make any record official.
+- An IT Admin can still sign as someone else after a reset. Only the procedure and the audit trail protect against it. The real owner notices, because the old password stops working.
+- With a password only, a stolen password is enough to sign. Before real records, Quality must accept this or a second barrier is needed (OD-13).
+- After a loss, people repeat up to one day of work, including signatures.
+- IT is independent only if the developer cannot use IT's accounts.
+- Two suppliers must be assessed before real data is stored with them.
+
+## Alternatives considered and why they were rejected
+
+- **One long PDF:** hard to move around in. **Packages only on screen:** every auditor needs an account.
+- **Package only after closing:** auditors wait for follow-up actions. **At any time:** an unfinished package could be taken for the final one.
+- **All AI material:** long, and drafts reach outsiders. **Only what was used:** hides that people also said no.
+- **Read-only accounts for auditors:** extra access to build and protect.
+- **Company server:** more work for one operator. **AWS only:** gives up Supabase, although it means one supplier less.
+- **Company accounts or app codes for sign-in:** stronger, but not needed for a trial with invented data.
+- **A second person confirms each reset:** prevents misuse, but was left to the procedure.
+- **Continuous backup:** loses only minutes, but costs more and makes a matching restore harder.
+- **Approving the report inside the QMS:** relies on signatures that are not validated yet.
+
+## Details still proposed
+
+- The restore is tested before the trial, before go-live and once a year.
+- The IT Admin should be someone who never signs records.
+- Start page in English. The package names files that were not checked for malware.

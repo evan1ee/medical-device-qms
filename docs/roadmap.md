@@ -50,6 +50,15 @@ All four parts are built, with invented data and invented questions. An automate
 
 All four parts are built, and a real Claude Code completed an invented task of each kind. Building needs only invented data. Using real data needs OD-7.
 
+**Proposed order for Step 6** ([ADR-025](adr/ADR-025-audit-package-trial-and-go-live.md), [ADR-026](adr/ADR-026-files-without-malware-check.md)), each part with its screens and tests:
+
+1. Audit package for a released change
+2. Accounts screen for the IT Admin, and running with malware scanning off
+3. Cloud trial installation, daily backup, and a restore that checks every file hash
+4. Validation evidence for one exact build, and a template for the report
+
+The team sets up the cloud accounts itself. Go-live also needs the pilot acceptance criteria and the [open decisions](open-decisions.md).
+
 ### Choosing the pilot (OD-2)
 
 The owner chose **pilot part A** with **tolerance change 1**:

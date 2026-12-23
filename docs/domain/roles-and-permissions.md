@@ -86,7 +86,6 @@ The following roles are candidates and remain OPEN (OD-4).
 | **Reviewer** | Comment, return and sign as reviewed |
 | **Quality Administrator** | Maintain approver assignments and classification questions through controlled change |
 | **System Administrator** | Manage accounts and operations; no approval authority from this role |
-| **Auditor** | Read released records and prepared audit packages |
 
 ## Agents
 

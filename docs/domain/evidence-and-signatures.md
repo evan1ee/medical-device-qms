@@ -9,7 +9,7 @@
 
 A hash proves that a file has not changed since upload. It does not prove that the content was true.
 
-Files are untrusted. They are only ever downloaded, never opened in the page, and are [checked for malware](../adr/ADR-020-malware-scanning.md):
+Files are untrusted. They are only ever downloaded, never opened in the page, and are [checked for malware](../adr/ADR-020-malware-scanning.md). [ADR-026](../adr/ADR-026-files-without-malware-check.md) will allow an installation to run without this check; it is not built yet.
 
 - **At upload,** only a file that the scanner clearly found clean is stored.
 - **Every night,** all stored files are checked again. A file with a finding is blocked but stays unchanged. A file that could not be checked is reported, not blocked.
@@ -61,4 +61,4 @@ A frozen export for one change contains:
 - AI proposals and review decisions relevant to released content
 - file list with hashes and a completeness report
 
-The report states facts such as "no effectiveness evidence linked". People judge whether evidence is adequate. Including abandoned AI work is a deliberate choice, not the default.
+The report states facts such as "no effectiveness evidence linked". People judge whether evidence is adequate. Abandoned AI work is only counted. [ADR-025](../adr/ADR-025-audit-package-trial-and-go-live.md) describes its form and when it can be made.
