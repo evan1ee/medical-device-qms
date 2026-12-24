@@ -796,6 +796,8 @@ test('a request is raised above its answers, returned, and a correction with a c
   await ada.getByRole('main').getByRole('link', { name: /^CR-\d+$/ }).click();
   await ada.getByRole('heading', { name: /Correct a typo/ }).waitFor(); await shot(ada, 'change-request');
   await nav(ada, 'Change Requests'); await shot(ada, 'change-requests');
+  await nav(ada, 'Change register'); await ada.getByRole('table', { name: /^Version changes of CR-/ }).first().waitFor(); await shot(ada, 'change-register');
+  await nav(ada, 'Design changes'); await ada.getByRole('heading', { level: 1, name: 'Design changes' }).waitFor(); await ada.getByRole('main').getByRole('heading', { level: 2 }).first().waitFor(); await shot(ada, 'design-changes');
   expect(errors).toEqual([]);
 });
 
