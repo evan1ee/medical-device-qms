@@ -69,7 +69,6 @@ export class RiskManagement {
     return this.plans.create(tx, plan);
   }
 
-  /** A product has one overall evaluation, revised as its risks change. */
   async createEvaluation(tx: Tx, evaluation: RiskEvaluation) {
     const existing = (await this.evaluations.list(tx.db)).find((e) => ((e.open ?? e.released)!.content as RiskEvaluation).productItemId === evaluation.productItemId);
     ensure(!existing, `this product already has an overall evaluation, ${existing?.item.key}`);

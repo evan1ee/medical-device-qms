@@ -120,7 +120,6 @@ export class EvidenceService {
     return ids.length ? db.select().from(evidenceSets).where(inArray(evidenceSets.id, ids)).orderBy(evidenceSets.key) : [];
   }
   async sets(db: Db): Promise<EvidenceSet[]> { return db.select().from(evidenceSets).orderBy(desc(evidenceSets.key)); }
-  /** What an approver reads: each record in full, with everything that belongs to it. */
   async view(db: Db, setId: string) {
     const set = await this.set(db, setId), facts = await this.#facts(db, setId), entries = [];
     for (const { recordId, evidenceHash } of await this.#entries(db, setId)) {

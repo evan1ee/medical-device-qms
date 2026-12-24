@@ -8,8 +8,12 @@ const policy = [
 
 const config: NextConfig = {
   poweredByHeader: false,
-  // The API allows CAD files of 100 MB; the form around one needs a little more.
-  experimental: { serverActions: { bodySizeLimit: '101mb' } },
+  experimental: {
+    // The API allows CAD files of 100 MB; the form around one needs a little more.
+    serverActions: { bodySizeLimit: '101mb' },
+    // The containers can't write beside the built program, so Next keeps its page cache in memory.
+    isrFlushToDisk: false,
+  },
   headers: async () => [{ source: '/(.*)', headers: [
     { key: 'Content-Security-Policy', value: policy }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Referrer-Policy', value: 'same-origin' },
   ] }],

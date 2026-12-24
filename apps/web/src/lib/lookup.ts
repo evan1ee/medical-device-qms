@@ -16,7 +16,6 @@ export async function lookups(): Promise<Lookups> {
   const recordKinds = async () => ['recordKinds', (await get<{ type: string; name: string }[]>('procedures/record-kinds')).map((k) => ({ value: k.type, text: k.name }))];
   return Object.fromEntries(await Promise.all([...Object.entries(lookupFields).map(read), files(), templates(), tables(), recordKinds()])) as Lookups;
 }
-/** Also read alone, by an action that needs only the pictures. */
 export async function listFiles(): Promise<FileOption[]> {
   const [files, { blocks }] = await Promise.all([get<EvidenceFile[]>('evidence-files'), get<FileBlocks>('file-blocks')]), blocked = new Set(blocks.filter((b) => !b.lifted).map((b) => b.file.id));
   return files.map((f) => ({ value: f.id, kind: f.kind, text: `${f.key} ${f.name}${blocked.has(f.id) ? ' (blocked)' : f.unchecked ? ' (not checked for malware)' : ''}` }));

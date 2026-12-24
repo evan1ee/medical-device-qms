@@ -7,10 +7,8 @@ export const partProblems = (p: Part): string[] => [
   ...(p.name.trim() ? [] : ['the name is missing']),
 ];
 
-/** One part in an assembly. The quantity is an exact decimal, written as text. */
 export type BomLine = { partItemId: string; quantity: string; unit: string; note: string };
-/** What a product or one of its assemblies is made of. */
-export type Bom = { productItemId: string; /** The part that is assembled, or null for the whole product. */ assemblyItemId: string | null; name: string; lines: BomLine[] };
+export type Bom = { productItemId: string; assemblyItemId: string | null; name: string; lines: BomLine[] };
 /** 2 and 2.0 are the same quantity, so they get the same text. */
 export const tidyBom = (b: Bom): Bom => ({ ...b, lines: b.lines.map((l) => ({ ...l, quantity: l.quantity.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''), unit: l.unit.trim(), note: l.note.trim() })) });
 export function bomProblems(b: Bom): string[] {

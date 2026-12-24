@@ -10,7 +10,6 @@ import type { Fact, ItemTypeHandler } from './ports.ts';
 export type Content = { [field: string]: Json };
 /** A field that names another item without a trace link, such as the product a requirement belongs to. */
 export type Reference = { field: string; type: string; label: string };
-/** A list inside the content that has a table of its own, one row per entry, with the columns `revisionId` and `position`. */
 export type RowsOf = { field: string; table: PgTable; references: Reference[] };
 const columnOf = (table: PgTable, field: string): AnyPgColumn => { const column = getTableColumns(table)[field]; if (!column) throw new Error(`no column for ${field}`); return column; };
 
@@ -56,7 +55,6 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     /** Plain text fields that an administrative change may correct (CHG-7). */
     wording?: (keyof C & string)[];
     affectedBy?: NonNullable<ItemTypeHandler['affectedBy']> | undefined;
-    /** Checks what the content refers to before it is stored. */
     check?: (db: Db, content: C) => Promise<void>;
     /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
     addedLater?: (keyof C & string)[];
@@ -127,7 +125,6 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     await tx.db.delete(table).where(eq(columnOf(table, 'revisionId'), revisionId));
     if (entries.length) await tx.db.insert(table).values(entries.map((entry, i) => ({ ...entry, revisionId, position: i + 1 })) as never);
   }
-  /** The content without the list that has its own table. */
   #own(content: C): Content { if (!this.#rows) return content; const { [this.#rows.field]: _, ...own } = content as Content; return own; }
   #targets(content: C): { target: string; type: string; label: string }[] {
     const of = (c: Content, references: Reference[]) => references.flatMap((r) => { const target = c[r.field]; return typeof target === 'string' ? [{ target, type: r.type, label: r.label }] : []; });

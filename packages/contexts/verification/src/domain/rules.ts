@@ -1,6 +1,5 @@
 import type { Check, Deviation, Entry, Need, Protocol, Test, TestEntries } from './types.ts';
 
-/** Links from a protocol to the design inputs and user needs it checks. */
 export const CHECKS = 'checks';
 const missing = (value: string, name: string) => (value.trim() ? [] : [`${name} is missing`]);
 

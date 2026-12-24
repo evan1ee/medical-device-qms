@@ -3,7 +3,6 @@ import type { Path } from '@qms/change';
 import type { Services } from '../src/index.ts';
 
 type User = Extract<Actor, { kind: 'user' }>;
-/** A Change Request accepted at triage, with invented questions. Re-authentication for signing is tested elsewhere. */
 export async function acceptedRequest(s: Services, author: User, quality: User, path: Path): Promise<string> {
   let now = await s.uow.read((db) => s.changes.questionsInForce(db));
   if (!now) {
@@ -21,7 +20,6 @@ export async function acceptedRequest(s: Services, author: User, quality: User, 
   return id;
 }
 
-/** Submits, signs for every required function and releases. */
 export async function approveAll(s: Services, id: string, people: Record<string, User>) {
   await s.packages.prepareAndSubmit(s.uow, people.quality!, id);
   const { requiredApprovals, manifestHash } = await s.uow.read((db) => s.packages.view(db, id)), original = s.accounts.consume;
@@ -29,7 +27,6 @@ export async function approveAll(s: Services, id: string, people: Record<string,
   try { for (const f of requiredApprovals) await s.uow.run(people[f]!, (tx) => s.packages.sign(tx, { packageId: id, manifestHash, meaning: 'approved', approvalFunction: f, confirmation: 'x' })); } finally { s.accounts.consume = original; }
   await s.uow.run(people.quality!, (tx) => s.packages.release(tx, id));
 }
-/** Takes a request through Gate 1 with a plan that changes these records and leaves their neighbors as they are. `assessed` runs after the first assessment. */
 export async function passGate1(s: Services, request: string, itemIds: string[], author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }, assessed = async () => {}) {
   await s.uow.run(author, (tx) => s.changes.plans.start(tx, request));
   const view = async () => (await s.uow.read((db) => s.changes.plans.view(db, request)))!, changing: { itemId: string; revisionId: string; changes: boolean; note: string }[] = [];
@@ -39,7 +36,6 @@ export async function passGate1(s: Services, request: string, itemIds: string[],
   const p = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'No effect' }, p.revision.contentHash));
   await approveAll(s, await s.uow.run(author, (tx) => s.changes.openGate1(tx, request)), people);
 }
-/** Reviews the evidence, records effectivity and the decision on the notified body, and releases a minor change. */
 export async function releaseChange(s: Services, request: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }) {
   const view = () => s.uow.read((db) => s.changes.releases.view(db, request)), none = { effect: 'none' as const, note: 'None' };
   let v = await view(); await s.uow.run(author, (tx) => s.changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Unchanged', residualRisk: 'Acceptable', notes: [], stateHash: v.stateHash }, null));

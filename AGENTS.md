@@ -1,6 +1,18 @@
 # Instructions for coding agents
 
-This repository holds regulated-quality software. Read [the principles](docs/principles.md), [the invariants](docs/invariants.md) and the relevant domain document before changing behavior.
+This repository holds regulated-quality software.
+
+**The code is the source of truth for behavior.** To learn what the system does, read the code, the database rules in `db/migrations` and the tests. Documents hold only what code can't tell you:
+
+| Need | Read |
+|---|---|
+| Rules that must always hold | [Invariants](docs/invariants.md), [roles and permissions](docs/domain/roles-and-permissions.md). Tests read both as the list of rules |
+| Why it is built this way | [ADRs](docs/adr/README.md) |
+| What is not decided | [Open decisions](docs/open-decisions.md) |
+| What the product is for | [Product scope](docs/product.md) |
+| Policy for agents and real data | [AI work](docs/domain/ai-work.md) |
+
+Don't write a document that describes behavior the code already shows. Don't write a comment that repeats the code; comment only on why.
 
 ## Rules
 
@@ -18,7 +30,7 @@ This repository holds regulated-quality software. Read [the principles](docs/pri
 
 ## Scope
 
-**Current phase: Step 7, agents that work on assignments (ADR-028), is built and accepted.** An agent looks up one product, follows released procedures and prepares a change; people submit, confirm, accept, sign and release. Step 6, go-live (ADR-025 to ADR-027), is also built: the audit package, accounts and running without malware scanning, the trial installation with backup and restore, and the validation evidence with a report template. What remains is done by the team: installing the trial, the pilot, the report and the open decisions. All four parts of Step 5 are built: task instructions, tasks with frozen content, file handoff, review of suggestions for design inputs, declared AI help, the mark for personal data, the MCP connection with a key per task, change impacts after a person's first assessment, and checks of traceability with a list of gaps. Of Steps 2 to 4, only loading real pilot data, releasing one real document and the real replay remain, and all happen only inside the company. Don't start another part of the [roadmap](docs/roadmap.md) until the project owner does. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+All seven [roadmap](docs/roadmap.md) steps are built. What remains is done by the team, and some of it only inside the company. Don't start new roadmap work until the project owner asks. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

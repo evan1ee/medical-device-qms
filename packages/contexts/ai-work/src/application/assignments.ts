@@ -10,13 +10,12 @@ import type { PersonalData } from './personal-data.ts';
 
 export type { AssignmentStatus, ReadRecord };
 type Assignment = typeof assignments.$inferSelect;
-export type AssignmentChange = { id: string; key: string; status: string; /** Released, rejected or withdrawn. */ over: boolean };
+export type AssignmentChange = { id: string; key: string; status: string; over: boolean };
 /** Where a prepared record goes when a person accepts it. The contexts that own the records do the writing. */
 export type PreparedKind = {
   kind: string; name: string;
   /** The record as it is now, in the fields that an agent may fill, and why it cannot be written at the moment. */
   look(db: Db, at: { changeRequestId: string | null; productItemId: string; targetItemId: string | null }): Promise<{ now: Fields | undefined; blocked: string | null }>;
-  /** Writes through the same use case as typed content. */
   write(tx: Tx, at: { changeRequestId: string | null; productItemId: string; targetItemId: string | null }, content: Fields, reason: string): Promise<{ itemId: string | null; revisionId: string | null; recordId: string | null }>;
 };
 export type PreparedView = {
@@ -27,7 +26,6 @@ export type PreparedView = {
 };
 export type AssignmentInput = { objective: string; productItemId: string; firstAssessment: string; noPersonalData: boolean };
 export type AssignmentSession = { actor: Extract<Actor, { kind: 'agent' }>; assignmentId: string; keyId: string };
-/** What one call read and wrote, for the log. */
 export type CallNotes = { reads: ReadRecord[]; wrote: string[] };
 
 const hashOf = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -44,7 +42,6 @@ export class Assignments {
     this.#items = items; this.#personal = personal; this.#isActive = isActive; this.#kinds = new Map(kinds.map((k) => [k.kind, k])); this.#changeOf = changeOf;
   }
 
-  // --- For people: requesting ---
   async request(tx: Tx, input: AssignmentInput): Promise<string> {
     await ensureAgentsAllowed(tx.db);
     const requestedBy = userId(tx), product = await this.#items.item(tx.db, input.productItemId);
@@ -82,7 +79,6 @@ export class Assignments {
     if (a.status === 'awaiting_input' && !(await this.#openQuestions(tx.db, id))) await this.#move(tx, a, 'in_progress');
   }
 
-  // --- For people: reviewing ---
   /** Takes over one prepared record, as the person who accepts it. There is no way to accept several at once (AIW-6). */
   async accept(tx: Tx, id: string, number: number, input: { content: Fields; basis: string; checkedUnsourced: boolean; reassessment: string }): Promise<{ itemId: string | null; recordId: string | null }> {
     const { a, p, change } = await this.#undecided(tx, id, number), kind = this.#kind(p.kind), origin = `prepared record ${number} of ${a.key}`;
@@ -119,7 +115,6 @@ export class Assignments {
     await this.#move(tx, a, decision === 'returned' ? 'in_progress' : decision, note.trim());
   }
 
-  // --- For the agent ---
   /** Who is calling. Null for a key that is unknown, ended or expired, or whose maker's account was deactivated. */
   async session(db: Db, key: string): Promise<AssignmentSession | null> {
     const [row] = await db.select({ k: assignmentKeys, key: assignments.key }).from(assignmentKeys).innerJoin(assignments, eq(assignments.id, assignmentKeys.assignmentId)).where(and(eq(assignmentKeys.keyHash, hashOf(key)), isNull(assignmentKeys.endedAt), gt(assignmentKeys.expiresAt, sql`now()`)));
@@ -172,7 +167,6 @@ export class Assignments {
     await this.#move(tx, a, 'ready_for_review', summary.trim());
   }
 
-  // --- Reading ---
   async list(db: Db) {
     const all = await db.select().from(assignments).orderBy(desc(assignments.requestedAt)), result = [];
     for (const a of all) { const change = await this.#changeOf(db, a.id), prepared = (await this.#prepared(db, a, change)).filter((p) => p.replacedBy === null); result.push({ ...a, change, prepared: prepared.length, decided: prepared.filter((p) => p.decision).length, openQuestions: await this.#openQuestions(db, a.id) }); }
@@ -187,7 +181,6 @@ export class Assignments {
       calls: await db.select().from(assignmentCalls).where(eq(assignmentCalls.assignmentId, id)).orderBy(asc(assignmentCalls.id)),
     };
   }
-  /** Assignments whose records or request belong to a change, for its page and audit package. */
   async ofChange(db: Db, changeRequestId: string) { const all = []; for (const a of await db.select().from(assignments)) if ((await this.#changeOf(db, a.id))?.id === changeRequestId) all.push(await this.view(db, a.id)); return all; }
 
   async #prepared(db: Db, a: Assignment, change: AssignmentChange | null): Promise<PreparedView[]> {

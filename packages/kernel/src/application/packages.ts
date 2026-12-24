@@ -228,7 +228,6 @@ export class PackageService {
     return (await once(db, 'packages', async () => db.select().from(packages).orderBy(desc(packages.number)))).map(({ signedManifest: _, ...p }) => p);
   }
 
-  /** What a signer reads: full content of every entry, the release it replaces, and its links. */
   async contents(db: Db, packageId: string) {
     const entries = await this.#entries(db, packageId);
     await this.#preload(db, entries);

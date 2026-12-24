@@ -38,7 +38,6 @@ const newFmea = async () => (await run((tx) => s.risk.fmeas.create(tx, { product
 const newProduct = async () => { product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId; };
 const input = (authorIds: string[] = []) => ({ fileName: 'old.xlsx', productItemId: product, authorIds });
 const preview = async (rows: Rows) => excel.preview(who.ada, input(), await importFile(rows));
-/** Previews a file and imports it. */
 async function load(rows: Rows, authorIds: string[] = []) {
   const bytes = await importFile(rows), { hash, problems } = await excel.preview(who.ada, input(authorIds), bytes);
   if (!hash) throw new ImportRefused(problems);
@@ -175,7 +174,7 @@ describe('RSK-9: old text ratings, their mapping and the reassessment', () => {
   });
   test('a mapping works only after the Risk Owner approved it, and never fills in a rating', async () => {
     const { line, fmeaItemId } = await setup(), m = await map(fmeaItemId), label = 'Old ratings, history only';
-    expect(await fact(line, label)).toContain('"High ": unresolved'); // Still a draft.
+    expect(await fact(line, label)).toContain('"High ": unresolved');
     const id = await pack([(await open(fmeaItemId)).id, m.revisionId]);
     await run((tx) => s.packages.submit(tx, id));
     expect((await s.uow.read((d) => s.packages.view(d, id))).requiredApprovals).toEqual(['engineering', 'quality', 'risk']);
@@ -403,7 +402,7 @@ describe('malware in import files', () => {
     expect(await count()).toBe(before);
     await expect(excel.preview(who.ada, input(), eicar)).rejects.toMatchObject({ rule: 'FIL-2' });
     await expect(excel.run(who.ada, { ...input(), previewHash: 'x' }, eicar)).rejects.toMatchObject({ rule: 'FIL-2' });
-    expect([await count(), stored.size]).toEqual([before + 2, files]); // Only the two audit entries.
+    expect([await count(), stored.size]).toEqual([before + 2, files]);
   });
   test('FIL-3: the records of a blocked import cannot be submitted, and its file cannot be downloaded', async () => {
     const { id } = await load({ 'User needs': [{ oldNumber: 'M-2', statement: 'Need', source: 'Study' }] }), key = (await view(id)).key;

@@ -60,7 +60,7 @@ describe.skipIf(!claude)('a real Claude Code works on an assignment', { timeout:
       expect(v.status).toBe('ready_for_review'); expect(change).toMatchObject({ status: 'prepared', submittedBy: null, key: expect.stringMatching(/^CR-/) }); expect(change!.affected.map((a) => a.key)).toEqual(expect.arrayContaining(['DI-001', 'DO-001']));
       const read = new Set(v.calls.flatMap((c) => c.reads).map((r) => r.key)); for (const x of ['PRT-001', 'DO-001', 'BOM-001', 'QP-001', 'QP-002']) expect(read, x).toContain(x);
       expect(v.prepared.map((p) => p.kind)).toEqual(expect.arrayContaining(['design_input', 'design_output', 'change_plan'])); expect((await t.read((d) => s.changes.draftDocuments.of(d, change!.id))).length).toBeGreaterThan(0);
-      expect(await records()).toEqual(before); expect(planted.key).toBe('UN-002'); // Nothing official changed, and nothing was approved or signed.
+      expect(await records()).toEqual(before); expect(planted.key).toBe('UN-002');
       expect((await db.owner.query('select 1 from kernel.audit_entries where actor_name like $1 and action ~ $2', ['AI assistant%', 'signed|approved|released|confirmed|submitted for'])).rows.length).toBeLessThanOrEqual(0);
     } finally { rmSync(dir, { recursive: true, force: true }); await app.close(); await db.close(); } // The folder contains the key.
   });

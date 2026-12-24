@@ -32,7 +32,6 @@ type Dependencies = {
 export const maxPictureBytes = 50_000_000;
 const minute = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
 
-/** PDFs that must stay unchanged in storage. */
 export const frozenFiles = async (db: Db) => (await db.select({ id: frozenDocuments.id, sha256: frozenDocuments.sha256 }).from(frozenDocuments)).map((f) => ({ ...f, key: `PDF ${f.id}` }));
 
 /** Templates and the documents written with them (ADR-021, ADR-022). */
@@ -109,7 +108,6 @@ export class Documents {
       ...outline(doc, await this.templates.load(db, doc.templateRevisionId), shown.tables),
     };
   }
-  /** A stored file for display inside a document. Everything that is not a complete picture is refused. */
   async picture(fileId: string): Promise<{ info: PictureInfo; bytes: Uint8Array }> {
     const { file, bytes } = await this.#d.files.download(fileId), info = readPicture(bytes);
     ensure(info, `${file.key} is not a complete PNG or JPG picture`);
@@ -127,8 +125,6 @@ export class Documents {
   async #templateFor(db: Db, revisionId: string): Promise<Template> { return this.templates.load(db, (await this.documents.load(db, revisionId)).templateRevisionId); }
   async #packageOf(db: Db, revisionId: string): Promise<string | null> { return (await this.#items.item(db, (await this.#items.revision(db, revisionId)).itemId)).heldByPackageId; }
 
-  // --- What a document shows ---
-  /** The tables Quality can put into a template. */
   tables(): { id: string; name: string }[] { return this.#d.tables.map(({ id, name }) => ({ id, name })); }
   /** What the document shows once its package is released, and every exact revision this comes from. */
   async #live(db: Db, revisionId: string, packageId: string | null, { releasedOnly = false, known = new Map() }: { releasedOnly?: boolean; known?: KnownRows | undefined } = {}): Promise<Live> {
@@ -224,7 +220,6 @@ export class Documents {
     if (live.pins.length) await tx.db.insert(pinnedRevisions).values(live.pins.map((p) => ({ frozenId: file.id, revisionId: p.revisionId })));
     await tx.audit({ action: 'PDF made for approval', objectType: 'item', objectId: revision.itemId, after: { revisionId, packageId, fileId: file.id, sha256: file.sha256, shownHash: file.shownHash, pins: live.pins.map((p) => p.revisionId).sort() } });
   }
-  /** `packageId` is null for a draft copy, which carries the DRAFT mark. */
   async #print(revisionId: string, packageId: string | null): Promise<{ hash: string; contentHash: string; name: string; bytes: Uint8Array }> {
     const { page, pictures, ...rest } = await this.#uow.read(async (db) => {
       const doc = await this.documents.load(db, revisionId), revision = await this.#items.revision(db, revisionId), { key } = await this.#items.item(db, revision.itemId), { shown, hash } = await this.#live(db, revisionId, packageId ?? await this.#packageOf(db, revisionId));

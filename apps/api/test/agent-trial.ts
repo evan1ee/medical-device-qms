@@ -5,7 +5,6 @@ import type { Services } from '../src/index.ts';
 import { acceptedRequest } from './accepted-request.ts';
 
 export type Trial = Awaited<ReturnType<typeof agentTrial>>;
-/** An invented product with released instructions, so that tasks can be given to an agent. */
 export async function agentTrial(s: Services, owner: pg.Pool) {
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
     { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },

@@ -41,7 +41,7 @@ beforeAll(async () => {
   const link = (type: string, from: string, to: string) => run((tx) => s.trace.link(tx, { type, dependentRevisionId: from, upstreamRevisionId: to, rationale: 'Read both' }));
   const sign = async (recordId: string, actor: User) => { const v = await read((d) => s.records.latest(d, recordId)); await run((tx) => s.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation: 'x' }), actor); }, consume = s.accounts.consume;
   const review = async (title: string, ...reviewedRevisionIds: string[]) => sign((await run((tx) => s.reviews.create(tx, { productItemId, title, heldOn: '2026-03-01', scope: 'All', reviewedRevisionIds, participants: [{ userId: eva.id, role: 'Reviewer' }], guests: '', decisions: 'Go on', actions: [], fileIds: [] }))).recordId, eva);
-  s.accounts.consume = async () => {}; // Re-authentication is tested elsewhere.
+  s.accounts.consume = async () => {};
   await link('fulfills', output.revisionId, input.revisionId); await link('derived_from', input.revisionId, control.revisionId);
   await review('First review', input.revisionId, output.revisionId); await pack('baseline', productRevision, control.revisionId, input.revisionId, output.revisionId);
   const protocol = await run((tx) => s.verification.protocols.create(tx, { productItemId, title: 'Pull test', purpose: 'verification', method: 'Pull', sampleSize: 1, sampleRationale: 'Example' }));
@@ -77,7 +77,7 @@ beforeAll(async () => {
   const passed = await tested({ value: '30', observation: '', result: 'pass' }), set = await run((tx) => s.evidence.submit(tx, { title: 'Pull tests', recordIds: [failed, passed] }));
   for (const [actor, approvalFunction] of [[eva, 'engineering'], [quinn, 'quality']] as const) { const { manifestHash } = await read((d) => s.evidence.set(d, set)); await run((tx) => s.evidence.approve(tx, { setId: set, manifestHash, approvalFunction, confirmation: 'x' }), actor); }
   s.accounts.consume = consume;
-  await expect(s.auditPackages.make(ada, request)).rejects.toThrow(/not released yet/); // Gate 1 alone is not enough.
+  await expect(s.auditPackages.make(ada, request)).rejects.toThrow(/not released yet/);
   await releaseChange(s, request, ada, people);
   await run((tx) => s.changes.closing.add(tx, request, { text: 'Train the team', ownerId: ada.id, dueOn: '2030-01-31' })); followUp = (await read((d) => s.changes.view(d, request))).actions[0]!.id;
 

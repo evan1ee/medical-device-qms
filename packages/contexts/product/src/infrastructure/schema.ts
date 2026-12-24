@@ -15,7 +15,6 @@ export const parts = product.table('parts', {
   name: text().notNull(),
 }, (t) => [index('parts_product').on(t.productItemId)]);
 
-/** What a product or assembly is made of. The parts are rows of their own, so that every part can be traced to where it is used. */
 export const boms = product.table('boms', {
   revisionId: uuid('revision_id').primaryKey(),
   productItemId: uuid('product_item_id').notNull(),

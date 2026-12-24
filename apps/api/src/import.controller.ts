@@ -8,7 +8,7 @@ import { templateFile } from './import/template.ts';
 import { attachment, id, main } from './records.ts';
 import { Services } from './services.ts';
 
-const details = z.strictObject({ name: z.string().min(1).max(255), productItemId: id, /** Colleagues who also count as authors. */ authorIds: z.union([id, z.array(id).max(50)]).optional() });
+const details = z.strictObject({ name: z.string().min(1).max(255), productItemId: id, authorIds: z.union([id, z.array(id).max(50)]).optional() });
 /** The hash shows that the person saw a preview of exactly this import. */
 const confirmed = details.extend({ previewHash: z.string().min(1).max(100) });
 const reason = z.strictObject({ reason: main }), chosen = z.strictObject({ importId: id });
@@ -28,7 +28,6 @@ export class ImportController {
   async template() { return new StreamableFile(await templateFile(), attachment('qms-import-template.xlsx')); }
   @Get('imports/:id') view(@Param('id', { schema: id }) importId: string) { return this.s.uow.read((db) => this.s.imports.view(db, importId)); }
 
-  /** Shows what an import would do. It stores nothing. */
   @Post('imports/preview') @HttpCode(200) @ApiConsumes('multipart/form-data') @UseInterceptors(file())
   preview(@CurrentSession() u: Session, @Body({ schema: details }) b: z.infer<typeof details>, @UploadedFile() file?: Uploaded) {
     if (!file) throw new BadRequestException('choose a file');

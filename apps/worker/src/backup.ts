@@ -49,7 +49,6 @@ export class BackupStore {
   }
 }
 
-/** Runs `work` on all, a few at a time. */
 async function each<T>(all: T[], work: (one: T) => Promise<void>): Promise<void> {
   const left = [...all];
   await Promise.all(Array.from({ length: 4 }, async () => { for (let one = left.shift(); one !== undefined; one = left.shift()) await work(one); }));
@@ -89,7 +88,6 @@ export async function backUp({ address, pool, files, store, now = new Date() }: 
   });
 }
 
-/** Names of complete backups, oldest first. */
 export const backups = async (store: BackupStore) => [...(await store.originals('backups/')).keys()].flatMap((k) => /^backups\/([^/]+)\/manifest\.json$/.exec(k)?.[1] ?? []).sort();
 
 /**

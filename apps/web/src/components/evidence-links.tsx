@@ -6,7 +6,6 @@ import { ActionForm } from './action-form.tsx';
 import { Badge, Reason } from './content.tsx';
 
 type Usable = { id: string; text: string; hash: string };
-/** Signed tests that are approved and can support a conclusion. */
 export async function approvedTests(): Promise<Usable[]> {
   const tests = (await get<ListedRecord<Test>[]>('tests')).filter((t) => t.latest.status === 'complete');
   const views = await Promise.all(tests.map((t) => get<RecordView>(`records/${t.record.id}`)));

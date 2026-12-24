@@ -3,9 +3,7 @@ import { kindByType, kinds, settings, titleOf } from '../lib/kinds.ts';
 import type { Answer, Listed, Person, Questions, RequestSummary, RequestView } from '../lib/types.ts';
 
 export const pathNames: Record<string, string> = { settings: 'Settings', administrative: 'Administrative', minor: 'Minor', major: 'Major' };
-/** Where a design change stands. */
 export const planStates: Record<string, string> = { missing: 'No plan yet', in_work: 'Plan in work', first_view: 'Plan waits for the Regulatory Lead', gate_1: 'Plan in Gate 1', approved: 'Passed Gate 1', notified_body: 'Waits for the decision on the notified body', released: 'Released' };
-/** Where any change stands, for lists. */
 export const progressOf = (r: RequestSummary): string => (r.closed ? 'Closed' : r.released ? (r.openActions.length ? `Released, ${r.openActions.length} follow-up ${r.openActions.length === 1 ? 'action' : 'actions'} open` : 'Released, waits to be closed') : r.plan ? planStates[r.plan]! : '–');
 export const OwnerChoice = ({ people, value, ...rest }: { people: Person[]; value?: string; id?: string; 'aria-label'?: string; required?: boolean }) => <select name="owner" defaultValue={value} {...rest}><option value="">Choose…</option>{people.filter((p) => p.active || p.id === value).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>;
 export const answerNames: Record<Answer, string> = { yes: 'Yes', no: 'No', not_sure: 'Not sure' };

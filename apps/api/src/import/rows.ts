@@ -4,7 +4,6 @@ import { columnLetters, type Cell, type Merge, type Problem, type SheetContent }
 export type Conversion = 'choice' | 'number to text' | 'date' | 'spaces removed';
 /** One filled cell: what the file holds and what it becomes. */
 export type Field = { key: string; title: string; cell: string; written: string; value: string; conversion: Conversion | null };
-/** One filled row. Choices hold their code, everything else the text as written; empty cells are ''. */
 export type Row = { sheet: SheetName; row: number; values: Record<string, string>; fields: Field[] };
 
 /** Checks everything that can be checked without the database. */
@@ -45,13 +44,11 @@ function findHeadings(sheet: Sheet, data: Cell[][]): { index: number; problem?: 
   if (wrong >= 0) return { index, problem: `column ${wrong + 1} must be "${expected[wrong]}"; use the current template` };
   return data[index]!.slice(expected.length).some(filled) ? { index, problem: 'there are extra columns; delete them' } : { index };
 }
-/** Merged cells are harmless in a title, but not across headings or among the records. Their value is never copied to other rows. */
 function mergeProblem(m: Merge, headingRow: number, columns: number): { row: number; message: string }[] {
   if (m.bottom > headingRow) return [{ row: Math.max(m.top, headingRow + 1), message: `the cells ${m.area} are merged; unmerge them and fill in every row` }];
   return m.bottom === headingRow && m.right > m.left && m.left <= columns ? [{ row: headingRow, message: `the headings ${m.area} are merged, so their columns are unclear; unmerge them` }] : [];
 }
 
-/** Checks a filled cell against its field and says how its value changes, if it does. */
 export function convert(c: Column, cell: Cell): { value: string; conversion: Conversion | null } | { problem: string } {
   if (typeof cell === 'boolean') return { problem: 'this cell holds TRUE or FALSE; format it as text and enter it again' };
   if (cell instanceof Date) {
@@ -77,7 +74,6 @@ export function convert(c: Column, cell: Cell): { value: string; conversion: Con
   return { value: written, conversion: typeof cell === 'number' && c.kind !== 'decimal' ? 'number to text' : written !== String(cell) ? 'spaces removed' : null };
 }
 
-/** Numbers in a reference cell. */
 export const numbersIn = (written: string) => written.split(/[;\n]/).map((n) => n.trim()).filter(Boolean);
 export const columnsOf = (name: SheetName): Column[] => sheets.find((s: Sheet) => s.name === name)!.columns;
 

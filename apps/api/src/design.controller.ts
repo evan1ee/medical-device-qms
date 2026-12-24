@@ -16,7 +16,6 @@ const transfer = z.strictObject({ productItemId: id, partItemId: id.nullable(), 
 const bomEdit = edit(bom), transferEdit = edit(transfer);
 const productEdit = edit(product), partEdit = edit(part), needEdit = edit(need), inputEdit = edit(input), outputEdit = edit(output);
 
-/** Products, parts, BOMs, user needs, design inputs, design outputs and design transfers. */
 @ApiBearerAuth()
 @Controller()
 export class DesignController extends RecordRoutes {

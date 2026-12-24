@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import pg from 'pg';
 import { freePort } from './free-port.ts';
 
-/** Starts a temporary PostgreSQL 17 on this machine. */
 export async function startPostgres(): Promise<{ url: string; stop(): void }> {
   const require = createRequire(createRequire(import.meta.url).resolve('embedded-postgres'));
   const platform = process.platform === 'win32' ? 'windows' : process.platform;
@@ -25,7 +24,6 @@ export async function startPostgres(): Promise<{ url: string; stop(): void }> {
   return { url: `postgres://owner@127.0.0.1:${port}/postgres`, stop() { run('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']); rmSync(dir, { recursive: true, force: true }); } };
 }
 
-/** A fresh, migrated database for one test file, with one pool per database role. */
 export async function testDatabase(serverUrl: string) {
   const name = `t_${crypto.randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Client({ connectionString: serverUrl });

@@ -12,7 +12,6 @@ export type FormState = { error?: string; problems?: Problem[]; preview?: Previe
 type Data = FormData;
 const text = (d: Data, name: string) => String(d.get(name) ?? '');
 
-/** Runs one change. A refusal is shown on the form; success refreshes the page or moves to another one. */
 async function attempt(work: () => Promise<string | void>): Promise<FormState> {
   let next: string | void;
   try { next = await work(); } catch (e) {
@@ -75,7 +74,7 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
       case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
       case 'levels': return [f.name, value.split('\n').map((l) => l.trim()).filter(Boolean)];
-      case 'probabilities': return [f.name, d.getAll(f.name).map(Number)]; // One entry per table cell, in order.
+      case 'probabilities': return [f.name, d.getAll(f.name).map(Number)];
       case 'acceptability': return [f.name, d.getAll(f.name).map(String)];
       default: return [f.name, value];
     }
@@ -201,7 +200,6 @@ export async function removeEvidence(_: FormState, d: Data) { return attempt(() 
 export async function noUpdateNeeded(_: FormState, d: Data) { return attempt(() => api('POST', `documents/revisions/${text(d, 'revisionId')}/updates/decisions`, { basedOn: text(d, 'basedOn'), reason: text(d, 'reason') })); }
 export async function considerRisks(_: FormState, d: Data) { return attempt(async () => { await api('POST', `risk-evaluations/drafts/${text(d, 'revisionId')}/consideration`, { rationale: text(d, 'rationale') }); }); }
 
-/** Rows of a form table, one array per column. Rows without a value in the first column are left out. */
 const rows = (d: Data, ...columns: string[]) => { const all = columns.map((c) => d.getAll(c).map((v) => String(v).trim())); return all[0]!.flatMap((first, i) => (first ? [all.map((c) => c[i] ?? '')] : [])); };
 const day = (value: string | undefined) => value || null;
 const recordPage = (r: { recordId: string }) => `/quality-records/${r.recordId}`;
@@ -237,7 +235,6 @@ export async function confirmChange(_: FormState, d: Data) { return attempt(() =
 export async function correctRecord(_: FormState, d: Data) { return attempt(async () => { await api('POST', `records/${text(d, 'recordId')}/corrections`, { reason: text(d, 'reason') }); }); }
 export async function cancelRecord(_: FormState, d: Data) { return attempt(() => api('POST', `records/${text(d, 'recordId')}/cancellation`, { reason: text(d, 'reason') })); }
 
-/** Without the hash of a preview, this makes the preview. With it, it imports. */
 export async function importRecords(_: FormState, d: Data): Promise<FormState> {
   const file = d.get('file');
   if (!(file instanceof File) || !file.name) return { error: 'Choose a file.' };
@@ -299,7 +296,6 @@ export async function submitAnswer(_: FormState, d: Data) {
   if (!answer.trim()) return { error: 'Paste the answer or choose its file.' };
   return attempt(async () => { await api('POST', `${task(d)}/proposal`, { text: answer }); });
 }
-/** The next suggestion to decide on, or the task when all are decided. */
 const nextSuggestion = async (d: Data) => { const next = (await api<AgentTask>('GET', task(d))).suggestions.find((s) => !s.decision); return `/ai-tasks/${text(d, 'taskId')}${next ? `/${next.number}` : ''}`; };
 export async function acceptSuggestion(_: FormState, d: Data) {
   return attempt(async () => {

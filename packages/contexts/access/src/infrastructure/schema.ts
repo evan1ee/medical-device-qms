@@ -35,7 +35,6 @@ export const identityConfirmations = access.table('identity_confirmations', {
   usedAt: at('used_at'),
 });
 
-/** Content of the approver roster, a Controlled Item of type access.approver_roster. */
 export const rosterEntries = access.table('roster_entries', {
   revisionId: uuid('revision_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id),

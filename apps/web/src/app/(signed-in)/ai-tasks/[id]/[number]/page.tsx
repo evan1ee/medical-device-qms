@@ -11,7 +11,6 @@ import { acceptSuggestion, rejectSuggestion } from '../../../../actions.ts';
 import { Crumbs } from '../../../../../components/page.tsx';
 import { AiNote } from '../../../../../components/status.tsx';
 
-/** One suggestion next to the current content. Each is decided on its own. */
 export default async function SuggestionPage({ params }: { params: Promise<{ id: string; number: string }> }) {
   const { id, number } = await params;
   const [t, names] = await Promise.all([get<AgentTask>(`agent-tasks/${id}`), lookups()]), s = t.suggestions[Number(number) - 1];

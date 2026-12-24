@@ -1,6 +1,5 @@
 /** Files from outside, and the company's own documents that were not written in this system (ADR-021, decision 12). */
 export type ControlledFile = {
-  /** Null if the file is not about one product, such as a standard. */
   productItemId: string | null;
   title: string;
   source: 'supplier' | 'external' | 'own';

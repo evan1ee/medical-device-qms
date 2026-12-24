@@ -17,7 +17,6 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const [r, { plan: p }, me, people, tasks] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<{ plan: PlanView | null }>(`change-requests/${id}/plan`), get<Me>('me'), get<Person[]>('users'), get<AgentTaskSummary[]>('agent-tasks')]), aiTasks = tasks.filter((t) => t.changeRequestId === id);
   if (!p) redirect(`/changes/${id}`); // Its draft was discarded.
   const draft = p.revision.status === 'draft', held = p.item.heldByPackageId;
-  // Settings and plans are never part of a design change.
   const records = draft ? (await Promise.all(kinds.filter((k) => !settings.includes(k.slug)).map((k) => get<Listed[]>(k.slug)))).flat() : [];
   const titles = new Map(records.map((x) => [x.item.id, titleOf(kindByType(x.item.type), (x.released ?? x.open)!.content).slice(0, 80)])), listed = new Set(p.rows.map((x) => x.itemId));
   const undecided = p.rows.filter((x) => !x.decided).length;

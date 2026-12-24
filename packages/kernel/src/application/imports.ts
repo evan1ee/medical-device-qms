@@ -65,7 +65,6 @@ export class Imports {
     await tx.audit({ action: 'import undone', objectType: 'import', objectId: importId, before: { records: records.length }, reason });
   }
 
-  /** Adds every draft of an import that is not in a package yet. */
   async addToPackage(tx: Tx, importId: string, packageId: string): Promise<number> {
     const free = (await this.#records(tx.db, importId)).filter((r) => r.revision.status === 'draft' && !r.item.heldByPackageId);
     ensure(free.length > 0, 'every draft of this import is already in a package');
@@ -85,7 +84,6 @@ export class Imports {
       .innerJoin(itemRevisions, eq(itemRevisions.id, importSources.revisionId)).innerJoin(items, eq(items.id, itemRevisions.itemId))
       .where(inArray(items.id, db.select({ id: itemRevisions.itemId }).from(itemRevisions).where(inArray(itemRevisions.status, [...inUse]))));
   }
-  /** Returns the original only if it is not blocked and still matches its recorded hash. */
   async download(db: Db, importId: string): Promise<{ imported: Import; bytes: Uint8Array }> {
     const imported = await this.import(db, importId);
     await ensureNotBlocked(db, { importIds: [importId] });

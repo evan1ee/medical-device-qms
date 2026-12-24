@@ -114,7 +114,7 @@ describe('a proposal', () => {
     await expect(accept(id, 1, {}, { kind: 'system', name: 'Agent' })).rejects.toThrow(/named person/);
     const { itemId } = await accept(id), { revisions } = await w.uow.read((db) => s.items.history(db, itemId!));
     expect(revisions).toMatchObject([{ status: 'draft', content: { statement: 'The holder withstands a pull.', lowerLimit: '25', acceptanceCriterion: '', productItemId } }]);
-    expect(await w.uow.read((db) => s.items.authorsOf(db, itemId!))).toEqual([w.who.author.id]); // IND-1
+    expect(await w.uow.read((db) => s.items.authorsOf(db, itemId!))).toEqual([w.who.author.id]);
     expect(await view(id)).toMatchObject({ status: 'reviewed', suggestions: [{ decision: { decision: 'accepted', byName: w.who.author.name } }] });
     await expect(accept(id)).rejects.toThrow(/already decided/);
   });
@@ -253,7 +253,7 @@ describe('the key of a task', () => {
       (tx) => s.items.releaseInitial(tx, i.revisionId), (tx) => personal.mark(tx, i.itemId), (tx) => help.declare(tx, i.revisionId, { tool: 'x', use: 'x' }),
     ];
     for (const attempt of attempts) await expect(asAgent(key, attempt)).rejects.toThrow(/agent|named person|first setup/);
-    expect(await itemCount()).toBe(before + 1); // Only the draft that the person made.
+    expect(await itemCount()).toBe(before + 1);
   });
 });
 
@@ -378,7 +378,7 @@ describe('a check of traceability', () => {
   });
   test('finding nothing is a valid answer', async () => {
     const id = await checked(); expect(await view(id)).toMatchObject({ status: 'reviewed', suggestions: [] });
-    await expect(submit(await issued(), [])).rejects.toThrow(/refused/); // Not for the other kinds.
+    await expect(submit(await issued(), [])).rejects.toThrow(/refused/);
   });
   test('an agent can only report gaps, at records of the task, with a reason', async () => {
     const id = await issuedCheck(), good = await gap(id, wish.key), problemsOf = async (x: Suggestion) => submit(id, [x]).then(() => [], (e: ProposalRefused) => e.problems.map((p) => p.message));
@@ -424,7 +424,7 @@ test('another round is a new task with answers and fresh content', async () => {
   const id = await issued();
   await expect(make({ continuesTaskId: id })).rejects.toThrow(/finish or cancel/);
   await submit(id, [], { openQuestions: ['Which limit applies?', 'Which tube?'] });
-  expect((await view(id)).status).toBe('reviewed'); // Nothing to decide.
+  expect((await view(id)).status).toBe('reviewed');
   await expect(make({ continuesTaskId: id, answers: [{ question: 'Another?', answer: 'x' }] })).rejects.toThrow(/not a question from/);
   await expect(make({ answers: [{ question: 'Which tube?', answer: 'x' }] })).rejects.toThrow(/earlier one/);
   const next = await make({ continuesTaskId: id, answers: [{ question: 'Which limit applies?', answer: '30 N' }, { question: 'Which tube?', answer: '' }] });

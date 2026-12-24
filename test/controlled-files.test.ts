@@ -111,7 +111,7 @@ describe('controlled files', () => {
     const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10), fileId = await upload('e.pdf', pdf('e'));
     const [old, last, never] = [await create({ fileId, validUntil: day(-1) }), await create({ fileId, validUntil: day(0) }), await create({ fileId })];
     const list = async () => (await w.uow.read((db) => controlled.expired(db))).map((f) => f.key);
-    expect(await list()).toEqual([]); // Drafts don't count.
+    expect(await list()).toEqual([]);
     await w.releaseAll(await w.pack([old, last, never].map((r) => r.revisionId)));
     expect(await list()).toEqual([old.key]);
     const next = await w.revise(old.itemId);

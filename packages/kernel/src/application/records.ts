@@ -34,7 +34,6 @@ export class RecordService {
 
   async record(db: Db, recordId: string): Promise<QualityRecord> { return found((await db.select().from(records).where(eq(records.id, recordId)))[0], 'record'); }
   async version(db: Db, versionId: string): Promise<RecordVersion> { return found((await db.select().from(recordVersions).where(eq(recordVersions.id, versionId)))[0], 'record version'); }
-  /** The newest version, complete or not. */
   async latest(db: Db, recordId: string): Promise<RecordVersion> {
     return found((await db.select().from(recordVersions).where(eq(recordVersions.recordId, recordId)).orderBy(desc(recordVersions.number)).limit(1))[0], 'record version');
   }
@@ -77,7 +76,6 @@ export class RecordService {
     return versionId;
   }
 
-  /** Stops a record that was never completed. It stays visible with its reason. */
   async cancel(tx: Tx, recordId: string, reason: string): Promise<void> {
     ensure(reason.trim(), 'a reason is required');
     const version = await this.latest(tx.db, recordId);

@@ -4,7 +4,6 @@ export type Answer = { question: string; answer: string };
 export type SnapshotRecord = { id: string; kind: string; revision: string; status: string; hash: string; content: Fields };
 /** What a person decided about a change before the agent saw anything (AIW-5). The plan itself is one of the records. */
 export type FirstAssessment = { plan: string; requests: { id: string; title: string; description: string; reason: string }[]; decided: { record: string; decision: 'changes' | 'stays'; note: string }[] };
-/** Reads "<from> <relation> <to>". A record that is not in the task is named only by its kind. */
 export type RecordLink = { from: string; relation: string; to: string; state?: string; rationale?: string };
 /** What people already decided about gaps of this product, so that an agent does not report them again. */
 export type KnownGap = { records: string[]; gap: string; decision: 'open gap' | 'no gap'; reason: string };
@@ -16,13 +15,11 @@ export type Snapshot = {
   instructions: { id: string; revision: string; text: string };
   /** Empty if the task is about a change instead. */
   product: string | null; records: SnapshotRecord[];
-  /** The records it may make suggestions about. New records are allowed when drafting. */
   mayRevise: string[];
   /** Only for the impacts of a change. */
   firstAssessment?: FirstAssessment;
   /** For impacts and for a check of traceability. */
   links?: RecordLink[];
-  /** Only for a check of traceability. */
   knownGaps?: KnownGap[];
 };
 
@@ -70,7 +67,6 @@ export function proposalProblems(p: Proposal, snapshot: Snapshot, snapshotHash: 
   const problems: ProposalProblem[] = [], add = (suggestion: number | null, message: string) => problems.push({ suggestion, message });
   if (p.task !== snapshot.task) add(null, `it answers task ${p.task}, not ${snapshot.task}`);
   if (p.snapshotHash !== snapshotHash) add(null, 'its snapshot hash is not the one of this task');
-  // A check may find nothing. Refusing that would push the agent to invent a gap.
   if (!snapshot.knownGaps && p.suggestions.length === 0 && p.openQuestions.length === 0) add(null, 'it contains neither suggestions nor questions');
   const own = new Set([...snapshot.records.map((r) => r.id), ...(blank(snapshot.notes) ? [] : [NOTES]), ...(snapshot.answers.length ? [ANSWERS] : [])]);
   for (const source of p.extraSources) if (own.has(source)) add(null, `"${source}" is part of the task, so it is no extra source`);

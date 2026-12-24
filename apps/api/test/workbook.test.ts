@@ -7,7 +7,6 @@ import { holder, importFile, type Rows } from './import-file.ts';
 
 const problems = async (bytes: Uint8Array) => { const w = await readWorkbook(bytes); return [...w.problems, ...(w.problems.some((p) => p.row === null) ? [] : readRows(w.sheets).problems)].map((p) => `${p.sheet} ${p.row}: ${p.message}`); };
 const changed = async (change: (r: Required<Rows>) => void) => { const r = holder(); change(r); return problems(await importFile(r)); };
-/** Edits the stored XML of the first sheet, "Parts". */
 const damaged = async (edit: (xml: string) => string, titleRows = 0) => { const files = unzipSync(await importFile(holder(), titleRows)), path = 'xl/worksheets/sheet1.xml'; files[path] = strToU8(edit(strFromU8(files[path]!))); return zipSync(files); };
 const cell = (xml: string) => damaged((x) => x.replace('</row></sheetData>', `${xml}</row></sheetData>`));
 

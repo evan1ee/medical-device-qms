@@ -30,7 +30,6 @@ const hashOf = (r: RequestInput, affected: Affected[]): string => {
 };
 const decided = (r: Request) => !['prepared', 'submitted'].includes(r.status);
 
-/** Change Requests, their questions, triage, drafts and gates (ADR-005, ADR-023). */
 export class ChangeRequests {
   readonly questions: ControlledContent<Questions>;
   readonly plans: ChangePlans;
@@ -77,7 +76,6 @@ export class ChangeRequests {
     return released ? { revisionId: released.id, questions: released.content as Questions } : null;
   }
 
-  // --- Submitting ---
   async submit(tx: Tx, input: RequestInput): Promise<string> {
     await this.#checkInput(tx.db, input);
     const id = randomUUID(), key = await nextKey(tx, changeRequests, 'CR'), values = { ...written(input), minimumPath: minimumPath(input.answers) }, affected = input.affected ?? [];
@@ -156,7 +154,6 @@ export class ChangeRequests {
     const ids = new Set<string>(); for (const r of await this.#together(db, await this.#request(db, id))) for (const a of await this.#affected(db, r.id)) if (a.changes) ids.add(a.itemId);
     return [...ids].map((itemId) => ({ itemId }));
   }
-  /** Starts the Change Plan with the records that the requests already name. */
   async startPlan(tx: Tx, id: string): Promise<void> {
     const named: Affected[] = []; for (const r of await this.#together(tx.db, await this.#request(tx.db, id))) named.push(...(await this.#affected(tx.db, r.id)).filter((a) => a.changes));
     await this.plans.start(tx, id, named);
@@ -178,7 +175,6 @@ export class ChangeRequests {
     ensure(new Set((r.affected ?? []).map((a) => a.itemId)).size === (r.affected ?? []).length, 'a record is named twice');
   }
 
-  // --- Triage ---
   /** One Quality approver, who did not submit the request, decides on exactly what they were shown (CHG-6). */
   async decide(tx: Tx, id: string, d: Decision): Promise<void> {
     const r = await this.#request(tx.db, id), hash = hashOf(r, await this.#affected(tx.db, id)), approver = await this.#policy.eligibility(tx.db, userId(tx), 'quality');
@@ -230,7 +226,6 @@ export class ChangeRequests {
     return all;
   }
 
-  // --- Packages ---
   /** CHG-1: opens a package under an accepted request. Its kind follows from the path decided at triage. */
   async openPackage(tx: Tx, id: string, title: string): Promise<string> {
     const r = await this.#inProgress(tx.db, id), path = r.path!, active = (await this.#packagesOf(tx.db, id)).find((p) => p.status !== 'cancelled');
@@ -271,7 +266,6 @@ export class ChangeRequests {
     return packageId;
   }
 
-  // --- Drafts ---
   /** CHG-11: opens a draft of a released record for one change. A draft that no change holds any more is taken over with its content. */
   async openDraft(tx: Tx, id: string, itemId: string): Promise<string> {
     const r = await this.#inProgress(tx.db, id), item = await this.#items.item(tx.db, itemId), open = await this.#items.open(tx.db, itemId), settings = this.#items.handler(item.type).approvalClass === 'settings';
@@ -294,7 +288,6 @@ export class ChangeRequests {
     while (r?.mergedIntoId) r = await this.#request(db, r.mergedIntoId);
     return r && r.status !== 'rejected' && !(await this.#isReleased(db, r.id)) ? r : null;
   }
-  /** The change that holds the open draft of a record, for its page. */
   async holderOf(db: Db, itemId: string) {
     const open = await this.#items.open(db, itemId), holder = open && (await this.#holder(db, open.id));
     return holder ? { id: holder.id, key: holder.key, title: holder.title } : null;
@@ -377,7 +370,6 @@ export class ChangeRequests {
   }
   async #packagesOf(db: Db, id: string) { return (await this.#packages.list(db)).filter((p) => p.changeRequestId === id); }
 
-  // --- Reading ---
   async list(db: Db) {
     const result = [], all = await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key));
     await this.#preload(db, all.map((r) => r.id));
@@ -411,7 +403,6 @@ export class ChangeRequests {
     const minimum = await this.#minimum(db, r).catch((e: unknown) => { if (e instanceof DomainError) return null; throw e; });
     return {
       ...r, ...(await this.closing.view(db, id)), hash: hashOf(r, await this.#affected(db, id)), affected: await this.#shownAffected(db, r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
-      /** Empty if merged requests do not fit together any more. */
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),
       plan: plan && { itemId: plan.item.id, key: plan.item.key, approved: (await this.plans.approved(db, id)) !== null, open: plan.draft !== undefined }, needsPlan: r.path !== null && !hasOnePackage(r.path), released, mayReturn: r.status === 'accepted' && !released,
@@ -420,7 +411,6 @@ export class ChangeRequests {
       mayOpenPackage: r.status === 'accepted' && !released && !(hasOnePackage(r.path!) && (await this.#packagesOf(db, id)).some((p) => p.status !== 'cancelled')),
     };
   }
-  /** With the revision that this change makes or would make. */
   async #shownAffected(db: Db, r: Request) {
     const rows = [];
     for (const a of await this.#affected(db, r.id)) {

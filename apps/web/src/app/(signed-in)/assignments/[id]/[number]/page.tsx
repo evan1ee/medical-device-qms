@@ -10,7 +10,6 @@ import { acceptPrepared, rejectPrepared } from '../../../../actions.ts';
 import { Crumbs } from '../../../../../components/page.tsx';
 import { AiNote } from '../../../../../components/status.tsx';
 
-/** One prepared record next to what it would change. Each is decided on its own. */
 export default async function PreparedPage({ params }: { params: Promise<{ id: string; number: string }> }) {
   const { id, number } = await params, a = await get<Assignment>(`assignments/${id}`), p = a.prepared.find((x) => x.number === Number(number));
   if (!p) notFound();

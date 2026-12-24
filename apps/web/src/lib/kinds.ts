@@ -1,10 +1,9 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | /** Sections, questions and activities of a procedure, edited together. */ 'procedure' | 'with the procedure' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'procedure' | 'with the procedure' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
-/** Record types that other records name. The value is the field shown in the list. */
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
 export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Change' | 'AI'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
@@ -16,7 +15,6 @@ const rating = (when: 'initial' | 'residual', text: string): Field[] => [
   { name: `${when}Harm`, label: `${text} risk: probability that it leads to harm`, input: 'rating', scale: 'harmLevels', later: true }];
 const oneLine = 'One level per line, from lowest to highest. Describe each so two people would choose the same one.';
 
-/** What an AI task can be for. */
 export const taskTypes: [value: string, text: string][] = [['draft_design_inputs', 'Draft design inputs'], ['propose_change_impacts', 'Further impacts of a change'], ['check_traceability', 'Check traceability']];
 /** How each record type is shown. The rules live in the API. */
 export const kinds: Kind[] = [
@@ -110,18 +108,15 @@ export const kinds: Kind[] = [
     { name: 'text', label: 'Instructions', input: 'long', required: true, help: 'What makes a good result in this company. The system always adds its own rules, such as never inventing a value and naming every source.' }] },
 ];
 export const settings = ['classification-questions', 'document-templates', 'procedures', 'task-instructions'];
-/** What accepting a possible impact writes into the Change Plan. */
 export const suggestedImpact: Kind = { slug: '', type: '', group: 'AI', one: 'Possible impact', many: '', title: 'note', fields: [
   { name: 'decision', label: 'Decision', input: 'choice', options: [['changes', 'Will change'], ['stays', 'Not affected']] },
   { name: 'note', label: 'What will change, or why it is not affected', input: 'long', required: true }] };
-/** What accepting a possible gap writes onto the list of gaps. */
 export const suggestedGap: Kind = { slug: '', type: '', group: 'AI', one: 'Possible gap', many: '', title: 'gap', fields: [{ name: 'gap', label: 'What is missing or does not fit', input: 'long', required: true }] };
 /** What an agent may suggest for a design input. The product comes from the task. */
 export const suggestedInput: Kind = { ...kinds.find((k) => k.slug === 'design-inputs')!, fields: kinds.find((k) => k.slug === 'design-inputs')!.fields.filter((f) => f.name !== 'productItemId') };
 export const kindBySlug = (slug: string) => kinds.find((k) => k.slug === slug);
 export const kindByType = (type: string) => kinds.find((k) => k.type === type);
 
-/** The text that names a record in headings and lists. */
 export function titleOf(kind: Kind | undefined, content: Record<string, unknown>): string {
   const field = kind?.fields.find((f) => f.name === kind.title), value = String(content[field?.name ?? ''] ?? '');
   return field?.input === 'choice' ? field.options.find(([v]) => v === value)?.[1] ?? value : value;

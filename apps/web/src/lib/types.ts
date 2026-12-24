@@ -1,4 +1,3 @@
-/** What the API returns, as far as the screens use it. */
 export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[] | BomLine[] | Procedure['sections'] | Procedure['questions'] | Procedure['activities'];
 /** What one old FMEA rating corresponds to on the current scales. */
 export type MappingEntry = { rating: string; old: string; scale: string; level: number };
@@ -13,7 +12,6 @@ export type Revision = { id: string; number: number; label: string; status: stri
 export type Item = { id: string; key: string; type: string; heldByPackageId: string | null };
 export type Listed = { item: Item; oldNumber: string | null; released: Revision | null; open: Revision | null };
 export type History = { item: Item; revisions: (Revision & { source: Source | null })[] };
-/** Where an imported record comes from. */
 export type Source = { importId: string; importKey: string; sheet: string; row: number; oldNumber: string; document: string; documentRevision: string; place: string; oldRatings: { severity: string; occurrence: string; detection: string; rpn: string } | null; changed: boolean };
 export type Import = { id: string; key: string; fileName: string; authorIds: string[]; importedBy: string; importedAt: string; undoneBy: string | null; undoneAt: string | null; undoReason: string | null; unchecked: boolean };
 export type ImportView = Import & { records: { itemId: string; key: string; type: string; status: string; source: Source }[] };
@@ -105,7 +103,6 @@ export type Place = { id: string; type: 'text'; label: string; help: string; req
 export type TemplateBlock = { id: string; type: 'heading'; text: string; level: 1 | 2 } | { id: string; type: 'fixed'; content: TextBlock[] } | { id: string; type: 'table'; table: string } | Place;
 export type DocumentText = { blockId: string; label: string; content: TextBlock[] };
 export type Outdated = { itemId: string; revisionId: string; key: string; label: string; title: string; changes: number; openLabel: string | null };
-/** How a released document differs from the records of today. */
 export type Updates = {
   outdated: boolean; basedOn: string; decisions: { id: string; reason: string; decidedBy: string; decidedAt: string }[];
   changes: { place: string; record: string; kind: 'added' | 'removed' | 'changed'; details: { name: string; before: string; after: string }[] }[];
@@ -119,14 +116,13 @@ export type Outline = {
 };
 
 export type Fields = Record<string, string | null>;
-export type AgentTaskSummary = { id: string; key: string; type: string; status: string; /** One of the two. */ productItemId: string | null; changeRequestId: string | null; goal: string; createdByName: string; createdAt: string; suggestions: number; decided: number };
+export type AgentTaskSummary = { id: string; key: string; type: string; status: string; productItemId: string | null; changeRequestId: string | null; goal: string; createdByName: string; createdAt: string; suggestions: number; decided: number };
 export type SuggestedDecision = { decision: string; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: string };
 export type Suggestion = {
   number: number; kind: string; target: string | null; targetItemId: string | null; writesTo: string | null; content: Fields; claims: { about: string[]; text: string; source: string | null }[]; assumptions: string[];
   unsourced: boolean; before: Fields | null; now: Fields | null; result: Fields; outdated: string[]; basis: string; blocked: string | null; decision: SuggestedDecision | null; about: { key: string; itemId: string }[]; solution: Solution | null;
 };
 export type Solution = { note: string; byName: string; at: string };
-/** A gap that a person accepted as real. */
 export type Gap = { taskId: string; taskKey: string; suggestion: number; productItemId: string; gap: string; reason: string; about: { key: string; itemId: string }[]; outdated: string[]; byName: string; at: string; solution: Solution | null };
 export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
   snapshot: { goal: string; notes: string; answers: { question: string; answer: string }[]; instructions: { id: string; revision: string; text: string }; records: { id: string; kind: string; revision: string; status: string; content: Fields }[]; mayRevise: string[];
@@ -134,7 +130,6 @@ export type AgentTask = Omit<AgentTaskSummary, 'suggestions' | 'decided'> & {
   snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[]; issuedByName: string | null; issuedAt: string | null;
   proposal: { agent: string; model: string; extraSources: string[]; openQuestions: string[]; receivedVia: string; receivedByName: string; receivedAt: string } | null; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; suggestions: Suggestion[];
 };
-/** AI help with one revision. Without a task, a person declared it. */
 export type Help = { id: string; revisionId: string; tool: string; use: string; byName: string; at: string; task: { id: string; key: string; suggestion: number; edited: boolean } | null; assignment?: { id: string; key: string; number: number; edited: boolean } };
 
 /** Quality work handed to an external agent. */
@@ -148,7 +143,6 @@ export type Assignment = Omit<AssignmentSummary, 'prepared' | 'decided' | 'openQ
   questions: { number: number; question: string; reason: string; answer: string | null; answeredByName: string | null; answeredAt: string | null }[]; reviews: { number: number; decision: string; note: string; decidedByName: string; decidedAt: string }[];
   calls: { id: number; tool: string; input: unknown; outcome: string; message: string; reads: { key: string; label: string; itemId: string }[]; wrote: string[]; at: string }[];
 };
-/** Which activities the procedures ask for in one change. */
 export type Activity = { id: string; title: string; state: string; justification: string; source: { procedure: string; number: string; title: string; revision: string; section: string }; role: string; evidence: string; approvals: string; completion: string; dependsOn: string[]; decision: { applies: boolean; reason: string; name: string } | null };
 export type Assessment = {
   applies: boolean; hash: string; problems: string[]; started: boolean; scope: { itemId: string; key: string; label: string }[]; next: { itemId: string; key: string; because: string }[]; activities: (Activity & { seen: string; byRule: string })[];

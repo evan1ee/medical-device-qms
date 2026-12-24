@@ -9,10 +9,8 @@ import type { EvidenceSetStatus, VersionStatus } from '../domain/record.ts';
 export const kernel = pgSchema('kernel');
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
-/** One row, written at the first setup. */
 export const installation = kernel.table('installation', {
   only: boolean().primaryKey().default(true),
-  /** Only for trials: every page and PDF says so. */
   test: boolean().notNull(),
 });
 
@@ -144,7 +142,6 @@ export const evidenceFiles = kernel.table('evidence_files', {
   key: text().notNull().unique(),
   name: text().notNull(),
   description: text().notNull(),
-  /** Where the file came from, as stated by the person who uploaded it. */
   origin: text().notNull(),
   size: integer().notNull(),
   sha256: text().notNull(),
@@ -204,7 +201,6 @@ export const auditEntries = kernel.table('audit_entries', {
   reason: text(),
 }, (t) => [index('audit_entries_object').on(t.objectType, t.objectId)]);
 
-/** One Excel file whose rows became drafts. The original file is kept outside the database. */
 export const imports = kernel.table('imports', {
   id: uuid().primaryKey(),
   key: text().notNull().unique(),
@@ -244,7 +240,6 @@ export const fileBlocks = kernel.table('file_blocks', {
   evidenceFileId: uuid('evidence_file_id').references(() => evidenceFiles.id),
   importId: uuid('import_id').references(() => imports.id),
   finding: text().notNull(),
-  /** The scanner and its signature version. */
   signatures: text().notNull(),
   foundAt: at('found_at').notNull().defaultNow(),
   liftedBy: uuid('lifted_by'),
@@ -258,7 +253,6 @@ export const uncheckedFiles = kernel.table('unchecked_files', {
   evidenceFileId: uuid('evidence_file_id').references(() => evidenceFiles.id),
   importId: uuid('import_id').references(() => imports.id),
   checkedAt: at('checked_at'),
-  /** The scanner and its signature version. */
   signatures: text(),
 }, (t) => [uniqueIndex('unchecked_files_evidence').on(t.evidenceFileId), uniqueIndex('unchecked_files_import').on(t.importId)]);
 
@@ -267,11 +261,9 @@ export const fileChecks = kernel.table('file_checks', {
   id: uuid().primaryKey(),
   checkedAt: at('checked_at').notNull().defaultNow(),
   files: integer().notNull(),
-  /** Clean or, without a scanner, unchanged. */
   clean: integer().notNull(),
   /** Whether files were checked for malware, or only for changes. */
   scanned: boolean().notNull().default(true),
-  /** Files that could not be checked, and why. */
   problems: text().array().notNull(),
 });
 

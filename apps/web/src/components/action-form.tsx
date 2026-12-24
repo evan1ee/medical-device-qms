@@ -4,7 +4,6 @@ import type { FormState } from '../app/actions.ts';
 import { Problems } from './problems.tsx';
 import { announce } from './toaster.tsx';
 
-/** Asked before a step that cannot be undone. */
 export type Confirm = { title: string; text: string; yes: string };
 type Props = { action: (state: FormState, data: FormData) => Promise<FormState>; submit: string; hidden?: Record<string, string>; quiet?: boolean; danger?: boolean; keep?: boolean; /** Warns before unsaved entries are left. A form that keeps only a choice needs no warning. */ warn?: boolean; confirm?: Confirm; children?: ReactNode };
 

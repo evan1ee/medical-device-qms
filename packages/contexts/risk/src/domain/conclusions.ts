@@ -32,7 +32,6 @@ export const openControls = (o: RiskOverview): { key: string; aspect: Aspect }[]
   .flatMap((c) => aspects.filter((a) => !o.conclusions.some((x) => x.controlItemId === c.itemId && x.aspect === a && x.result === 'yes' && x.inForce && x.sound)).map((aspect) => ({ key: c.key, aspect })));
 export const notConsidered = (o: RiskOverview): string[] => o.toConsider.filter((r) => !o.considered.some((c) => c.itemId === r.itemId && c.hash === r.hash)).map((r) => r.key);
 
-/** RSK-2, RSK-4, RSK-6. The result is entered by a person and never suggested. */
 export function evaluationProblems(e: RiskEvaluation, o: RiskOverview): string[] {
   const problems = missing(e.rationale, 'the reasoning');
   if (!e.result) problems.push('a person must enter the conclusion (RSK-6)');

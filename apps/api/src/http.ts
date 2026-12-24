@@ -25,7 +25,6 @@ export class SessionGuard implements CanActivate {
   }
 }
 
-/** Refusals are explained to the user. Unexpected errors are logged and never described in the response. */
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
   readonly #log = new Logger('Errors');

@@ -20,7 +20,6 @@ export default async function Change({ params }: { params: Promise<{ id: string 
   const targets = all.filter((x) => x.id !== r.id && ['submitted', 'accepted'].includes(x.status));
   const answers = [[r.questions.settings, r.answers.settings], [r.questions.administrative, r.answers.administrative], ...r.questions.major.map((q, i) => [q, r.answers.major[i]!] as const)] as const;
   const stopped = ['rejected', 'withdrawn', 'merged'].includes(r.status);
-  // Only the steps the system has. Each is done or not as the API reports it.
   const reached: [string, boolean][] = [...(prepared || r.preparedByName ? [['Submitted by a person', !prepared] as [string, boolean]] : []), ['Triage', r.status === 'accepted'], ...(r.needsPlan ? [['Gate 1', Boolean(r.plan?.approved)] as [string, boolean]] : []), ['Released', Boolean(r.released)], ['Closed', Boolean(r.closed)]];
   const at = reached.findIndex(([, done]) => !done);
   const steps: Step[] = reached.map(([name, done], i) => ({ name: stopped && i === at ? `${name}: ${label(r.status).toLowerCase()}` : name, state: done ? 'done' : i === at ? (stopped ? 'stopped' : 'current') : 'todo' }));

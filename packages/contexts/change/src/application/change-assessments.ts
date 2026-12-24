@@ -12,9 +12,7 @@ type Row = typeof assessments.$inferSelect;
 type Requests = {
   /** Items that the change changes now, from its plan or from its requests. */
   scope(db: Db, changeRequestId: string): Promise<{ itemId: string }[]>;
-  /** Refuses if the change is over or was never one. */
   ensureOpen(db: Db, changeRequestId: string): Promise<void>;
-  /** Writes the confirmed assessment into the plan, if one is in work. */
   noteInPlan(tx: Tx, changeRequestId: string, ref: AssessmentRef): Promise<void>;
 };
 const seenOf = (a: Omit<Activity, 'decision'>): string => contentHash(a);
@@ -42,10 +40,8 @@ export class ChangeAssessments {
     const facts: Facts = { scope, next: [...next.values()].sort((a, b) => a.key.localeCompare(b.key) || a.because.localeCompare(b.because)), procedures, answers: current, decisions };
     return { ...facts, activities: assess(facts, (t) => this.#catalogue.kindName(t), seenOf), questions: openQuestions(facts) };
   }
-  /** Whether any procedure in force says what a change needs. */
   async applies(db: Db): Promise<boolean> { return (await this.#catalogue.rules(db)).some((p) => p.activities.length > 0); }
 
-  // --- Working on it ---
   /** An agent can suggest answers, but never replace the one of a person. */
   async answer(tx: Tx, changeRequestId: string, answers: AnswerInput[]): Promise<void> {
     await this.#requests.ensureOpen(tx.db, changeRequestId);
@@ -85,7 +81,6 @@ export class ChangeAssessments {
   }
 
   // --- Doing the activities ---
-  /** What was done for a required activity, with the records that show it. */
   async recordOutcome(tx: Tx, changeRequestId: string, activity: string, input: { text: string; evidence: string[] }): Promise<void> {
     const recordedBy = userId(tx), row = found(await this.#confirmedRow(tx.db, changeRequestId), 'confirmed assessment'), a = found(row.confirmed!.activities.find((x) => x.id === activity), 'activity'), evidence = [...new Set(input.evidence.map((e) => e.trim()).filter(Boolean))];
     await this.#requests.ensureOpen(tx.db, changeRequestId);
@@ -112,8 +107,6 @@ export class ChangeAssessments {
     return (await this.#isCurrent(db, changeRequestId, row)) ? { id: row.id, number: row.number, hash: row.hash! } : 'a record, a link or a procedure changed after the assessment of activities was confirmed, so it must be confirmed again';
   }
 
-  // --- Reading ---
-  /** One confirmed assessment with its outcomes, such as the one that Gate 1 signed. */
   async confirmed(db: Db, id: string) { const row = found((await db.select().from(assessments).where(eq(assessments.id, id)))[0], 'assessment'); return { number: row.number, hash: row.hash, byName: row.confirmedByName, at: row.confirmedAt, ...row.confirmed!, outcomes: await this.#outcomes(db, id) }; }
   async view(db: Db, changeRequestId: string) {
     const open = await this.#openOf(db, changeRequestId), last = await this.#confirmedRow(db, changeRequestId), base = open ?? last, live = await this.#live(db, changeRequestId, base?.answers ?? [], base?.decisions ?? []), current = last !== undefined && !open && (await this.#isCurrent(db, changeRequestId, last));
@@ -131,7 +124,6 @@ export class ChangeAssessments {
     return { ...live, undecided: assess({ ...live, decisions: [] }, (t) => this.#catalogue.kindName(t), seenOf) };
   }
   async #isCurrent(db: Db, changeRequestId: string, row: Row): Promise<boolean> { const live = await this.#live(db, changeRequestId, row.answers, row.decisions); return markOf(live.scope, live.activities) === markOf(row.confirmed!.scope, row.confirmed!.activities); }
-  /** Later outcomes of the same activity replace earlier ones. */
   async #outcomes(db: Db, assessmentId: string): Promise<Outcome[]> {
     const all = await db.select().from(activityOutcomes).where(eq(activityOutcomes.assessmentId, assessmentId)).orderBy(asc(activityOutcomes.id));
     return [...new Map(all.map((o) => [o.activity, { activity: o.activity, text: o.text, evidence: o.evidence, byName: o.recordedByName, at: o.recordedAt }])).values()];
@@ -139,7 +131,6 @@ export class ChangeAssessments {
   async #openOf(db: Db, id: string): Promise<Row | undefined> { return (await db.select().from(assessments).where(eq(assessments.changeRequestId, id)).orderBy(desc(assessments.number)).limit(1)).find((r) => !r.confirmedAt); }
   async #confirmedRow(db: Db, id: string): Promise<Row | undefined> { return (await this.#confirmedRows(db, [id])).get(id)![0]; }
   #confirmedRows(db: Db, ids: string[]) { return rowsBy(db, 'confirmed assessments', ids, (of) => db.select().from(assessments).where(and(inArray(assessments.changeRequestId, of), isNotNull(assessments.confirmedAt))).orderBy(desc(assessments.number)), (a) => a.changeRequestId); }
-  /** Reads at once what a plan asks about each of these requests. */
   async preload(db: Db, ids: string[]): Promise<void> { await this.#confirmedRows(db, ids); }
   /** Starts from the last confirmed one, whose answers still count while the procedure is the same. */
   async #openRow(tx: Tx, changeRequestId: string): Promise<Row> {

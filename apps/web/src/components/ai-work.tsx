@@ -69,7 +69,6 @@ export async function AiHelp({ itemId, revision: r }: { itemId: string; revision
   );
 }
 
-/** The mark that keeps a record away from AI tools. */
 export async function PersonalData({ itemId }: { itemId: string }) {
   const { mark } = await get<{ mark: { markedByName: string; markedAt: string } | null }>(`items/${itemId}/personal-data`);
   return (

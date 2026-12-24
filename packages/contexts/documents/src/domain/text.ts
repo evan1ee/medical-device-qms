@@ -1,5 +1,4 @@
-/** Authored text with basic formatting (ADR-021). Stored in parts, so every reader and the PDF show the same thing. */
-export type Run = { text: string; bold: boolean; italic: boolean } | { /** The number of a record, such as DI-012. */ record: string };
+export type Run = { text: string; bold: boolean; italic: boolean } | { record: string };
 export type Paragraph = { type: 'paragraph'; runs: Run[] };
 export type List = { type: 'list'; numbered: boolean; items: Run[][] };
 /** An evidence file shown in the text. */

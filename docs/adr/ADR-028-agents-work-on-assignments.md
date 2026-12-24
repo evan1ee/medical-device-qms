@@ -4,7 +4,7 @@
 
 ## Context
 
-Tasks give an agent a fixed set of records and take one answer. The owner wants a person to describe a change in one sentence, and an agent to find the records, follow the released procedures and prepare the change. The [gap analysis](../agent-operation-gap-analysis.md) shows what was missing.
+Tasks give an agent a fixed set of records and take one answer. The owner wants a person to describe a change in one sentence, and an agent to find the records, follow the released procedures and prepare the change.
 
 ## Decision
 

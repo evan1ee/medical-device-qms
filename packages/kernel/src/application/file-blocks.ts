@@ -14,7 +14,6 @@ type FileUse = { kind: 'item' | 'record'; id: string; key: string; label: string
 export type FileBlock = {
   id: string; file: Omit<Stored, 'sha256'>; finding: string; signatures: string; foundAt: Date;
   lifted: { by: string; at: Date; reason: string } | null;
-  /** Current drafts, released records and signed quality records that use the file. Empty once the block is lifted. */
   usedBy: FileUse[];
 };
 export type FileCheck = typeof fileChecks.$inferSelect;
@@ -80,7 +79,6 @@ export class FileChecks {
     const read = await this.#read(file);
     return typeof read === 'string' ? { result: 'refused', reason: read } : scanner.scan(read);
   }
-  /** The file, or why it cannot be used. */
   async #read(file: Pick<Stored, 'id' | 'sha256'>): Promise<Uint8Array | string> {
     let bytes: Uint8Array;
     try { bytes = await this.#store.get(file.id); } catch { return 'the file could not be read from storage'; }

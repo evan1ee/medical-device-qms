@@ -50,3 +50,17 @@ Current company processes remain official for everything in the right-hand colum
 Later modules are candidates, not commitments. For each one, compare building with buying or integrating.
 
 Before expanding, compare the pilot with the current process on preparation time, reviewer effort, missing trace links, and time to assemble audit evidence. If it isn't clearly better, stop at design control.
+
+Candidates are Quality Improvement (nonconformance, CAPA, audits), Supply and Production, Post-Market and Regulatory, and Training. When they are designed:
+
+- Incoming, in-process, final and outgoing inspection are stages of one Inspection concept.
+- Nonconformance is one concept with different sources.
+- Complaint investigation and reportability have separate lifecycles, because reporting deadlines don't wait for the investigation.
+- Start with links and a shared triage inbox. Add a Quality Event object only if it gains rules of its own.
+
+## Limits of the records
+
+- A hash proves that a file has not changed since upload, not that its content is true.
+- A database administrator's changes made before that day's seal may go unnoticed.
+- Personal data is removed before upload where possible, because long retention conflicts with deletion rights.
+- [21 CFR Part 11](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11) is a benchmark for signatures, to keep US entry open. It is not a claim of compliance.

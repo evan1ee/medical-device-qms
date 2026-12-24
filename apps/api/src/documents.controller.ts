@@ -40,7 +40,6 @@ const templateEdit = edit(template), controlledFileEdit = edit(controlledFile), 
 
 const pdf = ({ name, bytes }: { name: string; bytes: Uint8Array }) => new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${name}"` });
 
-/** Templates, documents and controlled files. */
 @ApiBearerAuth()
 @Controller()
 export class DocumentsController extends RecordRoutes {
@@ -60,7 +59,6 @@ export class DocumentsController extends RecordRoutes {
   @Get('documents') async documents() { return (await this.listOf(this.s.documents.documents)).map((d) => ({ ...d, oldNumber: ((d.open ?? d.released)!.content as z.infer<typeof document>).existingNumber || null })); }
   @Post('documents') createDocument(@CurrentSession() u: Session, @Body({ schema: document }) b: z.infer<typeof document>) { return this.s.documents.create(u.actor, b); }
   @Put('documents/drafts/:id') @HttpCode(204) editDocument(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: documentEdit }) b: z.infer<typeof documentEdit>) { return this.s.documents.edit(u.actor, r, b.content, b.basedOn, b.reason); }
-  /** One revision as it reads. */
   @Get('controlled-files') async controlledFiles() { return (await this.listOf(this.s.controlledFiles.files)).map((d) => ({ ...d, oldNumber: ((d.open ?? d.released)!.content as z.infer<typeof controlledFile>).existingNumber || null })); }
   @Get('controlled-files/expired') expiredFiles() { return this.s.uow.read((db) => this.s.controlledFiles.expired(db)); }
   @Post('controlled-files') createControlledFile(@CurrentSession() u: Session, @Body({ schema: controlledFile }) b: z.infer<typeof controlledFile>) { return this.createOne(u, this.s.controlledFiles.files, b); }

@@ -11,7 +11,6 @@ import { Crumbs } from '../../../../../components/page.tsx';
 
 const Problems = ({ title, list }: { title: string; list: string[] }) => (list.length > 0 ? <div className="error"><p>{title}</p><ul>{list.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></div> : null);
 
-/** What follows Gate 1: the review of the evidence, effectivity, the notified body and the release. */
 export default async function ReleasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [r, v, me] = await Promise.all([get<RequestView>(`change-requests/${id}`), get<ReleaseView>(`change-requests/${id}/release`), get<Me>('me')]);

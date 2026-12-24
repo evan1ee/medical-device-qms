@@ -2,7 +2,6 @@ import { strFromU8, unzipSync, zipSync } from 'fflate';
 import readExcelFile from 'read-excel-file/node';
 
 export type Problem = { sheet: string; row: number | null; message: string };
-/** Rows and columns count from 1. */
 export type Merge = { area: string; top: number; bottom: number; left: number; right: number };
 export type SheetContent = { data: Cell[][]; merges: Merge[] };
 export type Cell = string | number | boolean | Date | null;

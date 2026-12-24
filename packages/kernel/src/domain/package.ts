@@ -6,7 +6,6 @@ export type PackageStatus = 'open' | 'in_review' | 'approved' | 'released' | 'ca
 export type PackageKind = 'baseline' | 'administrative' | 'settings' | 'change';
 export type ChangePath = 'minor' | 'major';
 export type EntryAction = 'release' | 'withdraw';
-/** Meanings used on a package. */
 export type PackageMeaning = 'authored' | 'reviewed' | 'approved';
 export type Meaning = PackageMeaning | RecordMeaning;
 
@@ -31,7 +30,6 @@ export function revisionLabel(n: number): string {
 
 export type PackageEntryFacts = { key: string; action: EntryAction; previouslyReleased: boolean; approvalClass: string };
 
-/** Rules on what a package may contain, by kind. Returns readable problems. */
 export function packageContentProblems(kind: PackageKind, hasChangeRequest: boolean, entries: PackageEntryFacts[]): string[] {
   const problems: string[] = [];
   if (entries.length === 0) problems.push('the package is empty');

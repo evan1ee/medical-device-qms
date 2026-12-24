@@ -17,7 +17,6 @@ const designReads = ({ product, design }: Pick<Contexts, 'product' | 'design'>):
   [design.inputs.type]: { name: 'Design input', read: async (db, id) => { const { productItemId, ...content } = await design.inputs.load(db, id); return { productItemId, content }; } },
 });
 
-/** Design inputs from an engineer's notes, user needs and risk controls. Suggestions become drafts through the same use cases as typed ones. */
 export const draftDesignInputs = ({ items, product, design, risk }: Pick<Contexts, 'items' | 'product' | 'design' | 'risk'>): TaskType => {
   const reads: Reads = {
     ...designReads({ product, design }),

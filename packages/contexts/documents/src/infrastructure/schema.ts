@@ -45,7 +45,6 @@ export const pinnedRevisions = documentsSchema.table('pinned_revisions', {
   revisionId: uuid('revision_id').notNull(),
 }, (t) => [primaryKey({ columns: [t.frozenId, t.revisionId] }), index('pinned_revisions_revision').on(t.revisionId)]);
 
-/** A person decided that a released document needs no update, for exactly the data in `state` (DOC-6). */
 export const updateDecisions = documentsSchema.table('update_decisions', {
   id: uuid().primaryKey(),
   revisionId: uuid('revision_id').notNull(),
@@ -73,7 +72,6 @@ export const controlledFiles = documentsSchema.table('controlled_files', {
 export const procedures = documentsSchema.table('procedures', {
   revisionId: uuid('revision_id').primaryKey(),
   kind: text().$type<Procedure['kind']>().notNull(),
-  /** The company's own number, such as QSP-07. */
   number: text().notNull(),
   title: text().notNull(),
   purpose: text().notNull(),

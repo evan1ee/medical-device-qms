@@ -10,7 +10,6 @@ import type { Item, ItemService, Revision } from './items.ts';
 export type LinkView = {
   id: string; type: string; dependentRevisionId: string; dependentItemId: string; dependentKey: string; dependentStatus: string;
   upstreamItemId: string; upstreamKey: string; lastAssessment: { revisionId: string; hash: string } | null; rationale: string | null; state: LinkState;
-  /** What can be assessed now. */
   upstreamReleased: { revisionId: string; hash: string } | null; upstreamOpen: { revisionId: string; hash: string } | null;
 };
 
@@ -102,7 +101,6 @@ export class TraceService {
   }
   /** Links of current items that need a human decision. */
   async suspect(db: Db): Promise<LinkView[]> { return (await this.current(db)).filter((l) => l.state === 'suspect'); }
-  /** Links from and to one item, for its current revisions. */
   async around(db: Db, itemId: string): Promise<{ upstream: LinkView[]; downstream: LinkView[] }> {
     const own = [await this.#items.open(db, itemId), await this.#items.released(db, itemId)].flatMap((r) => (r ? [r.id] : []));
     const downstream = await this.links(db, { upstreamItemIds: [itemId] });

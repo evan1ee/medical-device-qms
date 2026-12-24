@@ -7,7 +7,6 @@ import type { FollowUpAction } from '../domain/closing.ts';
 import { plans } from '../infrastructure/schema.ts';
 
 export const PLAN = 'change.plan';
-/** Records that belong to one change and are never part of what it changes. */
 export const OWN = [PLAN, 'change.review', 'change.release_decision'];
 export type PlanInput = PlanText & { actions: (Omit<FollowUpAction, 'id'> & { id: string | null })[]; impacts: Pick<Impact, 'itemId' | 'revisionId' | 'changes' | 'note'>[] };
 /** What a request asks for now, or null while it is not accepted on a design path. */
@@ -52,7 +51,6 @@ export class ChangePlans {
   }
 
   preload(db: Db, changeRequestIds: string[]) { return preloadRecords(db, this.#items, plans, changeRequestIds); }
-  /** The plan of a request, unless its only draft was discarded. */
   find(db: Db, changeRequestId: string) { return findRecord(db, this.#items, plans, changeRequestId); }
   /** CHG-8: the plan that Gate 1 approved for the request as it is now. A new decision or merged request ends it. */
   async approved(db: Db, changeRequestId: string): Promise<Plan | null> {

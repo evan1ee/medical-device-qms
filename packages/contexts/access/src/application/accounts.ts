@@ -19,19 +19,16 @@ export class Accounts implements IdentityConfirmations {
   readonly #uow: UnitOfWork;
   constructor(uow: UnitOfWork) { this.#uow = uow; }
 
-  /** Every account, for the IT Admin. */
   async overview(actor: Actor): Promise<Account[]> {
     return this.#uow.read(async (db) => {
       await this.#requireAdministrator({ db, actor });
       return (await db.select().from(users).orderBy(users.fullName)).map((u) => ({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, active: u.active, mustChangePassword: u.mustChangePassword, locked: u.failedAttempts >= signInRules.maxFailedAttempts, createdAt: u.createdAt }));
     });
   }
-  /** Names for display. No sign-in details. */
   async list() {
     return this.#uow.read((db) => db.select({ id: users.id, name: users.fullName, active: users.active }).from(users).orderBy(users.fullName));
   }
 
-  /** People who can be named as responsible. */
   active(db: Db) { return db.select({ id: users.id, name: users.fullName }).from(users).where(eq(users.active, true)); }
   async isActive(db: Db, userId: string): Promise<boolean> { return (await db.select({ active: users.active }).from(users).where(eq(users.id, userId)))[0]?.active ?? false; }
 

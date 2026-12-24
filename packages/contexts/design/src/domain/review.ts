@@ -8,7 +8,6 @@ export type Review = {
 };
 const missing = (value: string, name: string) => (value.trim() ? [] : [`${name} is missing`]);
 
-/** `authors` wrote any revision of the reviewed records. */
 export function reviewProblems(r: Review, authors: string[], today: string): string[] {
   const problems = [...missing(r.title, 'the title'), ...missing(r.scope, 'the scope'), ...missing(r.decisions, 'the decisions')];
   if (!r.heldOn) problems.push('the date is missing');

@@ -10,18 +10,15 @@ export type { TaskStatus };
 export type Instructions = { taskType: string; text: string };
 export const INSTRUCTIONS = 'ai_work.instructions';
 
-/** What a task is about, and which exact revisions it contains. */
 export type Subject = {
   productItemId: string | null; changeRequestId: string | null;
   /** Everything in the task, starting with what it is about. */
   revisionIds: string[];
-  /** The part of it that the agent may make suggestions about. */
   reviseRevisionIds: string[];
   more: Pick<Snapshot, 'product' | 'firstAssessment' | 'links' | 'knownGaps'>;
 };
 /** Where a suggestion would be written, as it is now. */
-export type Look = { /** The record with the draft. */ itemId: string | null; before: Fields | undefined; now: Fields | undefined; /** Changed decisions, besides changed records. */ outdated: string[]; blocked: string | null };
-/** What one kind of task may read and suggest. The contexts that own the records do the reading and writing. */
+export type Look = { itemId: string | null; before: Fields | undefined; now: Fields | undefined; outdated: string[]; blocked: string | null };
 export type TaskType = {
   type: string;
   /** An agent helps only after a person has assessed the matter alone (AIW-5). */
@@ -29,7 +26,6 @@ export type TaskType = {
   /** Per type of record: its name, its product, and only the fields that the agent needs. `ownText` marks a record in which only these fields count as a change. */
   reads: { [itemType: string]: { name: string; ownText?: boolean; read(db: Db, revisionId: string): Promise<{ productItemId: string | null; content: Fields; /** Records that this one names in its content. */ names?: (string | null)[] }> } };
   begin(db: Db, input: TaskInput): Promise<Subject>;
-  /** How the records are connected now. Only for a kind of task that is about the connections. */
   links?(db: Db, records: { key: string; itemId: string; revisionId: string }[]): Promise<RecordLink[]>;
   /** Where accepted suggestions go. Null if they only go onto the list of gaps, which changes no record. */
   draft: {
@@ -39,8 +35,8 @@ export type TaskType = {
   } | null;
 };
 
-export type TaskInput = { type: string; /** For design inputs and a check of traceability. */ productItemId: string | null; /** For the impacts of a change. */ changeRequestId: string | null; goal: string; notes: string; /** Exact revisions the agent may read. */ readRevisionIds: string[]; /** Drafts it may suggest changes to. */ reviseRevisionIds: string[]; continuesTaskId: string | null; answers: Answer[] };
-export type Acceptance = { content: Fields; /** Proves what the person saw. */ basis: string; checkedUnsourced: boolean; reassessment: string; /** Why a possible gap is one. */ reason: string };
+export type TaskInput = { type: string; productItemId: string | null; changeRequestId: string | null; goal: string; notes: string; readRevisionIds: string[]; reviseRevisionIds: string[]; continuesTaskId: string | null; answers: Answer[] };
+export type Acceptance = { content: Fields; /** Proves what the person saw. */ basis: string; checkedUnsourced: boolean; reassessment: string; reason: string };
 type Task = typeof tasks.$inferSelect;
 type TaskRecord = typeof taskRecords.$inferSelect;
 export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'changeRequestId' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
@@ -61,8 +57,7 @@ export type SuggestionView = Suggestion & {
   solution: Solution | null;
 };
 export type Solution = { note: string; byName: string; at: Date };
-/** A gap that a person accepted as real. */
-export type GapView = { taskId: string; taskKey: string; suggestion: number; productItemId: string; gap: string; reason: string; about: { key: string; itemId: string }[]; /** What changed since the agent read it, which may have solved it. */ outdated: string[]; byName: string; at: Date; solution: Solution | null };
+export type GapView = { taskId: string; taskKey: string; suggestion: number; productItemId: string; gap: string; reason: string; about: { key: string; itemId: string }[]; outdated: string[]; byName: string; at: Date; solution: Solution | null };
 export type TaskView = Omit<TaskSummary, 'suggestions' | 'decided'> & {
   snapshot: Snapshot; snapshotHash: string; records: { key: string; itemId: string; changed: boolean }[]; continues: { id: string; key: string } | null; continuedBy: { id: string; key: string }[];
   issuedByName: string | null; issuedAt: Date | null; finishedAt: Date | null;
@@ -89,7 +84,6 @@ export class AgentTasks {
     this.instructions = new ControlledContent<Instructions>(items, { type: INSTRUCTIONS, prefix: 'TI', approvalClass: 'settings', table: instructions, problems: (c) => (c.text.trim() ? [] : ['the instructions are empty']) });
   }
 
-  // --- Instructions ---
   /** Each kind of task has one set, so it is always clear which one applies. */
   async createInstructions(tx: Tx, content: Instructions) {
     this.#type(content.taskType);
@@ -108,7 +102,6 @@ export class AgentTasks {
   }
 
   // --- Making and issuing a task ---
-  /** Freezes exactly the chosen records (AIW-3). Nothing leaves the system yet. */
   async create(tx: Tx, input: TaskInput): Promise<string> {
     await ensureAgentsAllowed(tx.db);
     const type = this.#type(input.type), createdBy = userId(tx), used = await this.#inForce(tx.db, input.type);
@@ -169,10 +162,8 @@ export class AgentTasks {
     await this.endKeys(tx, id);
     await tx.audit({ action: 'agent task cancelled', objectType: 'agent_task', objectId: id, reason });
   }
-  /** Part of a larger step, which writes the audit entry. */
   async endKeys(tx: Tx, taskId: string): Promise<void> { await tx.db.update(taskKeys).set({ endedAt: new Date() }).where(and(eq(taskKeys.taskId, taskId), isNull(taskKeys.endedAt))); }
 
-  // --- The proposal ---
   /** Stores a proposal and changes nothing else (AIW-1). */
   async submit(tx: Tx, id: string, proposal: Proposal, via: 'file' | 'mcp'): Promise<'received' | 'already received'> {
     const task = await this.#task(tx.db, id), receivedBy = via === 'file' ? userId(tx) : null, hash = contentHash(proposal), [earlier] = await tx.db.select().from(proposals).where(eq(proposals.taskId, id));
@@ -189,7 +180,6 @@ export class AgentTasks {
     return 'received';
   }
 
-  // --- Decisions ---
   /** Writes one suggestion into a draft or onto the list of gaps, as the person who accepts it. There is no way to accept several at once (AIW-6). */
   async accept(tx: Tx, id: string, number: number, a: Acceptance): Promise<{ itemId: string | null }> {
     const { task, type, s } = await this.#undecided(tx, id, number);
@@ -229,7 +219,6 @@ export class AgentTasks {
     }
   }
 
-  // --- The list of gaps ---
   /** A person says how the gap was solved. This is final. If it comes back, the next check reports it again. */
   async solve(tx: Tx, id: string, number: number, note: string): Promise<void> {
     const solvedBy = userId(tx), task = await this.#task(tx.db, id), [d] = await tx.db.select().from(decisions).where(and(eq(decisions.taskId, id), eq(decisions.suggestion, number)));
@@ -256,7 +245,6 @@ export class AgentTasks {
     return known;
   }
 
-  // --- Reading ---
   async list(db: Db): Promise<TaskSummary[]> {
     const all = await db.select().from(tasks).orderBy(desc(tasks.createdAt)), received = await db.select().from(proposals), decided = await db.select({ taskId: decisions.taskId }).from(decisions);
     return all.map((t) => ({ ...summary(t), suggestions: received.find((p) => p.taskId === t.id)?.content.suggestions.length ?? 0, decided: decided.filter((d) => d.taskId === t.id).length }));

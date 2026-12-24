@@ -2,7 +2,6 @@
 export type Questions = {
   /** Whether only templates or controlled settings change. */
   settings: string;
-  /** Whether only wording or layout is corrected. */
   administrative: string;
   /** Each asks for one possible effect. A single yes or "not sure" makes the change major. */
   major: string[];
@@ -29,7 +28,6 @@ export function minimumPath(a: Answers): Path {
   return a.administrative === 'yes' ? 'administrative' : 'minor';
 }
 const designPaths: Path[] = ['administrative', 'minor', 'major'];
-/** CHG-2: the paths that may be chosen. Settings are approved differently, so they cannot be exchanged with the others. */
 export const allowedPaths = (minimum: Path): Path[] => (minimum === 'settings' ? ['settings'] : designPaths.slice(designPaths.indexOf(minimum)));
 /** The minimum for requests that are handled together, or null if they cannot be. */
 export function strictest(minimums: Path[]): Path | null {

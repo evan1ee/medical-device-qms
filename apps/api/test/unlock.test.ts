@@ -33,7 +33,7 @@ test('ACC-1: the command on the server unlocks one IT Admin, only when all are l
   await expect(accounts.signIn('ada', password)).rejects.toThrow(/change the temporary password/); // So it cannot sign either (SIG-3).
   await accounts.changePassword('ada', password, 'ada-next-password');
   await accounts.signIn('ada', 'ada-next-password');
-  await expect(accounts.signIn('ben', 'ben-own-password')).rejects.toThrow(/not accepted/); // Ada unlocks Ben on screen now.
+  await expect(accounts.signIn('ben', 'ben-own-password')).rejects.toThrow(/not accepted/);
   await accounts.resetPassword({ kind: 'user', id: ada, name: 'Full ada' }, ben, 'temporary-password', 'locked out');
   expect((await unlock('ada', reason)).code).toBe(1);
 

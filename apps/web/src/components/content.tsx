@@ -17,12 +17,10 @@ export const Badge = ({ code }: { code: string }) => <StatusBadge code={code}>{l
 const entriesOf = (value: Value | undefined) => (Array.isArray(value) ? (value as MappingEntry[]) : []);
 const scaleNames: Record<string, string> = { severity: 'Severity', situation: 'Probability of the hazardous situation', harm: 'Probability that it leads to harm', probability: 'Probability of harm' };
 const scalesFor: Record<string, string[]> = { severity: ['severity'], occurrence: ['situation', 'harm', 'probability'] };
-/** What the mapping form needs besides the draft: the old ratings and the Risk Plan revision in force. */
 export type MappingChoices = { ratings: OldRating[]; plan: { id: string; name: string; content: Content } | undefined };
 
 const list = (value: Value | undefined) => (Array.isArray(value) ? value.map(String) : []);
 const results: Record<string, string> = { '': 'Not decided', acceptable: 'Acceptable', not_acceptable: 'Not acceptable' };
-/** The scales along the sides of a Risk Plan table. */
 const sides = (f: Field, c: Content) => (f.input === 'probabilities' ? { rows: list(c.situationLevels), columns: list(c.harmLevels), corner: 'Situation \\ leads to harm' } : { rows: list(c.severityLevels), columns: list(c.probabilityLevels), corner: 'Severity \\ probability of harm' });
 
 function Grid({ field, content, cell }: { field: Field; content: Content; cell: (index: number, name: string) => ReactNode }) {
@@ -82,7 +80,6 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   );
 }
 
-/** Form fields. `scales` is the content of the Risk Plan that ratings are chosen from. */
 export function Fields({ kind, content, names, scales, mapping, outline }: { kind: Kind; content?: Content; names: Lookups; scales?: Content | undefined; mapping?: MappingChoices | undefined; outline?: Outline | undefined }) {
   return kind.fields.filter((f) => content || !f.later).map((f) => {
     const stored = content?.[f.name], help = f.help ? `${f.name}-help` : undefined;
@@ -179,7 +176,6 @@ function Mapping({ field, choices: { ratings, plan }, entries }: { field: Field;
     </fieldset>
   );
 }
-/** Stored files are always downloaded, never opened in the page. */
 export const Files = ({ ids, names }: { ids: string[]; names: Lookups }) => (ids.length ? <>{ids.map((id) => <div key={id}><a href={`/files/${id}`} download>{names.files.find((f) => f.value === id)?.text ?? id}</a></div>)}</> : <em>none</em>);
 /** Reviewers open the PDF. The CAD files are named so that they can be found again. */
 function DrawingView({ drawing: d, names }: { drawing: Drawing | null | undefined; names: Lookups }) {

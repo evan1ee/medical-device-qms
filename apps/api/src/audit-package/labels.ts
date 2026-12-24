@@ -12,7 +12,6 @@ export const pathNames: Record<string, string> = { settings: 'Settings', adminis
 
 /** Fields whose name alone would not be understood. */
 const fields: Record<string, string> = { fmeaItemId: 'FMEA', key: 'Number', label: 'Revision', changes: 'Will change', stock: 'Parts in stock', inWork: 'Parts in work', inField: 'Parts in the field', bodyDecision: 'Notified body', firstView: 'First view on the notified body', needed: 'Must be told', start: 'Applies from', otherSource: 'Other source', sampleRationale: 'Why this number of samples' };
-/** "acceptanceCriterion" becomes "Acceptance criterion", so a new field can never be left out for want of a name. */
 export function fieldName(name: string): string {
   const known = fields[name];
   if (known) return known;

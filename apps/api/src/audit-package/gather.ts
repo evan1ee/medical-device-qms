@@ -21,14 +21,12 @@ export type Gathered = {
   /** Facts for the completeness report. People judge what they mean. */
   facts: string[];
   audit: Audit; files: EvidenceFile[];
-  /** What an id in the content stands for. */
   names: Map<string, string>;
 };
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const last = <T>(all: T[]): T | null => all.at(-1) ?? null;
 
-/** Reads everything about a released change in one consistent view of the database. */
 export async function gather(s: Services, db: Db, changeRequestId: string, people: Map<string, string>): Promise<Gathered> {
   const requests = await together(s, db, changeRequestId), main = requests[0]!, ids = requests.map((r) => r.id);
   const all = (await s.packages.list(db)).filter((p) => p.changeRequestId && ids.includes(p.changeRequestId)).sort((a, b) => a.number - b.number), released: Released[] = [];
@@ -68,7 +66,6 @@ export async function gather(s: Services, db: Db, changeRequestId: string, peopl
   return { ...g, facts: await facts(s, db, g, main), names: await namesIn(s, db, { requests, released, tests, reviews, approvals, audit }, people, files) };
 }
 
-/** A request and everything merged into it, also indirectly. */
 async function together(s: Services, db: Db, id: string): Promise<Request[]> {
   const r = await s.changes.view(db, id), all = [r];
   for (const m of r.merged) all.push(...(await together(s, db, m.id)));

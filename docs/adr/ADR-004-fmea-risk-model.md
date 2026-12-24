@@ -22,4 +22,4 @@ Use FMEA as the master risk record. The architecture review recommended hazard-b
 
 ## Details still proposed
 
-The additions in the [risk model](../domain/risk-model.md), including excluding RPN from acceptability. Regulatory confirmation is open (OD-9).
+The additions to a standard FMEA that cover harm without a failure, including excluding RPN from acceptability. Regulatory confirmation is open (OD-9).

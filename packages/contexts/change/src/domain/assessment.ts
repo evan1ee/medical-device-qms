@@ -4,7 +4,6 @@
  */
 export type RuleTest = { type: 'always' } | { type: 'changes'; kinds: string[] } | { type: 'next_to'; kinds: string[] } | { type: 'yes'; question: string };
 export type ActivityRule = { id: string; title: string; when: { match: 'any' | 'all'; tests: RuleTest[] }; personDecides: boolean; role: string; evidence: string; approvals: string; completion: string; section: string; dependsOn: string[] };
-/** One released revision of a procedure. */
 export type Rules = { itemId: string; revisionId: string; key: string; label: string; hash: string; number: string; title: string; questions: { id: string; text: string }[]; activities: ActivityRule[] };
 export type ProcedureRef = Pick<Rules, 'itemId' | 'revisionId' | 'key' | 'label' | 'hash' | 'number' | 'title'>;
 
@@ -80,5 +79,4 @@ export function confirmationProblems(scope: ScopeRecord[], activities: Activity[
 /** The questions that some activity depends on and that have no answer yet for this revision. */
 export const openQuestions = (f: Pick<Facts, 'procedures' | 'answers'>) => f.procedures.flatMap((p) => p.questions.filter((q) => !f.answers.some((a) => a.procedureRevisionId === p.revisionId && a.question === q.id)).map((q) => ({ procedureRevisionId: p.revisionId, procedure: p.key, number: p.number, question: q.id, text: q.text })));
 export type Outcome = { activity: string; text: string; evidence: string[]; byName: string; at: Date };
-/** Required activities that have no outcome yet (CHG-17). */
 export const unfinished = (activities: Activity[], outcomes: Pick<Outcome, 'activity'>[]): Activity[] => activities.filter((a) => a.state === 'required' && !outcomes.some((o) => o.activity === a.id));

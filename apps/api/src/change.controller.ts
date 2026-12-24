@@ -26,7 +26,6 @@ const ruleAnswers = z.strictObject({ answers: z.array(z.strictObject({ procedure
 const activity = z.string().min(1).max(100), activityDecision = z.strictObject({ activity, applies: z.boolean(), reason: main, seen: hash }), confirmation = z.strictObject({ hash }), activityOutcome = z.strictObject({ activity, text: main, evidence: z.array(z.string().trim().max(50)).max(50) }), draftPdf = z.strictObject({ kind: z.enum(draftKinds) });
 const firstView = z.strictObject({ view: z.enum(firstViews), ...reason });
 
-/** Classification questions, Change Requests, triage, plans, drafts, gates, follow-up actions and closing. */
 @ApiBearerAuth()
 @Controller()
 export class ChangeController extends RecordRoutes {

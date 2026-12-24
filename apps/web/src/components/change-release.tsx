@@ -16,7 +16,6 @@ function Row({ title, now, before }: { title: string; now: string; before: strin
 }
 const Wide = ({ title, children }: { title: string; children: ReactNode }) => <div className="wide"><dt>{title}</dt><dd>{children}</dd></div>;
 
-/** The judgment on the evidence, as signers read it. */
 export function ReviewContent({ review: r, previous }: { review: EvidenceReview; previous?: EvidenceReview | undefined }) {
   return (
     <dl>

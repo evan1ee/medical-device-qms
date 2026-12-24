@@ -4,7 +4,6 @@ import { makeAgentKey, makeAssignmentKey } from '../app/actions.ts';
 
 const ask = 'Complete the task in the QMS server: read the task, read its content, then submit one proposal. If it is refused, correct it and submit again. Then stop.', askAssignment = 'Work on the assignment in the QMS server. Start with get_project and follow its rules. Prepare what the change needs, ask what you do not know, and submit your work for review. Then stop.';
 
-/** The key exists only in this answer. After a reload it is gone, and a new one is needed. */
 export function AgentKey({ taskId, name, again, assignment }: { taskId: string; name: string; again: boolean; assignment?: boolean }) {
   const [state, dispatch, pending] = useActionState(assignment ? makeAssignmentKey : makeAgentKey, {});
   const onSubmit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => dispatch(data)); };

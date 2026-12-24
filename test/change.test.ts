@@ -43,7 +43,6 @@ const passGate1 = async (request: string, ...itemIds: string[]) => {
 };
 const open = async (request: string, ...revisionIds: string[]) => run(async (tx) => { const id = await changes.openPackage(tx, request, 'Package'); for (const r of revisionIds) await w.packages.addDraft(tx, id, r); return id; });
 
-/** Opens the draft of a released record for a change. */
 const draftFor = (request: string, itemId: string, actor?: Actor) => run((tx) => changes.openDraft(tx, request, itemId), actor);
 const release = (request: string) => w.uow.read((db) => changes.releases.view(db, request));
 const review = async (request: string, notes: Record<string, string> = {}, over: { results?: string; residualRisk?: string } = {}) => {

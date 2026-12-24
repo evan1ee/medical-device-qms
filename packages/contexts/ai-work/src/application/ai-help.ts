@@ -17,7 +17,6 @@ export class AiHelp {
     await tx.db.insert(aiHelp).values({ id, revisionId, tool, use, declaredBy, declaredByName: tx.actor.name });
     await tx.audit({ action: 'AI help declared', objectType: 'item', objectId: revision.itemId, after: { id, revisionId, tool, use } });
   }
-  /** Corrects a wrong declaration. Help from an accepted suggestion cannot be removed. */
   async remove(tx: Tx, id: string, reason: string): Promise<void> {
     userId(tx);
     const { revisionId, tool, use } = found((await tx.db.select().from(aiHelp).where(eq(aiHelp.id, id)))[0], 'declaration'), revision = await this.#draft(tx.db, revisionId);
