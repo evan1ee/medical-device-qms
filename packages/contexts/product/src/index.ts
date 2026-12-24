@@ -1,2 +1,5 @@
-export type { Bom, BomLine, Part, Product } from './domain/rules.ts';
+export type { Bom, BomLine, NumberType, Part, Product } from './domain/rules.ts';
+export { numberTypes } from './domain/rules.ts';
+export type { Batch, NewBatch } from './application/batches.ts';
+export type { NewNumber, NumberUse, PartNumber } from './application/part-numbers.ts';
 export * from './application/product-definition.ts';

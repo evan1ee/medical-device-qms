@@ -5,7 +5,7 @@ import { areaOfPath, areas, type Area, type Section } from '../lib/areas.ts';
 import { kindByType, label, titleOf } from '../lib/kinds.ts';
 import type { History, Listed, Me, PackageSummary, RecordView, RequestSummary } from '../lib/types.ts';
 import { Icon } from './icons.tsx';
-import { GoTo, Pending } from './shell.tsx';
+import { GoTo, NewMenu, Pending } from './shell.tsx';
 import { StatusTile } from './status.tsx';
 
 type Row = { href: string; tile: string; title: string; note: string; state: string; finished: boolean };
@@ -48,12 +48,7 @@ export async function Panel({ path }: { path: string }) {
     <>
       <div className="rail">
         <Link href="/" className="logo"><span aria-hidden="true">Q</span><span className="hidden">Medical Device QMS</span></Link>
-        {open.create.length > 0 && (
-          <details className="new" key={path}>
-            <summary><Icon name="plus" />New</summary>
-            <ul>{open.create.map(([href, text]) => <li key={href}><Link href={href}>{text}</Link></li>)}</ul>
-          </details>
-        )}
+        {open.create.length > 0 && <NewMenu items={open.create} />}
         <nav aria-label="Areas">
           {all.map((a) => <Link key={a.name} href={a.href} aria-current={a.name === name ? 'true' : undefined}><Icon name={a.icon} />{a.name}<Pending /></Link>)}
         </nav>

@@ -51,7 +51,7 @@ To show the system with invented data, use the [demo](demo.md).
    npm start -w @qms/web
    ```
 
-An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. The approver list and delegations have no screens yet; use the API.
+An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. Approvers and delegations are on the **Approvers** page. A change of approver needs an accepted Change Request on the settings path.
 
 Example `setup.json`, with invented people:
 

@@ -50,7 +50,7 @@ describe('what an agent can reach', () => {
     await expect(ask({ firstAssessment: ' ' })).rejects.toThrow(/first write what you expect/); await expect(ask({ noPersonalData: false })).rejects.toThrow(/personal data/); await expect(ask({ productItemId: t.partA.itemId })).rejects.toThrow(/not a product/);
   });
   test('AIW-3, AIW-7: an agent reads only its product, never a marked record, and gets the same answer for both', async () => {
-    const w = await t.assigned(), foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other', description: '' })), secret = await t.run((tx) => s.product.parts.create(tx, { productItemId: foreign.itemId, partNumber: 'X-1', name: 'Hidden part' })), marked = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: t.productItemId, statement: 'Marked', source: '' }));
+    const w = await t.assigned(), foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other', description: '' })), secret = await t.run(async (tx) => { await s.product.numbers.addIfMissing(tx, { number: 'X-1', type: 'part', description: 'Hidden part' }); return s.product.parts.create(tx, { productItemId: foreign.itemId, partNumber: 'X-1', name: 'Hidden part' }); }), marked = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: t.productItemId, statement: 'Marked', source: '' }));
     await t.run((tx) => s.personalData.mark(tx, marked.itemId));
     await agent(w.key, async (use) => {
       for (const key of [secret.key, marked.key, 'DI-999', foreign.key]) { const r = await use('get_record', { record: key }); expect(r.ok).toBe(false); expect(r.body.error).toBe(`there is no record "${key}" that this assignment can read`); }

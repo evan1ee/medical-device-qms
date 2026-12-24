@@ -137,6 +137,8 @@ export class ExcelImport {
       resolved.targets.set(r, targets);
       const scope = r.sheet === 'FMEA lines' ? resolved.fmeaOf.get(r)?.itemId : product, before = used.find((u) => u.type === kinds[r.sheet].type && u.scopeItemId === scope && u.oldNumber === r.values.oldNumber);
       if (before) at(`${before.oldNumber} was already imported as ${before.key}`);
+      const taken = r.sheet === 'Parts' && !before ? await this.s.product.numbers.useProblem(db, r.values.oldNumber!, product) : undefined;
+      if (taken) at(taken);
     }
     const seen = (t: Target | undefined) => (t === undefined ? null : isRow(t) ? { sheet: t.sheet, row: t.row } : { revisionId: t.revisionId, contentHash: t.contentHash });
     const hash = contentHash({
@@ -154,7 +156,8 @@ export class ExcelImport {
     const create = async (r: Row): Promise<Created> => {
       const v = r.values as Record<string, string>, t = targets.get(r)!;
       switch (r.sheet) {
-        case 'Parts': return product.parts.create(tx, { productItemId, partNumber: v.oldNumber!, name: v.name! });
+        case 'Parts':
+          return product.parts.create(tx, { productItemId, partNumber: await product.numbers.addIfMissing(tx, { number: v.oldNumber!, type: 'part', description: v.name || v.oldNumber! }), name: v.name! });
         case 'User needs': return design.userNeeds.create(tx, { productItemId, statement: v.statement!, source: v.source! });
         case 'Hazards': return risk.hazards.create(tx, { productItemId, name: v.name!, description: v.description!, applicability: v.applicability as Hazard['applicability'], rationale: v.rationale! });
         case 'Risk controls': return risk.controls.create(tx, { productItemId, description: v.description!, type: v.type as ControlType, newHazards: v.newHazards as NewHazards, newHazardsAssessment: v.newHazardsAssessment! });

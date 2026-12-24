@@ -34,8 +34,8 @@ It must prove one scenario on one subsystem:
 | In scope | Not in the first release |
 |---|---|
 | Users, roles and electronic signatures | Training, CAPA, NCR and supplier modules |
-| Controlled items, packages, trace links, audit trail | Production, lots and equipment management |
-| Product and part references; controlled files | Full BOM management and CAD integration |
+| Controlled items, packages, trace links, audit trail | Production records, material lots and equipment management |
+| Product and part references; a company-wide part number register; a production batch number register; controlled files | Full BOM management and CAD integration |
 | User needs, design inputs, outputs and reviews | Complaints, vigilance and regulatory submissions |
 | FMEA, risk controls, protocols and test records | Software lifecycle and SBOM |
 | Change Requests; minor and major design changes | Other specialized change workflows |

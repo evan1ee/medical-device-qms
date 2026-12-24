@@ -43,6 +43,8 @@ export type Answers = { settings: Answer; administrative: Answer; major: Answer[
 export type Questions = { settings: string; administrative: string; major: string[] };
 export type FollowUpAction = { id: string; text: string; ownerId: string; dueOn: string };
 export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; /** Null until a person submits what an agent prepared. */ submittedBy: string | null; preparedByName: string | null; assignmentId: string | null; plannedOn: string | null; submittedAt: string; plan: string | null; released: boolean; replayOf: string; closed: boolean; openActions: FollowUpAction[] };
+export type VersionChange = { itemId: string; key: string; type: string; content: Content; from: string | null; to: string | null; state: 'released' | 'draft' | 'planned'; note: string };
+export type RegisterEntry = RequestSummary & { description: string; reason: string; mergedInto: { id: string; key: string } | null; versions: VersionChange[] };
 export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'> & {
   actions: (FollowUpAction & { planned: boolean; finished: { outcome: string; byName: string; at: string } | null })[]; actionsHash: string; closed: { note: string; byName: string; actingForName: string | null; at: string } | null;
   description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null; drafts: { itemId: string; key: string }[];
@@ -150,3 +152,17 @@ export type Assessment = {
   confirmed: { number: number; byName: string; at: string; current: boolean; activities: Activity[]; outcomes: { activity: string; text: string; evidence: string[]; byName: string; at: string }[]; unfinished: string[] } | null; earlier: { number: number; byName: string; at: string }[];
 };
 export type DraftPdf = { id: string; kind: string; number: number; sha256: string; madeByName: string; madeAt: string };
+export type RosterEntry = { userId: string; approvalFunction: 'engineering' | 'quality' | 'risk' | 'regulatory'; capacity: 'approver' | 'delegate' };
+export type Delegation = { id: string; approvalFunction: RosterEntry['approvalFunction']; fromUserId: string; fromName: string; toUserId: string; toName: string; startsAt: string; endsAt: string; reason: string; revokedAt: string | null };
+export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
+
+export type NumberType = 'part' | 'assembly' | 'tool' | 'packaging';
+export const numberTypeNames: Record<NumberType, string> = { part: 'Part', assembly: 'Assembly', tool: 'Tool', packaging: 'Packaging' };
+export type PartNumber = {
+  id: string; number: string; type: NumberType; description: string; origin: 'assigned' | 'existing';
+  addedByName: string; addedAt: string; withdrawnReason: string | null; usedBy: { itemId: string; key: string; productItemId: string }[];
+};
+export type Batch = {
+  id: string; number: string; partNumberId: string; partNumber: string; description: string; producedOn: string; quantity: number;
+  addedByName: string; addedAt: string; withdrawnReason: string | null;
+};

@@ -6,13 +6,16 @@ import { DeadlineIndicator, RiskBadge, StatusBadge } from '../../components/stat
 import { get } from '../../lib/api.ts';
 import { recordName, time } from '../../lib/kinds.ts';
 import { daysUntil, type Tone } from '../../lib/status.ts';
-import type { AgentTaskSummary, AssignmentSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, Listed, ListedRecord, NightlyRun, Outdated, PackageSummary, Person, RequestSummary, ReviewAction } from '../../lib/types.ts';
+import type { AgentTaskSummary, AssignmentSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, Listed, ListedRecord, NightlyRun, Outdated, PackageSummary, Person, RequestSummary, ReviewAction, Waiting } from '../../lib/types.ts';
 
 const jobNames: Record<string, string> = { seal: 'Sealing the audit trail', verify: 'Checking the sealed audit trail', 'check-files': 'Checking the stored files', backup: 'Backup' };
 
+const pages: Record<Waiting['about'], string> = { package: 'packages', evidence: 'evidence-approvals', record: 'quality-records', change: 'changes', assignment: 'assignments', 'ai-task': 'ai-tasks' };
+const hrefOf = (w: Waiting) => `/${pages[w.about]}/${w.id}${w.page ? `/${w.page}` : ''}`;
+
 export default async function Overview() {
-  const [packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly, assignments, riskLines] = await Promise.all([
-    get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
+  const [mine, packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly, assignments, riskLines] = await Promise.all([
+    get<Waiting[]>('me/waiting'), get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
     get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests'), get<AgentTaskSummary[]>('agent-tasks'), get<Gap[]>('traceability-gaps'), get<NightlyRun>('nightly-run'), get<AssignmentSummary[]>('assignments'), get<Listed[]>('fmea-lines')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
@@ -59,6 +62,10 @@ export default async function Overview() {
           <ul>{unacceptable.map((l) => { const c = (l.open ?? l.released)!.content; return <li key={l.item.id}><Link href={`/items/${l.item.id}`}>{l.item.key}</Link> {String(c.hazardousSituation)} <RiskBadge verdict="Not acceptable" /> <span className="soft">{c.benefitRisk ? 'A benefit-risk justification is written.' : 'No benefit-risk justification yet.'}</span></li>; })}</ul>
         </Section>}
       </div>
+      <p className="group">For you</p>
+      <Section id="mine" title="Waiting for me" empty={mine.length === 0}>
+        <ul>{mine.map((w, i) => <li key={i}><Link href={hrefOf(w)}>{w.key}</Link> {w.title.slice(0, 120)} <StatusBadge code="submitted" tone="pending">{w.todo}</StatusBadge></li>)}</ul>
+      </Section>
       <p className="group">Actions</p>
       <Section id="actions" title="Open follow-up actions of changes" empty={followUps.length === 0}>
         <ul>{followUps.map((a) => <li key={a.id}><Link href={`/changes/${a.request.id}`}>{a.request.key}</Link> {a.text} ({people.find((p) => p.id === a.ownerId)?.name}, <DeadlineIndicator on={a.dueOn} />)</li>)}</ul>
@@ -75,7 +82,7 @@ export default async function Overview() {
       <Section title="Tests waiting for approval" empty={waiting.length === 0}>
         <ul>{waiting.map((s) => <li key={s.id}><Link href={`/evidence-approvals/${s.id}`}>{s.key} {s.title}</Link> <Badge code={s.status} /></li>)}</ul>
       </Section>
-      {forPeople.length > 0 && <Section title="Assignments waiting for you"><ul>{forPeople.map((a) => <li key={a.id}><Link href={`/assignments/${a.id}`}>{a.key}</Link> {a.objective.slice(0, 120)} ({a.steps.join('; ')})</li>)}</ul></Section>}
+      {forPeople.length > 0 && <Section title="Assignments waiting for a person"><ul>{forPeople.map((a) => <li key={a.id}><Link href={`/assignments/${a.id}`}>{a.key}</Link> {a.objective.slice(0, 120)} ({a.steps.join('; ')})</li>)}</ul></Section>}
       {proposed.length > 0 && <Section title="AI suggestions waiting for a decision"><ul>{proposed.map((t) => <li key={t.id}><Link href={`/ai-tasks/${t.id}`}>{t.key}</Link> {t.goal.slice(0, 120)} ({t.suggestions - t.decided} open)</li>)}</ul></Section>}
       <Section title="Records not signed yet" empty={unsigned.length === 0}>
         <ul>{unsigned.map(({ record }) => <li key={record.id}><Link href={`/quality-records/${record.id}`}>{record.key}</Link> {recordName(record.type)}</li>)}</ul>

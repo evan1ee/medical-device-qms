@@ -36,6 +36,7 @@ export class ChangeController extends RecordRoutes {
   @Post('classification-questions') createQuestions(@CurrentSession() u: Session, @Body({ schema: questions }) b: z.infer<typeof questions>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.createQuestions(tx, b)); }
   @Put('classification-questions/drafts/:id') @HttpCode(204) editQuestions(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: questionsEdit }) b: z.infer<typeof questionsEdit>) { return this.editDraft(u, this.s.changes.questions, r, b); }
 
+  @Get('change-register') register() { return this.s.uow.read((db) => this.s.changes.register(db)); }
   @Get('change-requests') requests() { return this.s.uow.read((db) => this.s.changes.list(db)); }
   @Get('change-requests/:id') request(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.changes.view(db, r)); }
   @Post('change-requests') async submit(@CurrentSession() u: Session, @Body({ schema: request }) b: z.infer<typeof request>) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.submit(tx, b)) }; }

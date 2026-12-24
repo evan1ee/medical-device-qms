@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { DomainError, ensure, found, type ApprovalFacts, type Approval, type ApprovalPolicy, type Db, type GivenApproval, type ItemService, type ItemTypeHandler, type Json, type Tx } from '@qms/kernel';
 import { approvalFunctions, approvalProblems, requiredApprovals, type ApprovalFunction } from '../domain/approval-policy.ts';
 import { delegationProblems } from '../domain/delegation.ts';
@@ -61,7 +61,8 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
   async createRoster(tx: Tx, entries: RosterEntry[]) {
     return this.items.create(tx, { type: ROSTER_TYPE, key: ROSTER_KEY }, (revisionId) => this.#write(tx, revisionId, entries));
   }
-  async editRoster(tx: Tx, revisionId: string, entries: RosterEntry[], reason?: string) {
+  async editRoster(tx: Tx, revisionId: string, entries: RosterEntry[], reason?: string, basedOn?: string) {
+    if (basedOn !== undefined) ensure((await this.items.revision(tx.db, revisionId)).contentHash === basedOn, 'someone changed this list after you opened it; reload it and try again');
     await this.items.edit(tx, revisionId, async () => {
       await tx.db.delete(rosterEntries).where(eq(rosterEntries.revisionId, revisionId));
       await this.#write(tx, revisionId, entries);
@@ -89,6 +90,12 @@ export class Approvers implements ApprovalPolicy, ItemTypeHandler {
   async #inForce(db: Db): Promise<RosterEntry[]> {
     const revision = await this.items.releasedByKey(db, ROSTER_KEY);
     return revision ? this.#entries(db, revision.id) : [];
+  }
+
+  /** Every delegation with names, the newest first. */
+  async delegationList(db: Db) {
+    const names = new Map((await db.select({ id: users.id, name: users.fullName }).from(users)).map((u) => [u.id, u.name]));
+    return (await db.select().from(delegations).orderBy(desc(delegations.startsAt), desc(delegations.createdAt))).map(({ createdBy: _, createdAt: __, ...d }) => ({ ...d, fromName: names.get(d.fromUserId)!, toName: names.get(d.toUserId)! }));
   }
 
   async delegate(tx: Tx, input: { approvalFunction: RosterFunction; fromUserId: string; toUserId: string; startsAt: Date; endsAt: Date; reason: string }): Promise<string> {

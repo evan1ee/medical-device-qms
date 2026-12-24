@@ -14,6 +14,8 @@ import { DocumentsController } from './documents.controller.ts';
 import { ErrorFilter, SessionGuard } from './http.ts';
 import { ImportController } from './import.controller.ts';
 import { KernelController } from './kernel.controller.ts';
+import { PartNumbersController } from './part-numbers.controller.ts';
+import { BatchesController } from './batches.controller.ts';
 import { RiskController } from './risk.controller.ts';
 import { VerificationController } from './verification.controller.ts';
 import { Services } from './services.ts';
@@ -23,7 +25,7 @@ class AppModule {
   static with(services: Services): DynamicModule {
     return {
       module: AppModule,
-      controllers: [AccessController, KernelController, DesignController, RiskController, VerificationController, EvidenceController, ImportController, DocumentsController, ChangeController, AiWorkController, AssignmentsController],
+      controllers: [AccessController, KernelController, DesignController, PartNumbersController, BatchesController, RiskController, VerificationController, EvidenceController, ImportController, DocumentsController, ChangeController, AiWorkController, AssignmentsController],
       providers: [{ provide: Services, useValue: services }, { provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: ErrorFilter }],
     };
   }

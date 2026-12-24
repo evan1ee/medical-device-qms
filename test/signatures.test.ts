@@ -132,7 +132,7 @@ test('SIG-4, DEL-1: release checks again that a delegate had authority when sign
     await w.sign(p.id, w.who.eng, 'engineering'); await w.sign(p.id, w.who.third, 'quality');
     if (tamper) { // Someone with database access moves the recorded delegation.
       const c = await w.db.owner.connect();
-      try { await c.query(`set session_replication_role = replica`); await c.query(`update access.delegations set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where id = $1`, [id]); } finally { c.release(true); }
+      try { await c.query(`set session_replication_role = replica`); await c.query(`update access.delegations set starts_at = now() + interval '10 days', ends_at = now() + interval '11 days' where id = $1`, [id]); } finally { c.release(true); }
     } else await w.uow.run(w.who.qual, (tx) => w.approvers.revokeDelegation(tx, id, 'back early'));
   }
   await w.release(honest.id); // Ending a delegation later does not undo the signature.

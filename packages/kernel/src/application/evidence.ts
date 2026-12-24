@@ -8,6 +8,7 @@ import { rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { nextKey, type ItemService } from './items.ts';
+import { openApprovals } from './open-approvals.ts';
 import type { ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
 import type { RecordService } from './records.ts';
 
@@ -103,6 +104,20 @@ export class EvidenceService {
     await tx.db.update(evidenceSets).set({ status: 'approved', decidedAt: new Date() }).where(eq(evidenceSets.id, set.id));
     await tx.audit({ action: 'evidence approved', objectType: 'evidence', objectId: set.id, after: { manifestHash: set.manifestHash } });
   }
+  /** Evidence that this person can approve now. */
+  async waitingFor(db: Db, userId: string) {
+    const result = [];
+    for (const set of await this.sets(db)) {
+      if (set.status !== 'in_review' || (await this.#changed(db, set.id)).length) continue;
+      const blocked = [];
+      for (const e of await this.#entries(db, set.id)) blocked.push(...(await this.blocked(db, e.recordId)));
+      if (blocked.length) continue;
+      const approvals = await openApprovals(this.#policy, db, await this.#facts(db, set.id), await this.#approvals(db, set), userId);
+      if (approvals.length) result.push({ id: set.id, key: set.key, title: set.title, approvals });
+    }
+    return result;
+  }
+
   async returnSet(tx: Tx, setId: string, reason: string): Promise<void> {
     const set = await this.set(tx.db, setId);
     ensure(set.status === 'in_review', `${set.key} is not waiting for approval`);

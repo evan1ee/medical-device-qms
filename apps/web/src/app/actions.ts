@@ -6,7 +6,7 @@ import { api, Refusal, SESSION_COOKIE } from '../lib/api.ts';
 import { kindBySlug, suggestedKind, type Kind } from '../lib/kinds.ts';
 import { listFiles } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
-import type { AgentTask, Assignment, Content, Preview, Problem, Procedure } from '../lib/types.ts';
+import { numberTypeNames, type AgentTask, type Assignment, type Content, type Preview, type Problem, type Procedure } from '../lib/types.ts';
 
 export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number; password?: { name: string; value: string } };
 type Data = FormData;
@@ -48,6 +48,26 @@ async function givePassword(name: string, path: string, body: object): Promise<F
   const state = await attempt(async () => { value = (await api<{ temporaryPassword: string }>('POST', path, body)).temporaryPassword; });
   return state.error ? state : { ...state, password: { name, value } };
 }
+const described = (d: Data) => ({ type: text(d, 'type'), description: text(d, 'description') });
+export async function assignNumber(_: FormState, d: Data) { return attempt(async () => `/part-numbers/${(await api<{ id: string }>('POST', 'part-numbers', described(d))).id}`); }
+/** Rows as they are copied from a spreadsheet: number, type, description. */
+export async function addNumbers(_: FormState, d: Data) {
+  return attempt(async () => {
+    const rows = text(d, 'rows').split('\n').flatMap((line, i) => {
+      if (!line.trim()) return [];
+      const [number = '', type = '', ...rest] = line.split(/\t|;/).map((x) => x.trim()), found = Object.entries(numberTypeNames).find(([, name]) => name.toLowerCase() === type.toLowerCase())?.[0];
+      if (!number || !found || !rest.join('; ')) throw new Refusal(`Line ${i + 1}: write the number, the type (${Object.values(numberTypeNames).join(', ')}) and the description, separated by a tab or a semicolon.`);
+      return [{ number, type: found, description: rest.join('; ') }];
+    });
+    if (!rows.length) throw new Refusal('There is no number to add.');
+    await api('POST', 'part-numbers/existing', { rows });
+  });
+}
+export async function correctNumber(_: FormState, d: Data) { return attempt(() => api('PUT', `part-numbers/${text(d, 'id')}`, described(d))); }
+export async function changeNumberState(_: FormState, d: Data) { return attempt(() => api('POST', `part-numbers/${text(d, 'id')}/${text(d, 'withdrawn') === 'yes' ? 'reinstatement' : 'withdrawal'}`, { reason: text(d, 'reason') })); }
+export async function assignBatch(_: FormState, d: Data) { return attempt(async () => `/batches/${(await api<{ id: string }>('POST', 'batches', { partNumberId: text(d, 'partNumberId'), producedOn: text(d, 'producedOn'), quantity: Number(text(d, 'quantity')) })).id}`); }
+export async function correctBatch(_: FormState, d: Data) { return attempt(() => api('PUT', `batches/${text(d, 'id')}`, { quantity: Number(text(d, 'quantity')), reason: text(d, 'reason') })); }
+export async function changeBatchState(_: FormState, d: Data) { return attempt(() => api('POST', `batches/${text(d, 'id')}/${text(d, 'withdrawn') === 'yes' ? 'reinstatement' : 'withdrawal'}`, { reason: text(d, 'reason') })); }
 export async function createAccount(_: FormState, d: Data) { return givePassword(text(d, 'fullName'), 'users', { username: text(d, 'username'), fullName: text(d, 'fullName'), systemAdministrator: d.has('systemAdministrator') }); }
 /** Both give a new temporary password, so they share one form and the password stays visible after the page updates. */
 export async function resetOrReactivate(_: FormState, d: Data) { return givePassword(text(d, 'name'), `users/${text(d, 'userId')}/${text(d, 'active') === 'yes' ? 'password-reset' : 'reactivation'}`, { reason: text(d, 'reason') }); }
@@ -327,3 +347,16 @@ export async function acceptPrepared(_: FormState, d: Data) {
   return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/acceptance`, { content, basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') }); return nextPrepared(d); });
 }
 export async function rejectPrepared(_: FormState, d: Data) { return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/rejection`, { reason: text(d, 'reason') }); return nextPrepared(d); }); }
+
+/** Each place in the list is one choice, named by person and function. */
+export async function saveRoster(_: FormState, d: Data) {
+  const entries = [...d].flatMap(([name, capacity]) => { const [field, userId, approvalFunction] = name.split(':'); return field === 'place' && capacity ? [{ userId, approvalFunction, capacity }] : []; });
+  return attempt(async () => { await api('PUT', `approver-roster/drafts/${text(d, 'revisionId')}`, { entries, basedOn: text(d, 'basedOn'), ...(text(d, 'reason') ? { reason: text(d, 'reason') } : {}) }); });
+}
+export async function setDelegation(_: FormState, d: Data) {
+  const [approvalFunction, fromUserId] = text(d, 'place').split('|'), day = (name: string) => Date.parse(`${text(d, name)}T00:00:00Z`);
+  // A delegate is named in advance (DEL-1), so one that begins today begins now and not this morning.
+  const startsAt = new Date(Math.max(day('from'), Date.now())).toISOString(), endsAt = new Date(day('until') + 86_400_000).toISOString();
+  return attempt(async () => { await api('POST', 'delegations', { approvalFunction, fromUserId, toUserId: text(d, 'toUserId'), startsAt, endsAt, reason: text(d, 'reason') }); });
+}
+export async function endDelegation(_: FormState, d: Data) { return attempt(async () => { await api('POST', `delegations/${text(d, 'delegationId')}/revocation`, { reason: text(d, 'reason') }); }); }

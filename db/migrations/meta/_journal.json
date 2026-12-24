@@ -351,6 +351,34 @@
       "when": 1797998244973,
       "tag": "0049_agents_on_test_installations",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798093672337,
+      "tag": "0050_part_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798093681253,
+      "tag": "0051_part_numbers_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798094050125,
+      "tag": "0052_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798094073683,
+      "tag": "0053_batches_rules",
+      "breakpoints": true
     }
   ]
 }

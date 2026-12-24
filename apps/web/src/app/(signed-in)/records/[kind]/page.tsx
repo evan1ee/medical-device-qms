@@ -18,7 +18,7 @@ export default async function Records({ params, searchParams }: { params: Promis
   return (
     <>
       <div className="top"><h1>{kind.many}</h1><Link className="button" href={`/records/${kind.slug}/new`}>New {lower(kind.one)}</Link></div>
-      {all.length > 0 && <form className="find" role="search"><label htmlFor="find">Find</label><input id="find" name="find" defaultValue={find} placeholder={imported ? 'Number, old number or text…' : 'Number or text…'} /><button className="quiet">Find</button></form>}
+      {all.length > 0 && <form className="find" role="search"><label htmlFor="find" className="hidden">Find</label><input id="find" name="find" defaultValue={find} placeholder={imported ? 'Number, old number or text…' : 'Number or text…'} /><button className="quiet">Find</button>{find && <Link href={`/records/${kind.slug}`}>Clear</Link>}</form>}
       <section className="scroll">
         {rows.length === 0 ? <p className="soft">{find ? 'Nothing found.' : `No ${lower(kind.many)} yet.`}</p> : (
           <table>

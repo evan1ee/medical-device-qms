@@ -30,7 +30,7 @@ Don't write a document that describes behavior the code already shows. Don't wri
 
 ## Scope
 
-All seven [roadmap](docs/roadmap.md) steps are built. What remains is done by the team, and some of it only inside the company. Don't start new roadmap work until the project owner asks. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
+[Roadmap](docs/roadmap.md) steps 0 to 7 are built. What remains of them is done by the team, and some of it only inside the company. Step 8 is in progress. Don't start new roadmap work until the project owner asks. See [development](docs/development.md) for commands; `npm run check` must pass. Never copy code from `spikes/` into the application without review.
 
 Build only what the current [roadmap](docs/roadmap.md) step needs. Don't create placeholder modules for later phases.
 

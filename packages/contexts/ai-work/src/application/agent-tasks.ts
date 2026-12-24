@@ -39,7 +39,7 @@ export type TaskInput = { type: string; productItemId: string | null; changeRequ
 export type Acceptance = { content: Fields; /** Proves what the person saw. */ basis: string; checkedUnsourced: boolean; reassessment: string; reason: string };
 type Task = typeof tasks.$inferSelect;
 type TaskRecord = typeof taskRecords.$inferSelect;
-export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'changeRequestId' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
+export type TaskSummary = Pick<Task, 'id' | 'key' | 'type' | 'status' | 'productItemId' | 'changeRequestId' | 'createdBy' | 'createdByName' | 'createdAt'> & { goal: string; suggestions: number; decided: number };
 export type DecisionView = { decision: DecisionKind; reason: string; reassessment: string; checkedUnsourced: boolean; content: Fields | null; itemId: string | null; byName: string; at: Date };
 export type SuggestionView = Suggestion & {
   number: number; unsourced: boolean; target: string | null; targetItemId: string | null; /** The record whose draft it would change. Null for a new record. */ writesTo: string | null;
@@ -301,4 +301,4 @@ export class AgentTasks {
   #records(db: Db, id: string): Promise<TaskRecord[]> { return db.select().from(taskRecords).where(eq(taskRecords.taskId, id)).orderBy(taskRecords.key); }
 }
 const linksOf = (key: string) => `the links of ${key}`;
-const summary = (t: Task) => ({ id: t.id, key: t.key, type: t.type, status: t.status, productItemId: t.productItemId, changeRequestId: t.changeRequestId, createdByName: t.createdByName, createdAt: t.createdAt, goal: t.snapshot.goal });
+const summary = (t: Task) => ({ id: t.id, key: t.key, type: t.type, status: t.status, productItemId: t.productItemId, changeRequestId: t.changeRequestId, createdBy: t.createdBy, createdByName: t.createdByName, createdAt: t.createdAt, goal: t.snapshot.goal });

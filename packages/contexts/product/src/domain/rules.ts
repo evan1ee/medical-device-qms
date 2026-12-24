@@ -1,6 +1,14 @@
 export type Product = { name: string; description: string };
 export type Part = { productItemId: string; partNumber: string; name: string };
 
+/** The number starts with the code of its type, then a counter: 10-00001 is the first part. */
+export const numberTypes = { part: '10', assembly: '20', tool: '30', packaging: '40' } as const;
+export type NumberType = keyof typeof numberTypes;
+export const partNumber = (type: NumberType, counter: number): string => `${numberTypes[type]}-${String(counter).padStart(5, '0')}`;
+
+/** The day of production, then a counter for that day: 20261224-001 is the first batch of 24 December 2026. */
+export const batchNumber = (producedOn: string, counter: number): string => `${producedOn.replaceAll('-', '')}-${String(counter).padStart(3, '0')}`;
+
 export const productProblems = (p: Product): string[] => (p.name.trim() ? [] : ['the name is missing']);
 export const partProblems = (p: Part): string[] => [
   ...(p.partNumber.trim() ? [] : ['the part number is missing']),

@@ -32,5 +32,7 @@
 | [026](ADR-026-files-without-malware-check.md) | Files may be stored without a malware check | Accepted, built |
 | [027](ADR-027-trial-server-and-backup.md) | The trial's own server and its backup | Accepted, built |
 | [028](ADR-028-agents-work-on-assignments.md) | Agents look things up, follow procedures and prepare a change | Accepted, built; partly supersedes 006 and 024 |
+| [029](ADR-029-part-number-register.md) | One register gives and keeps all part numbers | Accepted, built |
+| [030](ADR-030-batch-number-register.md) | One register gives and keeps all production batch numbers | Accepted, built |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

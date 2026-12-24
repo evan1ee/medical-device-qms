@@ -13,14 +13,14 @@ const area = (name: string, icon: IconName, sections: Section[], create: Area['c
 export function areas(me: Me): Area[] {
   const agents: Area['create'] = me.testInstallation ? [['/assignments/new', 'New assignment'], ['/ai-tasks/new', 'New AI task']] : [];
   return [
-    area('Work', 'inbox', [{ href: '/', name: 'Overview' }, { href: '/trace', name: 'Traceability' }, { href: '/changes', name: 'Change Requests', lists: 'changes' }, { href: '/packages', name: 'Packages', lists: 'packages' }], [['/changes/new', 'New Change Request'], ['/packages/new', 'New package']]),
-    area('Product', 'box', ofGroup('Product'), newOf('Product')),
+    area('Work', 'inbox', [{ href: '/', name: 'Overview' }, { href: '/trace', name: 'Traceability' }, { href: '/changes', name: 'Change Requests', lists: 'changes' }, { href: '/change-register', name: 'Change register' }, { href: '/design-changes', name: 'Design changes' }, { href: '/packages', name: 'Packages', lists: 'packages' }], [['/changes/new', 'New Change Request'], ['/packages/new', 'New package']]),
+    area('Product', 'box', [...ofGroup('Product'), { href: '/part-numbers', name: 'Part numbers' }, { href: '/batches', name: 'Batch numbers' }], newOf('Product')),
     area('Design', 'pencil', [...ofGroup('Design'), { href: '/reviews', name: 'Design reviews' }], [...newOf('Design'), ['/reviews/new', 'New design review']]),
     area('Risk', 'shield', ofGroup('Risk'), newOf('Risk')),
     area('Testing', 'flask', [...ofGroup('Testing'), { href: '/tests', name: 'Tests' }, { href: '/deviations', name: 'Deviations' }], newOf('Testing')),
     area('Documents', 'file', [...ofGroup('Documents'), { href: '/evidence', name: 'Stored files' }], newOf('Documents')),
     area('AI', 'ai', [{ href: '/assignments', name: 'Assignments' }, { href: '/ai-tasks', name: 'AI tasks' }, ...ofGroup('AI')], [...agents, ...newOf('AI')]),
-    area('Admin', 'sliders', [...ofGroup('Change'), { href: '/imports', name: 'Import' }, ...(me.systemAdministrator ? [{ href: '/accounts', name: 'Accounts' }] : [])], newOf('Change')),
+    area('Admin', 'sliders', [...ofGroup('Change'), { href: '/imports', name: 'Import' }, { href: '/approvers', name: 'Approvers' }, ...(me.systemAdministrator ? [{ href: '/accounts', name: 'Accounts' }] : [])], newOf('Change')),
   ];
 }
 

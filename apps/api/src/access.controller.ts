@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { approvalFunctions, ROSTER_KEY, rosterFunctions, temporaryPassword } from '@qms/access';
 import { auditHistory, isTestInstallation } from '@qms/kernel';
 import { CurrentSession, Public, type Session } from './http.ts';
+import { waitingFor } from './my-work.ts';
 import { Services } from './services.ts';
 import { softwareVersion } from './version.ts';
 
@@ -14,7 +15,7 @@ const credentials = z.strictObject({ username: z.string().max(100), password: z.
 const passwordChange = z.strictObject({ username: z.string().max(100), currentPassword: z.string().max(200), newPassword: z.string().max(200) });
 const confirmation = z.strictObject({ ...credentials.shape, subjectId: id, manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved', 'performed', 'closed', 'participated']), approvalFunction: approvalFunction.nullable() });
 const newUser = z.strictObject({ username: z.string().max(100), fullName: z.string().max(200), systemAdministrator: z.boolean().optional() });
-const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction: rosterFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional() });
+const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction: rosterFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional(), basedOn: z.string().max(100) });
 const delegation = z.strictObject({ approvalFunction: rosterFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
 
 /** Sign-ins and signatures stay out: this shows how an account was managed, not what its owner does. */
@@ -35,6 +36,10 @@ export class AccessController {
   async me(@CurrentSession() session: Session) {
     return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
   }
+
+  /** What the signed-in person can sign or decide now. */
+  @Get('me/waiting')
+  waiting(@CurrentSession() session: Session) { return this.s.uow.read((db) => waitingFor(this.s, db, session.user.id)); }
 
   /** Re-authentication for one signature. The answer is used in the signature request. */
   @Post('signature-confirmations')
@@ -68,8 +73,10 @@ export class AccessController {
   @Get('approver-roster')
   rosterHistory() { return this.s.uow.read(async (db) => this.s.items.history(db, (await this.s.items.byKey(db, ROSTER_KEY)).id)); }
   @Put('approver-roster/drafts/:revisionId') @HttpCode(204)
-  editRoster(@CurrentSession() session: Session, @Param('revisionId', { schema: id }) revisionId: string, @Body({ schema: roster }) b: z.infer<typeof roster>) { return this.s.uow.run(session.actor, (tx) => this.s.approvers.editRoster(tx, revisionId, b.entries, b.reason)); }
+  editRoster(@CurrentSession() session: Session, @Param('revisionId', { schema: id }) revisionId: string, @Body({ schema: roster }) b: z.infer<typeof roster>) { return this.s.uow.run(session.actor, (tx) => this.s.approvers.editRoster(tx, revisionId, b.entries, b.reason, b.basedOn)); }
 
+  @Get('delegations')
+  delegations() { return this.s.uow.read((db) => this.s.approvers.delegationList(db)); }
   @Post('delegations')
   async delegate(@CurrentSession() session: Session, @Body({ schema: delegation }) b: z.infer<typeof delegation>) {
     return { id: await this.s.uow.run(session.actor, (tx) => this.s.approvers.delegate(tx, { ...b, startsAt: new Date(b.startsAt), endsAt: new Date(b.endsAt) })) };

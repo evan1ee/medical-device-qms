@@ -1,6 +1,6 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'procedure' | 'with the procedure' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'part number' | 'procedure' | 'with the procedure' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
@@ -21,7 +21,7 @@ export const kinds: Kind[] = [
   { slug: 'products', type: 'product.product', group: 'Product', one: 'Product', many: 'Products', title: 'name', fields: [
     { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' }] },
   { slug: 'parts', type: 'product.part', group: 'Product', one: 'Part', many: 'Parts', title: 'partNumber', fields: [
-    product, { name: 'partNumber', label: 'Part number', input: 'text', required: true }, { name: 'name', label: 'Name', input: 'text' }] },
+    product, { name: 'partNumber', label: 'Part number', input: 'part number', required: true, help: 'Assign or add a number on the Part numbers page first.' }, { name: 'name', label: 'Name', input: 'text' }] },
   { slug: 'boms', type: 'product.bom', group: 'Product', one: 'BOM', many: 'BOMs', title: 'name', fields: [
     product, { name: 'assemblyItemId', label: 'Assembly', input: 'record', from: 'parts', help: 'The part that this list builds. Leave empty if it builds the product.' }, { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'lines', label: 'Parts', input: 'bom lines' }] },
   { slug: 'user-needs', type: 'design.user_need', group: 'Design', one: 'User need', many: 'User needs', title: 'statement', fields: [

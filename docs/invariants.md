@@ -70,6 +70,20 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **IMP-2** | Every imported record keeps its original document, revision and place. They never change, and approvers sign them with the record. |
 | **IMP-3** | An import refers to existing records only by system number, and only to one record of the right kind and product that is in use. A system number never changes. |
 
+## Part numbers
+
+| ID | Rule |
+|---|---|
+| **PNR-1** | A part number is given once. It is never changed, deleted or given again, also when withdrawn. |
+| **PNR-2** | A Part record takes its number from the register, not a withdrawn one, and a product has one Part record for each number. |
+
+## Production batches
+
+| ID | Rule |
+|---|---|
+| **BAT-1** | A batch number is given once. The number, its part number and its production date are never changed, and a batch is never deleted, also when withdrawn. |
+| **BAT-2** | A batch is of a part number in the register that is not withdrawn. A part number with a batch that is not withdrawn cannot be withdrawn. |
+
 ## Uploaded files
 
 | ID | Rule |

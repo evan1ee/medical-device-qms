@@ -140,7 +140,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           <section>
             <h2>Affected records</h2>
             <div className="scroll"><table><thead><tr><th>Record</th><th>Revision</th><th>Decision</th><th>What changes</th></tr></thead><tbody>{r.affected.map((a) => (
-              <tr key={a.itemId}><td><Link href={`/items/${a.itemId}`}>{a.key}</Link></td><td>{a.label}{a.nextLabel && a.nextLabel !== a.label && ` → ${a.nextLabel}`}{a.changed && <><br /><StatusBadge code="outdated">Changed since</StatusBadge></>}</td><td>{a.changes ? 'Will change' : 'May be affected'}</td><td className="wrap">{titleOf(kindByType(a.type), a.content).slice(0, 120)}{a.note && <><br /><strong>{a.note}</strong></>}</td></tr>))}</tbody></table></div>
+              <tr key={a.itemId}><td><Link href={`/items/${a.itemId}`}>{a.key}</Link></td><td className="nowrap">{a.label}{a.nextLabel && a.nextLabel !== a.label && ` → ${a.nextLabel}`}{a.changed && <><br /><StatusBadge code="outdated">Changed since</StatusBadge></>}</td><td className="nowrap">{a.changes ? 'Will change' : 'May be affected'}</td><td className="wrap">{titleOf(kindByType(a.type), a.content).slice(0, 120)}{a.note && <><br /><strong>{a.note}</strong></>}</td></tr>))}</tbody></table></div>
           </section>
         )}
         <section>

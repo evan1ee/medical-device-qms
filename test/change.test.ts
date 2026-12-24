@@ -456,6 +456,22 @@ describe('Evidence, effectivity and release', () => {
   });
 });
 
+test('the register shows each version that a change gives its records, from the plan to the release', async () => {
+  const d = await w.released(), gone = await w.released(), fresh = await w.draft(), request = await accepted('minor');
+  const entry = async (id: string) => (await w.uow.read((db) => changes.register(db))).find((r) => r.id === id)!;
+  const versions = async () => (await entry(request)).versions.map((v) => [v.key, v.from, v.to, v.state, v.note]);
+  await draftFor(request, d.itemId); await passGate1(request, d.itemId, gone.itemId, fresh.itemId);
+  expect(await versions()).toEqual([[d.key, 'A', 'B', 'draft', 'judged'], [gone.key, 'A', null, 'planned', 'judged'], [fresh.key, null, 'A', 'draft', 'judged']]);
+  await w.releaseAll(await readyToRelease(request));
+  expect(await versions()).toEqual([[d.key, 'A', 'B', 'released', 'judged'], [gone.key, 'A', null, 'released', 'judged'], [fresh.key, null, 'A', 'released', 'judged']]);
+  expect(await entry(request)).toMatchObject({ description: 'The clip gets wider', reason: 'It slips', released: true });
+
+  const rejected = await submit(input(answersFor.minor, { affected: [{ itemId: d.itemId, revisionId: (await w.uow.read((db) => w.items.released(db, d.itemId)))!.id, changes: true, note: 'Wider' }] }));
+  expect((await entry(rejected)).versions).toMatchObject([{ key: d.key, from: 'B', to: null, state: 'planned', note: 'Wider' }]);
+  await decide(rejected, { decision: 'rejected' });
+  expect((await entry(rejected)).versions).toEqual([]);
+});
+
 describe('CHG-13: follow-up actions and closing', () => {
   const act = (text: string, dueOn = '2026-01-31', ownerId = w.who.eng.id) => ({ id: null, text, ownerId, dueOn });
   const finish = (request: string, actionId: string, outcome = 'Done') => run((tx) => changes.closing.finish(tx, request, actionId, outcome));

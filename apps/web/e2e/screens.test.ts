@@ -946,6 +946,38 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   expect(errors).toEqual([]);
 });
 
+test('Quality changes the approver list and sets a delegation on screen, and each person sees what waits for them', async () => {
+  const change = await acceptedChange('A delegate for Quality', 'settings');
+  await nav(ada, 'Approvers');
+  await choose(ada, 'For which change', 'A delegate for Quality'); await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await ada.getByLabel('Ada Author, Quality').selectOption('delegate');
+  await ada.getByRole('button', { name: 'Save draft' }).click(); await ada.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
+  await shot(ada, 'approvers-draft');
+  await packageFor(change);
+  await choose(ada, 'Draft to release', 'Approver list'); await ada.getByRole('button', { name: 'Add draft' }).click();
+  await ada.getByRole('heading', { level: 3, name: /APPROVERS/ }).waitFor();
+  await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
+  const url = ada.url();
+  const waiting = async (page: Page) => { await page.goto(base); return page.locator('#mine').innerText(); };
+  expect(await waiting(quinn)).toContain('Approve as Quality');
+  expect(await waiting(ada)).not.toContain('A delegate for Quality'); // She wrote it, and is no approver.
+  await quinn.locator('#mine').getByRole('link', { name: /^Package/ }).last().waitFor(); await shot(quinn, 'waiting-for-me');
+  await sign(quinn, url, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+
+  await nav(quinn, 'Approvers');
+  await quinn.getByLabel('Approver to stand in for').selectOption({ label: 'Quinn Quality, Quality' });
+  await quinn.getByLabel('Delegate', { exact: true }).selectOption({ label: 'Ada Author (Quality)' });
+  await quinn.getByLabel('Last day').fill(new Date().toISOString().slice(0, 10));
+  await quinn.locator('#delegation-reason').fill('Away this afternoon');
+  await quinn.getByRole('button', { name: 'Set delegation' }).click();
+  const row = quinn.getByRole('row', { name: /Away this afternoon/ }); await row.waitFor(); await shot(quinn, 'approvers');
+  await row.getByText('End', { exact: true }).click(); await row.getByLabel('Reason').fill('Back early'); await row.getByRole('button', { name: 'End delegation' }).click();
+  await quinn.getByText('Nobody stands in for an approver now or later.').waitFor();
+  expect(errors).toEqual([]);
+});
+
 test('while malware scanning is off, the screens say so and mark the files', async () => {
   scanningOff(true);
   try {
