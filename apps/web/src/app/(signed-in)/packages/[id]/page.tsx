@@ -8,7 +8,7 @@ import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.t
 import { lookups } from '../../../../lib/lookup.ts';
 import type { Help, Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
 import { addDraft, addImport, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
-import { Crumbs, Steps, type Step } from '../../../../components/page.tsx';
+import { Crumbs, Split, Steps, type Step } from '../../../../components/page.tsx';
 
 export default async function PackagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,84 +29,81 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
       <Crumbs trail={[['/packages', 'Packages']]} />
       <h1>Package {p.number}: {p.title} <Badge code={p.status} /></h1>
       <Steps steps={steps} />
-      <section>
-        <dl>
-          <div><dt>Kind</dt><dd>{label(p.kind)}{p.path && `, ${p.path}`}</dd></div>
-          <div><dt>Change Request</dt><dd>{p.changeRequestId ? <Link href={`/changes/${p.changeRequestId}`}>{p.changeRequestRef}</Link> : p.changeRequestRef ?? 'None'}</dd></div>
-          <div><dt>Prepared by</dt><dd>{person(p.createdBy)}</dd></div>
-          <div><dt>Authors of the content</dt><dd>{p.authors.map(person).join(', ') || 'None yet'}</dd></div>
-          <div><dt>Approvals needed</dt><dd>{p.requiredApprovals.map(label).join(', ')}</dd></div>
-        </dl>
-      </section>
-
-      {p.problems.length > 0 && <section className="problems"><h2>Before release</h2><ul>{p.problems.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></section>}
-
-      <h2>Contents</h2>
-      {p.entries.length === 0 && <p className="soft">Nothing added yet.</p>}
-      {p.entries.map((e) => (
-        <section key={e.itemId}>
-          <div className="top">
-            <h3><Link href={`/items/${e.itemId}`}>{e.key}</Link> {e.action === 'withdraw' ? `withdraw revision ${e.label}` : `revision ${e.label}`}{e.previous && `, replaces ${e.previous.label}`}</h3>
-            {p.status === 'open' && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
-          </div>
-          {e.reason && <p>Reason: {e.reason}</p>}
-          <SourceView source={e.source} />
-          {e.type === 'documents.document' && e.action === 'release' && !['open', 'cancelled'].includes(p.status) && <p><a href={`/pdfs/packages/${p.id}/documents/${e.revisionId}`} target="_blank">{p.status === 'released' ? 'Open the released PDF' : 'Open the PDF to be signed'}</a></p>}
-          <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
-          <HelpList help={help.filter((h) => h.revisionId === e.revisionId)} />
-          {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
-          {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
-        </section>
-      ))}
-
-      {p.status === 'open' && (
+      <Split side={<>
+          {p.problems.length > 0 && <section className="problems"><h2>Before release</h2><ul>{p.problems.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></section>}
+          {p.status === 'in_review' && (
+            <section>
+              <h2>Sign</h2>
+              <p>Your signature covers exactly what Contents shows on this page, including PDFs. Enter your username and password again to sign.</p>
+              <ActionForm key={p.signatures.length} action={signPackage} submit="Sign" hidden={{ ...hidden, manifestHash: p.manifestHash }}>
+                <div className="field"><label htmlFor="meaning">Meaning</label><select id="meaning" name="meaning">
+                  {mine.map((f) => <option key={f} value={`approved:${f}`}>Approved for {label(f)}</option>)}
+                  <option value="reviewed">Reviewed, not an approval</option>
+                  {p.authors.includes(me.id) && <option value="authored">Authored</option>}
+                </select></div>
+                <Credentials />
+              </ActionForm>
+            </section>
+          )}
+          {active && (
+            <section>
+              <h2>Next step</h2>
+              {p.status === 'open' && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
+              {p.status === 'open' && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
+              {p.status === 'in_review' && <p>Waiting for approvals.</p>}
+              {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" confirm={{ title: 'Release this package?', text: 'Released revisions cannot be edited or deleted. Changing them later needs a Change Request.', yes: 'Yes, release it' }} hidden={hidden} /></>}
+              {p.status !== 'open' && <details><summary>Return for more work</summary><ActionForm action={returnPackage} submit="Return package" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
+              <details><summary>Cancel the package</summary><p className="soft">The drafts are kept and can go into another package.</p><ActionForm action={cancelPackage} submit="Cancel package" danger hidden={hidden}><Reason id="cancel-reason" /></ActionForm></details>
+            </section>
+          )}
+      </>}>
         <section>
-          <h2>Add to this package</h2>
-          {drafts.length === 0 ? <p className="soft">There are no drafts outside a package.</p> : (
-            <ActionForm action={addDraft} submit="Add draft" hidden={hidden}><div className="field"><label htmlFor="revisionId">Draft to release</label><select id="revisionId" name="revisionId">{drafts.map((r) => <option key={r.open!.id} value={r.open!.id}>{title(r)}</option>)}</select></div></ActionForm>
-          )}
-          {drafts.length > 0 && imports.length > 0 && <details><summary>Add all drafts of an import</summary><ActionForm action={addImport} submit="Add all" quiet hidden={hidden}><div className="field"><label htmlFor="importId">Import</label><select id="importId" name="importId">{imports.map((i) => <option key={i.id} value={i.id}>{i.key} {i.fileName}</option>)}</select></div></ActionForm></details>}
-          {p.kind === 'change' && withdrawable.length > 0 && (
-            <details><summary>Withdraw a released record</summary><ActionForm action={addWithdrawal} submit="Add withdrawal" quiet hidden={hidden}><div className="field"><label htmlFor="itemId">Record</label><select id="itemId" name="itemId">{withdrawable.map((r) => <option key={r.item.id} value={r.item.id}>{title(r)}</option>)}</select></div><Reason id="withdraw-reason" /></ActionForm></details>
-          )}
+          <dl>
+            <div><dt>Kind</dt><dd>{label(p.kind)}{p.path && `, ${p.path}`}</dd></div>
+            <div><dt>Change Request</dt><dd>{p.changeRequestId ? <Link href={`/changes/${p.changeRequestId}`}>{p.changeRequestRef}</Link> : p.changeRequestRef ?? 'None'}</dd></div>
+            <div><dt>Prepared by</dt><dd>{person(p.createdBy)}</dd></div>
+            <div><dt>Authors of the content</dt><dd>{p.authors.map(person).join(', ') || 'None yet'}</dd></div>
+            <div><dt>Approvals needed</dt><dd>{p.requiredApprovals.map(label).join(', ')}</dd></div>
+          </dl>
         </section>
-      )}
-
-      <section>
-        <h2>Signatures</h2>
-        {p.status === 'released' && <p><a href={`/pdfs/packages/${p.id}/signatures`} target="_blank">Open the signature page</a></p>}
-        {p.signatures.length === 0 ? <p className="soft">None yet.</p> : (
-          <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Meaning</th><th>Status</th></tr></thead>
-            <tbody>{p.signatures.map((s) => <tr key={s.id}><td>{time(s.signedAt)}</td><td>{s.signerName}{s.actingForName && ` for ${s.actingForName}`}</td><td>{label(s.meaning)}{s.approvalFunction && `, ${s.approvalFunction}`}</td><td>{s.counts ? 'Counts' : 'No longer counts, the package changed'}</td></tr>)}</tbody></table></div>
+        <h2>Contents</h2>
+        {p.entries.length === 0 && <p className="soft">Nothing added yet.</p>}
+        {p.entries.map((e) => (
+          <section key={e.itemId}>
+            <div className="top">
+              <h3><Link href={`/items/${e.itemId}`}>{e.key}</Link> {e.action === 'withdraw' ? `withdraw revision ${e.label}` : `revision ${e.label}`}{e.previous && `, replaces ${e.previous.label}`}</h3>
+              {p.status === 'open' && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
+            </div>
+            {e.reason && <p>Reason: {e.reason}</p>}
+            <SourceView source={e.source} />
+            {e.type === 'documents.document' && e.action === 'release' && !['open', 'cancelled'].includes(p.status) && <p><a href={`/pdfs/packages/${p.id}/documents/${e.revisionId}`} target="_blank">{p.status === 'released' ? 'Open the released PDF' : 'Open the PDF to be signed'}</a></p>}
+            <ContentView type={e.type} content={e.content} facts={e.facts} previous={e.previous?.content} names={names} />
+            <HelpList help={help.filter((h) => h.revisionId === e.revisionId)} />
+            {e.links.length > 0 && <><p>Links</p><ul>{e.links.map((l) => <li key={l.id}><Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
+            {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
+          </section>
+        ))}
+        {p.status === 'open' && (
+          <section>
+            <h2>Add to this package</h2>
+            {drafts.length === 0 ? <p className="soft">There are no drafts outside a package.</p> : (
+              <ActionForm action={addDraft} submit="Add draft" hidden={hidden}><div className="field"><label htmlFor="revisionId">Draft to release</label><select id="revisionId" name="revisionId">{drafts.map((r) => <option key={r.open!.id} value={r.open!.id}>{title(r)}</option>)}</select></div></ActionForm>
+            )}
+            {drafts.length > 0 && imports.length > 0 && <details><summary>Add all drafts of an import</summary><ActionForm action={addImport} submit="Add all" quiet hidden={hidden}><div className="field"><label htmlFor="importId">Import</label><select id="importId" name="importId">{imports.map((i) => <option key={i.id} value={i.id}>{i.key} {i.fileName}</option>)}</select></div></ActionForm></details>}
+            {p.kind === 'change' && withdrawable.length > 0 && (
+              <details><summary>Withdraw a released record</summary><ActionForm action={addWithdrawal} submit="Add withdrawal" quiet hidden={hidden}><div className="field"><label htmlFor="itemId">Record</label><select id="itemId" name="itemId">{withdrawable.map((r) => <option key={r.item.id} value={r.item.id}>{title(r)}</option>)}</select></div><Reason id="withdraw-reason" /></ActionForm></details>
+            )}
+          </section>
         )}
-      </section>
-
-      {p.status === 'in_review' && (
         <section>
-          <h2>Sign</h2>
-          <p>Your signature covers exactly the content shown above, including PDFs. Enter your username and password again to sign.</p>
-          <ActionForm key={p.signatures.length} action={signPackage} submit="Sign" hidden={{ ...hidden, manifestHash: p.manifestHash }}>
-            <div className="field"><label htmlFor="meaning">Meaning</label><select id="meaning" name="meaning">
-              {mine.map((f) => <option key={f} value={`approved:${f}`}>Approved for {label(f)}</option>)}
-              <option value="reviewed">Reviewed, not an approval</option>
-              {p.authors.includes(me.id) && <option value="authored">Authored</option>}
-            </select></div>
-            <Credentials />
-          </ActionForm>
+          <h2>Signatures</h2>
+          {p.status === 'released' && <p><a href={`/pdfs/packages/${p.id}/signatures`} target="_blank">Open the signature page</a></p>}
+          {p.signatures.length === 0 ? <p className="soft">None yet.</p> : (
+            <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Meaning</th><th>Status</th></tr></thead>
+              <tbody>{p.signatures.map((s) => <tr key={s.id}><td>{time(s.signedAt)}</td><td>{s.signerName}{s.actingForName && ` for ${s.actingForName}`}</td><td>{label(s.meaning)}{s.approvalFunction && `, ${s.approvalFunction}`}</td><td>{s.counts ? 'Counts' : 'No longer counts, the package changed'}</td></tr>)}</tbody></table></div>
+          )}
         </section>
-      )}
-
-      {active && (
-        <section>
-          <h2>Next step</h2>
-          {p.status === 'open' && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
-          {p.status === 'open' && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
-          {p.status === 'in_review' && <p>Waiting for approvals.</p>}
-          {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" confirm={{ title: 'Release this package?', text: 'Released revisions cannot be edited or deleted. Changing them later needs a Change Request.', yes: 'Yes, release it' }} hidden={hidden} /></>}
-          {p.status !== 'open' && <details><summary>Return for more work</summary><ActionForm action={returnPackage} submit="Return package" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
-          <details><summary>Cancel the package</summary><p className="soft">The drafts are kept and can go into another package.</p><ActionForm action={cancelPackage} submit="Cancel package" danger hidden={hidden}><Reason id="cancel-reason" /></ActionForm></details>
-        </section>
-      )}
+      </Split>
     </>
   );
 }
