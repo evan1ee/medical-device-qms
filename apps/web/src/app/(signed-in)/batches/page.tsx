@@ -35,8 +35,8 @@ export default async function Batches({ searchParams }: { searchParams: Promise<
         <p className="soft" role="status">{shown.length} of {all.length} batches</p>
         <section className="scroll">
           {shown.length === 0 ? <p className="soft">{all.length ? 'Nothing found.' : 'No batches yet.'}</p> : (
-            <table><thead><tr><th>Batch number</th><th>Part number</th><th>Description</th><th>Produced</th><th>Quantity</th><th>Recorded by</th></tr></thead>
-              <tbody>{shown.map((b) => <tr key={b.id}><td><Link href={`/batches/${b.id}`}>{b.number}</Link>{b.withdrawnReason && <> <Badge code="withdrawn" /></>}</td><td className="nowrap"><Link href={`/part-numbers/${b.partNumberId}`}>{b.partNumber}</Link></td><td>{b.description}</td><td className="nowrap">{b.producedOn}</td><td>{b.quantity}</td><td>{b.addedByName}</td></tr>)}</tbody></table>
+            <table><thead><tr><th>Batch number</th><th>Part number</th><th>Quantity</th><th>Produced</th><th>Recorded by</th></tr></thead>
+              <tbody>{shown.map((b) => <tr key={b.id}><td><Link href={`/batches/${b.id}`}>{b.number}</Link>{b.withdrawnReason && <> <Badge code="withdrawn" /></>}</td><td><Link className="nowrap" href={`/part-numbers/${b.partNumberId}`}>{b.partNumber}</Link><br /><small>{b.description}</small></td><td>{b.quantity}</td><td className="nowrap">{b.producedOn}</td><td>{b.addedByName}</td></tr>)}</tbody></table>
           )}
         </section>
       </Split>

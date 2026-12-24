@@ -948,6 +948,33 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   expect(errors).toEqual([]);
 });
 
+test('a batch number is assigned, corrected and withdrawn', async () => {
+  await nav(ada, 'Part numbers');
+  await ada.locator('#new-type').selectOption({ label: 'Packaging' });
+  await ada.locator('#new-description').fill('Example batch box');
+  await ada.getByRole('button', { name: 'Assign number' }).click();
+  const number = await ada.getByRole('heading', { name: /^40-\d{5}$/ }).innerText();
+  await nav(ada, 'Batch numbers');
+  await ada.getByLabel('Part number *').selectOption({ label: `${number} Example batch box` });
+  await ada.getByLabel('Production date *').fill('2026-12-24');
+  await ada.getByLabel('Quantity *').fill('250');
+  await ada.getByRole('button', { name: 'Assign batch number' }).click();
+  await ada.getByRole('heading', { name: '20261224-001' }).waitFor();
+  await ada.getByLabel('Quantity *').fill('240');
+  await ada.getByLabel('Reason for the correction').fill('Counted again');
+  await ada.getByRole('button', { name: 'Save' }).click();
+  await ada.getByRole('definition').filter({ hasText: /^240$/ }).waitFor();
+  await nav(ada, 'Batch numbers');
+  await ada.getByRole('row', { name: new RegExp(`20261224-001.*${number}.*240`) }).waitFor();
+  await shot(ada, 'batch-numbers');
+  await ada.getByRole('link', { name: '20261224-001' }).click();
+  await ada.getByLabel('Reason *', { exact: true }).fill('Not produced');
+  await ada.getByRole('button', { name: 'Withdraw batch' }).click();
+  await ada.getByRole('button', { name: 'Reinstate batch' }).waitFor();
+  await shot(ada, 'batch-number');
+  expect(errors).toEqual([]);
+});
+
 test('Quality changes the approver list and sets a delegation on screen, and each person sees what waits for them', async () => {
   const change = await acceptedChange('A delegate for Quality', 'settings');
   await nav(ada, 'Approvers');
