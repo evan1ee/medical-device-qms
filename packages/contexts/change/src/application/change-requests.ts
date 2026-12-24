@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
+import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type EvidenceService, type Json, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
 import { ChangeAssessments, type Catalogue } from './change-assessments.ts';
 import { DraftDocuments } from './draft-documents.ts';
@@ -16,6 +16,8 @@ export type RequestInput = { title: string; description: string; reason: string;
 /** A record that a request names. `changes` is false if it is only to be checked. */
 export type Affected = { itemId: string; revisionId: string; changes: boolean; note: string };
 export type { RequestStatus };
+/** What a change did, does or will do to one record. `from` is null for a new record. `to` is null for a withdrawal, or while there is no draft yet. */
+export type VersionChange = { itemId: string; key: string; type: string; content: Json; from: string | null; to: string | null; state: 'released' | 'draft' | 'planned'; note: string };
 type Request = typeof changeRequests.$inferSelect;
 export type Decision = { basedOn: string; reason: string } & ({ decision: 'accepted'; path: Path } | { decision: 'rejected' } | { decision: 'merged'; intoId: string });
 const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'administrative', minor: 'minor', major: 'major' };
@@ -379,6 +381,66 @@ export class ChangeRequests {
     }
     return result;
   }
+  /** Every request with what it asks for, and the versions of the records that it changed, changes or will change. */
+  async register(db: Db) {
+    const result = [];
+    for (const summary of await this.list(db)) {
+      const r = await this.#request(db, summary.id), into = r.mergedIntoId ? await this.#request(db, r.mergedIntoId) : null;
+      const inWork = !summary.released && ['prepared', 'submitted', 'accepted'].includes(r.status);
+      result.push({ ...summary, description: r.description, reason: r.reason, mergedInto: into && { id: into.id, key: into.key }, versions: await this.#versionsOf(db, r, inWork) });
+    }
+    return result;
+  }
+  async #versionsOf(db: Db, r: Request, inWork: boolean): Promise<VersionChange[]> {
+    if (r.status === 'merged') return []; // The request it was merged into shows them.
+    const together = await this.#together(db, r), notes = new Map<string, string>(), versions: VersionChange[] = [];
+    for (const x of together) for (const a of await this.#affected(db, x.id)) if (a.changes) notes.set(a.itemId, [notes.get(a.itemId), a.note].filter(Boolean).join(' '));
+    // Once there is a plan, it decides what changes and says how.
+    const plan = await this.plans.find(db, r.id), impacts = plan ? (await this.plans.content.load(db, (plan.draft ?? plan.released)!.id)).impacts.filter((i) => i.changes) : null;
+    for (const i of impacts ?? []) notes.set(i.itemId, i.note);
+    const add = async (item: { id: string; key: string; type: string }, revisionId: string, from: number | null, to: number | null, state: VersionChange['state'], reason = '') =>
+      versions.push({ itemId: item.id, key: item.key, type: item.type, content: await this.#items.handler(item.type).loadContent(db, revisionId), from: from === null ? null : revisionLabel(from), to: to === null ? null : revisionLabel(to), state, note: notes.get(item.id) || reason });
+
+    const ids = new Set(together.map((x) => x.id));
+    for (const p of (await this.#packages.list(db)).filter((p) => p.status === 'released' && p.changeRequestId && ids.has(p.changeRequestId))) {
+      for (const { action, reason, item, revision, previousNumber } of await this.#packages.entries(db, p.id)) {
+        if (OWN.includes(item.type)) continue;
+        if (action === 'withdraw') await add(item, revision.id, revision.number, null, 'released', reason ?? '');
+        else await add(item, revision.id, previousNumber, revision.number, 'released');
+      }
+    }
+    if (inWork) {
+      const drafted = new Set<string>();
+      for (const { itemId } of await this.#draftsOf(db, r)) {
+        const open = (await this.#items.open(db, itemId))!;
+        drafted.add(itemId);
+        await add(await this.#items.item(db, itemId), open.id, (await this.#items.released(db, itemId))?.number ?? null, open.number, 'draft');
+      }
+      for (const itemId of impacts?.map((i) => i.itemId) ?? notes.keys()) {
+        if (drafted.has(itemId) || versions.some((v) => v.itemId === itemId)) continue;
+        const item = await this.#items.item(db, itemId), released = await this.#items.released(db, itemId), open = await this.#items.open(db, itemId);
+        // A new record belongs to no change until its release, so its draft is found here.
+        if (released) await add(item, released.id, released.number, null, 'planned');
+        else if (open) await add(item, open.id, null, open.number, 'draft');
+      }
+    }
+    return versions.sort((a, b) => a.key.localeCompare(b.key) || (a.to ?? '').localeCompare(b.to ?? ''));
+  }
+
+  /** What this person can decide on a request, and their own follow-up actions. */
+  async waitingFor(db: Db, userId: string) {
+    const quality = (await this.#policy.eligibility(db, userId, 'quality')) !== null, lead = (await this.#policy.eligibility(db, userId, 'regulatory')) !== null;
+    const result: { id: string; key: string; title: string; step: 'triage' | 'first_view' | 'notified_body' | 'close' | 'follow_up'; action?: string }[] = [];
+    for (const { id, key, title, status, submittedBy, plan, released, closed, openActions } of await this.list(db)) {
+      const request = { id, key, title };
+      if (status === 'submitted' && quality && submittedBy !== userId) result.push({ ...request, step: 'triage' });
+      if (lead && (plan === 'first_view' || plan === 'notified_body')) result.push({ ...request, step: plan });
+      if (quality && released && !closed && openActions.length === 0) result.push({ ...request, step: 'close' });
+      for (const a of openActions) if (a.ownerId === userId) result.push({ ...request, step: 'follow_up', action: a.text });
+    }
+    return result;
+  }
+
   /** Reads at once what the list then asks about each request. */
   async #preload(db: Db, ids: string[]): Promise<void> {
     await this.#requestsById(db, ids);

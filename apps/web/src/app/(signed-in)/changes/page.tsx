@@ -1,12 +1,10 @@
 import Link from 'next/link';
-import { pathNames, progressOf } from '../../../components/change-request.tsx';
+import { pathNames, progressOf, stateOf } from '../../../components/change-request.tsx';
 import { Badge } from '../../../components/content.tsx';
 import { DeadlineIndicator } from '../../../components/status.tsx';
 import { get } from '../../../lib/api.ts';
 import { label, time } from '../../../lib/kinds.ts';
 import type { Person, RequestSummary } from '../../../lib/types.ts';
-
-const stateOf = (r: RequestSummary) => (r.closed ? 'closed' : r.released ? 'released' : r.status);
 
 export default async function Changes({ searchParams }: { searchParams: Promise<{ find?: string | string[]; status?: string | string[] }> }) {
   const [requests, people, query] = await Promise.all([get<RequestSummary[]>('change-requests'), get<Person[]>('users'), searchParams]);

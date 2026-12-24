@@ -104,6 +104,23 @@ export class RecordService {
     }
   }
 
+  /** Records that are ready and that this person can sign now. */
+  async waitingFor(db: Db, userId: string) {
+    const result = [];
+    for (const handler of this.handlers()) {
+      for (const record of await this.all(db, handler.type)) {
+        if (record.cancelledAt) continue;
+        const version = await this.latest(db, record.id);
+        if (version.status !== 'open' || (await this.#problems(db, handler, version.id)).length) continue;
+        let actingFor: string | null;
+        try { actingFor = (await handler.signer(db, version.id, userId)).actingFor?.name ?? null; } catch (e) { if (e instanceof DomainError) continue; throw e; }
+        const signed = await db.select({ userId: signatures.userId }).from(signatures).where(and(eq(signatures.recordVersionId, version.id), eq(signatures.manifestHash, version.contentHash)));
+        if (!signed.some((s) => s.userId === userId)) result.push({ id: record.id, key: record.key, type: record.type, meaning: handler.meaning, actingFor });
+      }
+    }
+    return result;
+  }
+
   async full(db: Db, version: RecordVersion): Promise<FullVersion> {
     const handler = this.handler((await this.record(db, version.recordId)).type);
     const signed = await db.select().from(signatures).where(eq(signatures.recordVersionId, version.id)).orderBy(signatures.signedAt);

@@ -6,7 +6,7 @@ import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
 import { kindByType, kinds, label, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
-import type { Help, Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
+import type { Help, History, Import, Listed, Me, PackageView, Person } from '../../../../lib/types.ts';
 import { addDraft, addImport, addWithdrawal, cancelPackage, releasePackage, removeEntry, returnPackage, signPackage, submitPackage } from '../../../actions.ts';
 import { Crumbs, Split, Steps, type Step } from '../../../../components/page.tsx';
 
@@ -16,6 +16,9 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
   const hidden = { packageId: p.id }, person = (userId: string) => people.find((x) => x.id === userId)?.name ?? 'Unknown';
   const free = p.status === 'open' ? (await Promise.all(kinds.map((k) => get<Listed[]>(k.slug)))).flat().filter((r) => !r.item.heldByPackageId) : [];
   const title = (r: Listed) => { const c = (r.open ?? r.released)!.content; return `${r.item.key} ${titleOf(kindByType(r.item.type), c).slice(0, 80)}`; };
+  // The approver list is no kind of record, so it is offered separately, and only where it can go.
+  const roster = p.status === 'open' && p.kind === 'settings' ? await get<History>('approver-roster') : undefined;
+  const rosterDraft = roster && !roster.item.heldByPackageId ? roster.revisions.find((r) => r.status === 'draft') : undefined;
   const drafts = free.filter((r) => r.open?.status === 'draft'), withdrawable = free.filter((r) => r.released && !r.open);
   const given = p.signatures.filter((s) => s.counts && s.meaning === 'approved').map((s) => s.approvalFunction);
   const mine = p.requiredApprovals.filter((f) => me.approvalFunctions.includes(f) && !given.includes(f));
@@ -86,8 +89,8 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
         {p.status === 'open' && (
           <section>
             <h2>Add to this package</h2>
-            {drafts.length === 0 ? <p className="soft">There are no drafts outside a package.</p> : (
-              <ActionForm action={addDraft} submit="Add draft" hidden={hidden}><div className="field"><label htmlFor="revisionId">Draft to release</label><select id="revisionId" name="revisionId">{drafts.map((r) => <option key={r.open!.id} value={r.open!.id}>{title(r)}</option>)}</select></div></ActionForm>
+            {drafts.length === 0 && !rosterDraft ? <p className="soft">There are no drafts outside a package.</p> : (
+              <ActionForm action={addDraft} submit="Add draft" hidden={hidden}><div className="field"><label htmlFor="revisionId">Draft to release</label><select id="revisionId" name="revisionId">{drafts.map((r) => <option key={r.open!.id} value={r.open!.id}>{title(r)}</option>)}{rosterDraft && <option value={rosterDraft.id}>{roster!.item.key} Approver list</option>}</select></div></ActionForm>
             )}
             {drafts.length > 0 && imports.length > 0 && <details><summary>Add all drafts of an import</summary><ActionForm action={addImport} submit="Add all" quiet hidden={hidden}><div className="field"><label htmlFor="importId">Import</label><select id="importId" name="importId">{imports.map((i) => <option key={i.id} value={i.id}>{i.key} {i.fileName}</option>)}</select></div></ActionForm></details>}
             {p.kind === 'change' && withdrawable.length > 0 && (

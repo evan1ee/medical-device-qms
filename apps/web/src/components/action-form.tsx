@@ -54,12 +54,12 @@ export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, w
       )}
       <button className={danger ? 'quiet danger' : quiet ? 'quiet' : ''} disabled={pending}>{pending ? 'Working…' : submit}</button>
       {confirm && (
-        <dialog ref={dialog} aria-label={confirm.title}>
+        <dialog ref={dialog} aria-label={confirm.title} onClick={(e) => { if (e.target === dialog.current) dialog.current!.close(); }}>
           <h2>{confirm.title}</h2>
           <p>{confirm.text}</p>
           <div className="actions">
             <button type="button" className="quiet" autoFocus onClick={() => dialog.current!.close()}>Not now</button>
-            <button type="button" onClick={() => { dialog.current!.close(); send(); }}>{confirm.yes}</button>
+            <button type="button" className={danger ? 'quiet danger' : ''} onClick={() => { dialog.current!.close(); send(); }}>{confirm.yes}</button>
           </div>
         </dialog>
       )}

@@ -28,7 +28,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   readonly #rows: RowsOf | undefined;
   readonly #problems: (content: C, db: Db, revisionId: string) => string[] | Promise<string[]>;
 
-  readonly #check: ((db: Db, content: C) => Promise<void>) | undefined;
+  readonly #check: ((db: Db, content: C, revisionId?: string) => Promise<void>) | undefined;
   readonly #addedLater: string[];
   readonly #normalize: (content: C) => C;
   readonly wording: readonly string[];
@@ -55,7 +55,8 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
     /** Plain text fields that an administrative change may correct (CHG-7). */
     wording?: (keyof C & string)[];
     affectedBy?: NonNullable<ItemTypeHandler['affectedBy']> | undefined;
-    check?: (db: Db, content: C) => Promise<void>;
+    /** Refuses content when it is saved. `revisionId` is the draft being edited. */
+    check?: (db: Db, content: C, revisionId?: string) => Promise<void>;
     /** Nullable fields that did not exist from the start. An empty one is left out, so earlier revisions keep their recorded hash. */
     addedLater?: (keyof C & string)[];
     rows?: RowsOf;
@@ -84,7 +85,7 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   async edit(tx: Tx, revisionId: string, content: C, basedOn: string, reason?: string): Promise<void> {
     const item = await this.#items.item(tx.db, (await this.#items.revision(tx.db, revisionId)).itemId);
     ensure(item.type === this.type, `${item.key} is a different kind of record`);
-    await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content);
+    await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content, revisionId);
     const empty = Object.fromEntries(this.#addedLater.map((f) => [f, null]));
     await this.#items.edit(tx, revisionId, async () => { const tidy = this.#normalize(content); await tx.db.update(this.#table).set({ ...empty, ...this.#own(tidy) } as never).where(eq(this.#revisionId, revisionId)); await this.#writeRows(tx, revisionId, tidy); }, reason, basedOn);
   }

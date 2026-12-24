@@ -73,7 +73,7 @@ describe('editing', () => {
 
 describe('references to products and parts', () => {
   const output = (partItemId: string | null) => w.uow.run(w.who.author, (tx) => design.outputs.create(tx, { productItemId: holder.itemId, partItemId, title: 'Holder drawing', documentNumber: 'D-100', documentRevision: 'C', documentLocation: '/drawings' }));
-  const part = () => w.uow.run(w.who.author, (tx) => product.parts.create(tx, { productItemId: holder.itemId, partNumber: 'P-1', name: 'Clip' }));
+  const part = () => w.uow.run(w.who.author, async (tx) => { const { number } = await product.numbers.assign(tx, { type: 'part', description: 'Clip' }); return product.parts.create(tx, { productItemId: holder.itemId, partNumber: number, name: 'Clip' }); });
   test('must be the right kind', async () => { await expect(output(holder.itemId)).rejects.toThrow(/not a part/); });
   test('must be released already or together', async () => {
     const p = await part(), o = await output(p.itemId);

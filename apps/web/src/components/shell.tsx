@@ -1,7 +1,7 @@
 'use client';
-import { useLinkStatus } from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
 
 /** A dot on the link that was clicked, while its page is being read. The style shows it only if that takes a moment. */
@@ -17,6 +17,25 @@ export function GoTo() {
     if (number) { router.push(`/numbers/${encodeURIComponent(number)}`); form.reset(); }
   };
   return <form className="goto" role="search" onSubmit={go}><input name="number" aria-label="Go to number" placeholder="Go to number, e.g. DI-012…" autoComplete="off" /></form>;
+}
+
+/** The rail's New menu, closed automatically on Escape, outside clicks, or navigation. */
+export function NewMenu({ items }: { items: [href: string, name: string][] }) {
+  const path = usePathname(), ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (ref.current) ref.current.open = false; }, [path]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) ref.current.open = false; };
+    const onClick = (e: PointerEvent) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onClick);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onClick); };
+  }, []);
+  return (
+    <details ref={ref} className="new">
+      <summary><Icon name="plus" />New</summary>
+      <ul>{items.map(([href, text]) => <li key={href}><Link href={href}>{text}</Link></li>)}</ul>
+    </details>
+  );
 }
 
 /** The navigation, which stays beside the page on wide screens and opens over it on narrow ones. */

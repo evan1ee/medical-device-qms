@@ -5,10 +5,10 @@ import type { Page } from 'playwright-core';
 import { freePort } from '@qms/testing';
 
 const areas: Record<string, string[]> = {
-  Product: ['Products', 'Parts', 'BOMs'], Design: ['User needs', 'Design inputs', 'Design outputs', 'Design transfers', 'Design reviews'],
+  Product: ['Products', 'Parts', 'BOMs', 'Part numbers'], Design: ['User needs', 'Design inputs', 'Design outputs', 'Design transfers', 'Design reviews'],
   Risk: ['Risk Plans', 'Hazards', 'FMEAs', 'Rating mappings', 'FMEA lines', 'Risk controls', 'Control conclusions', 'Overall evaluations'],
   Testing: ['Protocols', 'Tests', 'Deviations'], Documents: ['Documents', 'Controlled files', 'Templates', 'Procedures', 'Stored files'],
-  AI: ['Assignments', 'AI tasks', 'Task instructions'], Admin: ['Classification questions', 'Import', 'Accounts'],
+  AI: ['Assignments', 'AI tasks', 'Task instructions'], Admin: ['Classification questions', 'Import', 'Approvers', 'Accounts'],
 };
 /** Opens a page through the navigation, as a person does: its area in the rail first, unless it is already open, then its entry beside the rail. */
 export async function openFromNav(page: Page, name: string): Promise<void> {

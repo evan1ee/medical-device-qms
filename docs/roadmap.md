@@ -12,8 +12,13 @@ Each step ends with something demonstrable. No dates are given, because staffing
 | **5. Agent work** | Tasks, snapshots, proposals, review; MCP and file fallback | Three task types work and AIW rules pass |
 | **6. Go-live** | Audit package, restore test, validation report | Pilot acceptance criteria are met |
 | **7. Agents operate** | Assignments, procedures with rules, Change Impact Engine, changes prepared by an agent | A real agent prepares a change from one sentence, and people take it to release |
+| **8. Approvers run it without a developer** | Screens for the approver list and delegations. A "Waiting for me" list of what the signed-in person can sign or decide | A change of approver is signed and released on screen, a delegation is set on screen, and each person's list follows the independence rules |
+| **9. Decisions become rules** | What [OD-4, OD-6, OD-10 and OD-13](open-decisions.md) require in the software. Nothing is built before its decision is recorded | All four are settled, their rules have tests, and the version is ready to fix for validation |
+| **10. Easier to find and review** | After the pilot replay: search across all records, and the trace chain of one record on its page. A side-by-side view and list filters only if pilot users ask | The reviewer effort seen in the pilot is lower, measured as in [checklist D6](go-live-checklist.md) |
 
-All steps are built, with invented data. What remains:
+Outside these steps, the project owner asked on 2026-12-24 for a company-wide part number register ([ADR-029](adr/ADR-029-part-number-register.md)) and a production batch number register ([ADR-030](adr/ADR-030-batch-number-register.md)).
+
+Steps 0 to 7 are built, with invented data. Step 8 was started on 2026-12-24. Build steps 8 and 9 before the version to validate is fixed (checklist D1), because a later change means new evidence and repeating part of the validation. What remains of the earlier steps:
 
 - **Step 2:** load the pilot subsystem on a test installation inside the company. This needs OD-1, OD-2 and OD-3, and the [malware scanner](development.md#malware-scanner) or Quality's consent to run [without it](development.md#running-without-malware-scanning).
 - **Step 3:** release one real document. This needs the pilot data.

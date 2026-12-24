@@ -11,6 +11,7 @@ import type { EvidenceService } from './evidence.ts';
 import { anyFileBlocked, blockedFiles } from './file-blocks.ts';
 import { sourcesOf } from './import-sources.ts';
 import type { ItemService } from './items.ts';
+import { openApprovals } from './open-approvals.ts';
 import type { Approval, ApprovalFacts, ApprovalPolicy, IdentityConfirmations } from './ports.ts';
 import type { TraceService } from './trace.ts';
 
@@ -192,6 +193,21 @@ export class PackageService {
     await tx.audit({ action: 'package released', objectType: 'package', objectId: packageId, after: { manifestHash: hash } });
   }
 
+  /** Packages that this person can approve or release now. */
+  async waitingFor(db: Db, userId: string) {
+    const result = [];
+    for (const pkg of await this.list(db)) {
+      const release = pkg.status === 'approved' && (await this.#policy.mayRelease(db, userId));
+      let approvals: Awaited<ReturnType<typeof openApprovals>> = [];
+      if (pkg.status === 'in_review' && (await this.#blocked(db, pkg.id, true)).length === 0) {
+        const full = await this.package(db, pkg.id), { hash } = await this.manifest(db, pkg.id);
+        approvals = await openApprovals(this.#policy, db, await this.#facts(db, full), await this.#countingApprovals(db, pkg.id, hash), userId);
+      }
+      if (release || approvals.length) result.push({ id: pkg.id, number: pkg.number, title: pkg.title, approvals, release });
+    }
+    return result;
+  }
+
   async package(db: Db, packageId: string): Promise<Package> {
     return found((await db.select().from(packages).where(eq(packages.id, packageId)))[0], 'package');
   }
@@ -226,6 +242,14 @@ export class PackageService {
 
   async list(db: Db): Promise<Omit<Package, 'signedManifest'>[]> {
     return (await once(db, 'packages', async () => db.select().from(packages).orderBy(desc(packages.number)))).map(({ signedManifest: _, ...p }) => p);
+  }
+
+  /** What a package releases or withdraws, without the content, with the number of the released revision that each one followed. */
+  async entries(db: Db, packageId: string) {
+    const entries = await this.#entries(db, packageId);
+    // Read from the revisions, because what was released at setup is in no package.
+    const earlier = entries.length ? await db.select({ itemId: itemRevisions.itemId, number: itemRevisions.number }).from(itemRevisions).where(and(inArray(itemRevisions.itemId, entries.map((e) => e.item.id)), isNotNull(itemRevisions.releasedAt))).orderBy(desc(itemRevisions.number)) : [];
+    return entries.map(({ entry, item, revision }) => ({ action: entry.action, reason: entry.reason, item, revision, previousNumber: earlier.find((r) => r.itemId === item.id && r.number < revision.number)?.number ?? null }));
   }
 
   async contents(db: Db, packageId: string) {

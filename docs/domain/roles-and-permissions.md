@@ -75,6 +75,8 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Return tests sent for approval, with a reason | Whoever sent them or any approver |
 | Create, deactivate and reactivate accounts, and reset passwords | An IT Admin, but not for their own account |
 | Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
+| Assign, add, correct, withdraw and reinstate part numbers | Any signed-in user, until OD-4 settles the roles below |
+| Assign, correct, withdraw and reinstate batch numbers | Any signed-in user, until OD-4 settles the roles below |
 
 A signature stays valid if its signer later leaves the approver list or the delegation ends.
 

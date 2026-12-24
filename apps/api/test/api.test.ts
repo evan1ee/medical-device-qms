@@ -57,19 +57,23 @@ test('full flow: change the approver roster, sign with re-authentication, releas
   const { revisionId } = (await call('POST', `items/${roster.item.id}/drafts`, 'admin', { changeRequestId: request })).body;
   const added = (await call('POST', 'users', 'admin', { username: 'third', fullName: 'Theo Third' })).body.id;
   const entries = [...roster.revisions[0].content, { userId: added, approvalFunction: 'quality', capacity: 'delegate' }];
-  expect((await call('PUT', `approver-roster/drafts/${revisionId}`, 'admin', { entries, reason: 'cover for absence' })).status).toBe(204);
+  expect((await call('PUT', `approver-roster/drafts/${revisionId}`, 'admin', { entries, reason: 'cover for absence', basedOn: (await call('GET', 'approver-roster', 'admin')).body.revisions[0].contentHash })).status).toBe(204);
   const { id } = (await call('POST', `change-requests/${request}/packages`, 'admin', { title: 'Add a delegate' })).body;
   expect((await call('POST', `packages/${id}/entries`, 'admin', { action: 'release', revisionId })).status).toBe(204);
   expect((await call('POST', `packages/${id}/submission`, 'admin')).status).toBe(204);
 
+  const waiting = async (name: string) => ((await call('GET', 'me/waiting', name)).body as { id: string; todo: string }[]).filter((x) => x.id === id).map((x) => x.todo);
+  expect([await waiting('qual'), await waiting('eng'), await waiting('admin')]).toEqual([['Approve as Quality'], [], []]);
   const { manifestHash } = (await call('GET', `packages/${id}`, 'qual')).body;
   const intent = { manifestHash, meaning: 'approved', approvalFunction: 'quality' };
   expect((await call('POST', `packages/${id}/signatures`, 'qual', { ...intent, confirmation: 'none' })).body).toMatchObject({ rule: 'SIG-3' });
   expect((await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: 'wrong', subjectId: id, ...intent })).status).toBe(403);
   const { confirmation } = (await call('POST', 'signature-confirmations', 'qual', { username: 'qual', password: password('qual'), subjectId: id, ...intent })).body;
   expect((await call('POST', `packages/${id}/signatures`, 'qual', { ...intent, confirmation })).status).toBe(204);
+  expect(await waiting('qual')).toEqual(['Release']);
   expect((await call('POST', `packages/${id}/release`, 'eng')).status).toBe(403);
   expect((await call('POST', `packages/${id}/release`, 'qual')).status).toBe(204);
+  expect((await call('GET', 'change-register', 'qual')).body).toMatchObject([{ key: 'CR-001', released: true, versions: [{ key: roster.item.key, from: 'A', to: 'B', state: 'released' }] }]);
 
   expect((await call('GET', 'approver-roster', 'eng')).body.revisions.map((r: { label: string; status: string }) => [r.label, r.status])).toEqual([['B', 'released'], ['A', 'superseded']]);
   const actions = (await call('GET', `audit/package/${id}`, 'eng')).body.map((a: { actorName: string; action: string }) => `${a.actorName}: ${a.action}`);

@@ -796,6 +796,8 @@ test('a request is raised above its answers, returned, and a correction with a c
   await ada.getByRole('main').getByRole('link', { name: /^CR-\d+$/ }).click();
   await ada.getByRole('heading', { name: /Correct a typo/ }).waitFor(); await shot(ada, 'change-request');
   await nav(ada, 'Change Requests'); await shot(ada, 'change-requests');
+  await nav(ada, 'Change register'); await ada.getByRole('table', { name: /^Version changes of CR-/ }).first().waitFor(); await shot(ada, 'change-register');
+  await nav(ada, 'Design changes'); await ada.getByRole('heading', { level: 1, name: 'Design changes' }).waitFor(); await ada.getByRole('main').getByRole('heading', { level: 2 }).first().waitFor(); await shot(ada, 'design-changes');
   expect(errors).toEqual([]);
 });
 
@@ -943,6 +945,65 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
 
   await nav(ada, 'Accounts'); await ada.getByLabel('Full name').fill('noa newcomer'); await ada.getByLabel('Username').fill('noa2'); await ada.getByRole('button', { name: 'Create account' }).click(); await ada.getByText('already has an account').waitFor();
   await ada.getByRole('main').getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a batch number is assigned, corrected and withdrawn', async () => {
+  await nav(ada, 'Part numbers');
+  await ada.locator('#new-type').selectOption({ label: 'Packaging' });
+  await ada.locator('#new-description').fill('Example batch box');
+  await ada.getByRole('button', { name: 'Assign number' }).click();
+  const number = await ada.getByRole('heading', { name: /^40-\d{5}$/ }).innerText();
+  await nav(ada, 'Batch numbers');
+  await ada.getByLabel('Part number *').selectOption({ label: `${number} Example batch box` });
+  await ada.getByLabel('Production date *').fill('2026-12-24');
+  await ada.getByLabel('Quantity *').fill('250');
+  await ada.getByRole('button', { name: 'Assign batch number' }).click();
+  await ada.getByRole('heading', { name: '20261224-001' }).waitFor();
+  await ada.getByLabel('Quantity *').fill('240');
+  await ada.getByLabel('Reason for the correction').fill('Counted again');
+  await ada.getByRole('button', { name: 'Save' }).click();
+  await ada.getByRole('definition').filter({ hasText: /^240$/ }).waitFor();
+  await nav(ada, 'Batch numbers');
+  await ada.getByRole('row', { name: new RegExp(`20261224-001.*${number}.*240`) }).waitFor();
+  await shot(ada, 'batch-numbers');
+  await ada.getByRole('link', { name: '20261224-001' }).click();
+  await ada.getByLabel('Reason *', { exact: true }).fill('Not produced');
+  await ada.getByRole('button', { name: 'Withdraw batch' }).click();
+  await ada.getByRole('button', { name: 'Reinstate batch' }).waitFor();
+  await shot(ada, 'batch-number');
+  expect(errors).toEqual([]);
+});
+
+test('Quality changes the approver list and sets a delegation on screen, and each person sees what waits for them', async () => {
+  const change = await acceptedChange('A delegate for Quality', 'settings');
+  await nav(ada, 'Approvers');
+  await choose(ada, 'For which change', 'A delegate for Quality'); await ada.getByRole('button', { name: 'Start a new revision' }).click();
+  await ada.getByLabel('Ada Author, Quality').selectOption('delegate');
+  await ada.getByRole('button', { name: 'Save draft' }).click(); await ada.getByRole('button', { name: 'Working…' }).waitFor({ state: 'detached' });
+  await shot(ada, 'approvers-draft');
+  await packageFor(change);
+  await choose(ada, 'Draft to release', 'Approver list'); await ada.getByRole('button', { name: 'Add draft' }).click();
+  await ada.getByRole('heading', { level: 3, name: /APPROVERS/ }).waitFor();
+  await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
+  const url = ada.url();
+  const waiting = async (page: Page) => { await page.goto(base); return page.locator('#mine').innerText(); };
+  expect(await waiting(quinn)).toContain('Approve as Quality');
+  expect(await waiting(ada)).not.toContain('A delegate for Quality'); // She wrote it, and is no approver.
+  await quinn.locator('#mine').getByRole('link', { name: /^Package/ }).last().waitFor(); await shot(quinn, 'waiting-for-me');
+  await sign(quinn, url, 'quinn', 'Approved for Quality');
+  await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
+  await quinn.locator('h1 .badge.released').waitFor();
+
+  await nav(quinn, 'Approvers');
+  await quinn.getByLabel('Approver to stand in for').selectOption({ label: 'Quinn Quality, Quality' });
+  await quinn.getByLabel('Delegate', { exact: true }).selectOption({ label: 'Ada Author (Quality)' });
+  await quinn.getByLabel('Last day').fill(new Date().toISOString().slice(0, 10));
+  await quinn.locator('#delegation-reason').fill('Away this afternoon');
+  await quinn.getByRole('button', { name: 'Set delegation' }).click();
+  const row = quinn.getByRole('row', { name: /Away this afternoon/ }); await row.waitFor(); await shot(quinn, 'approvers');
+  await row.getByText('End', { exact: true }).click(); await row.getByLabel('Reason').fill('Back early'); await row.getByRole('button', { name: 'End delegation' }).click();
+  await quinn.getByText('Nobody stands in for an approver now or later.').waitFor();
   expect(errors).toEqual([]);
 });
 

@@ -70,6 +70,22 @@ export class DesignReviews {
     return all;
   }
 
+  /** Actions this person can close, and changes after a review that this person can confirm. */
+  async waitingFor(db: Db, userId: string) {
+    const approver = (await this.#policy.eligibility(db, userId, 'engineering')) !== null || (await this.#policy.eligibility(db, userId, 'quality')) !== null;
+    const actions = (await this.actions(db)).filter((a) => !a.closed && (a.blocking ? approver && a.ownerId !== userId : a.ownerId === userId))
+      .map((a) => ({ id: a.reviewId, key: a.reviewKey, action: a.text, blocking: a.blocking }));
+    const changes: { id: string; key: string; changed: string }[] = [];
+    for (const record of await this.#records.all(db, REVIEW)) {
+      const version = await this.#records.latest(db, record.id);
+      if (record.cancelledAt || version.status !== 'complete') continue;
+      const r = await this.#content.load(db, version.id);
+      if (!independent(r, await this.#authors(db, r)).some((p) => p.userId === userId)) continue;
+      for (const x of await this.reviewed(db, record.id)) if (x.changed && !x.accepted) changes.push({ id: record.id, key: record.key, changed: x.key });
+    }
+    return { actions, changes };
+  }
+
   /** Each reviewed record compared with its current content. */
   async reviewed(db: Db, reviewId: string) {
     const version = await this.#records.latest(db, reviewId), r = await this.#content.load(db, version.id), authors = await this.#authors(db, r), result = [];

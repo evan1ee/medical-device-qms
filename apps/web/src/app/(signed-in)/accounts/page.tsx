@@ -15,7 +15,7 @@ export default async function Accounts() {
       <section className="scroll">
         <table><thead><tr><th>Name</th><th>Username</th><th>State</th><th>Approves for</th></tr></thead>
           <tbody>{accounts.map((a) => <tr key={a.id}><td><Link href={`/accounts/${a.id}`}>{a.name}</Link>{a.systemAdministrator && <><br /><small>IT Admin</small></>}</td><td>{a.username}</td><td>{accountState(a)}</td><td>{functionsOf(a)}</td></tr>)}</tbody></table>
-        <p className="soft">Who approves is decided by Quality in the approver list, not here.</p>
+        <p className="soft">Who approves is decided by Quality in the <Link href="/approvers">approver list</Link>, not here.</p>
       </section>
       <section>
         <h2>New account</h2>

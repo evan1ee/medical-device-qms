@@ -2,13 +2,14 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
+import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, RosterEntry, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
 import { factRows, RiskBadge, StatusBadge } from './status.tsx';
 import { DecisionContent, ReviewContent } from './change-release.tsx';
 import { DrawingFields } from './drawing.tsx';
 import { ProcedureEditor } from './procedure-editor.tsx';
 import { ProcedureView } from './procedure.tsx';
+import { RosterView } from './roster.tsx';
 import { TemplateParts, TextEditor } from './text-editor.tsx';
 import { TemplateChanges, TextChanges } from './text.tsx';
 
@@ -40,6 +41,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   if (type === 'change.plan') return <PlanContent plan={content as unknown as Plan} previous={previous as unknown as Plan | undefined} />;
   if (type === 'change.review') return <ReviewContent review={content as unknown as EvidenceReview} previous={previous as unknown as EvidenceReview | undefined} />;
   if (type === 'change.release_decision') return <DecisionContent decision={content as unknown as ReleaseDecision} previous={previous as unknown as ReleaseDecision | undefined} />;
+  if (type === 'access.approver_roster') return <RosterView entries={content as unknown as RosterEntry[]} previous={previous as unknown as RosterEntry[] | undefined} />;
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];
@@ -113,6 +115,8 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
       : <select {...common} defaultValue=""><option value="">{names.templates.length ? 'Choose…' : 'No template is released yet'}</option>{names.templates.map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'file') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">None</option>{names.files.filter((o) => o.kind !== 'cad').map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'date') control = <input {...common} type="date" defaultValue={String(stored ?? '')} />;
+    // The stored number stays selectable even if it is not in the register, so saving never changes it unnoticed.
+    else if (f.input === 'part number') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">Choose…</option>{names.numbers.map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}{stored && !names.numbers.some((o) => o.value === stored) ? <option value={String(stored)}>{String(stored)}</option> : null}</select>;
     else if (f.input === 'record') control = <select {...common} defaultValue={String(stored ?? '')}><option value="">{f.required ? 'Choose…' : 'None'}</option>{names[f.from].map((o) => <option key={o.value} value={o.value}>{o.text}</option>)}</select>;
     else if (f.input === 'rating') {
       const levels = list(scales?.[f.scale]), current = stored === null || stored === undefined ? '' : String(stored);
