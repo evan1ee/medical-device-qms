@@ -14,7 +14,7 @@ import { EvidenceFiles, FileChecks, FileIntake, recordNightlyRun } from '@qms/ke
 import { holder, importFile } from '../../api/test/import-file.ts';
 import { ChromePrinter } from '@qms/documents';
 import { chromePath as executablePath, eicar, freePort, pdfPages, testDatabase, testScanner } from '@qms/testing';
-import { startWeb } from './web.ts';
+import { openFromNav as nav, startWeb } from './web.ts';
 
 const shots = process.env.SCREENSHOTS;
 let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: ChildProcess, browser: Browser, base: string;
@@ -65,10 +65,9 @@ async function signIn(name: string): Promise<Page> {
   await page.getByRole('heading', { name: 'Overview' }).waitFor();
   return page;
 }
-const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
 async function create(page: Page, list: string, one: string, fields: Record<string, string>, choose: Record<string, string> = {}): Promise<string> {
   await nav(page, list);
-  await page.getByRole('link', { name: `New ${one}` }).click();
+  await page.getByRole('main').getByRole('link', { name: `New ${one}` }).click();
   await page.getByRole('heading', { name: `New ${one}` }).waitFor();
   for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: false }).first().fill(value);
   for (const [label, text] of Object.entries(choose)) await page.getByLabel(label, { exact: false }).first().selectOption({ label: text });
@@ -104,10 +103,13 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByLabel('Why it is right').fill('Covers normal use');
   await ada.getByRole('button', { name: 'Add link' }).click();
   await ada.getByText('Matches a draft').waitFor();
+  // The rail marks the area of this record, and the record is marked among those listed beside it.
+  expect(await ada.getByRole('navigation', { name: 'Areas' }).locator('[aria-current]').innerText()).toBe('Design');
+  await ada.getByRole('navigation', { name: 'Main' }).locator('a.row[aria-current="page"]', { hasText: input }).waitFor();
   await shot(ada, 'item');
 
   await nav(ada, 'Packages');
-  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New package' }).click();
   await ada.getByLabel('Title').fill('First baseline');
   await ada.getByRole('button', { name: 'Create package' }).click();
   await ada.getByRole('heading', { name: /Package \d+: First baseline/ }).waitFor();
@@ -140,7 +142,7 @@ test('a first design baseline is written, reviewed, signed and released through 
 
   await nav(quinn, 'Traceability');
   await quinn.getByRole('heading', { name: 'Traceability' }).waitFor(); // The page before also names the design input.
-  await quinn.getByRole('link', { name: input }).waitFor();
+  await quinn.getByRole('main').getByRole('link', { name: input }).waitFor();
   expect(await quinn.locator('.badge.current').count()).toBe(1);
   await shot(quinn, 'trace');
 
@@ -161,10 +163,11 @@ test('a first design baseline is written, reviewed, signed and released through 
   arrive(); await quinn.getByRole('heading', { name: 'Packages' }).waitFor();
   await quinn.locator('.hint.pending').waitFor({ state: 'detached' }); await quinn.unroute('**/packages**');
   // What was typed into a new record is not left behind without a question.
-  await nav(quinn, 'Products'); await quinn.getByRole('link', { name: 'New product' }).click(); await quinn.getByLabel('Name *').fill('Not saved');
+  await nav(quinn, 'Products'); await quinn.getByRole('main').getByRole('link', { name: 'New product' }).click(); await quinn.getByLabel('Name *').fill('Not saved');
   const asked = new Promise<string>((done) => quinn.once('dialog', (d) => { done(d.message()); void d.dismiss(); }));
-  await nav(quinn, 'Traceability'); expect(await asked).toContain('not saved'); expect(await quinn.getByLabel('Name *').inputValue()).toBe('Not saved');
-  quinn.once('dialog', (d) => void d.accept()); await nav(quinn, 'Traceability'); await quinn.getByRole('heading', { name: 'Traceability' }).waitFor();
+  const toWork = () => quinn.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Work', exact: true }).click();
+  await toWork(); expect(await asked).toContain('not saved'); expect(await quinn.getByLabel('Name *').inputValue()).toBe('Not saved');
+  quinn.once('dialog', (d) => void d.accept()); await toWork(); await quinn.getByRole('heading', { name: 'Overview' }).waitFor();
 
   // A change to the released need waits until the design input that depends on it is checked.
   await classificationQuestions();
@@ -181,7 +184,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.locator('p[role=alert]', { hasText: `${input} depends on ${need}` }).waitFor();
   await ada.goto(`${base}/records/design-inputs`);
-  await ada.getByRole('link', { name: input }).click();
+  await ada.getByRole('main').getByRole('link', { name: input }).click();
   await ada.getByText('Check this link').click();
   await ada.getByLabel('Why it is right').fill('The force limit also covers tilting');
   await ada.getByRole('button', { name: 'Confirm link' }).click();
@@ -193,12 +196,12 @@ test('a first design baseline is written, reviewed, signed and released through 
 });
 
 async function classificationQuestions() {
-  await nav(ada, 'Change Requests'); await ada.getByRole('link', { name: 'New Change Request' }).click(); await ada.getByText('Quality must first write and release').waitFor();
+  await nav(ada, 'Change Requests'); await ada.getByRole('main').getByRole('link', { name: 'New Change Request' }).click(); await ada.getByText('Quality must first write and release').waitFor();
   const key = await create(ada, 'Classification questions', 'classification questions', { 'Is it only about settings?': 'Does it change only templates or settings?', 'Is it only wording?': 'Does it only correct spelling or layout?', 'What makes it major?': 'Could it affect safety?\nCould it affect sterility?' });
   await releaseSetting('Questions', key);
 }
 async function releaseSetting(title: string, key: string) {
-  await nav(ada, 'Packages'); await ada.getByRole('link', { name: 'New package' }).click();
+  await nav(ada, 'Packages'); await ada.getByRole('main').getByRole('link', { name: 'New package' }).click();
   await ada.getByLabel('Title').fill(title); await ada.getByLabel('Kind').selectOption('settings'); await ada.getByRole('button', { name: 'Create package' }).click();
   await choose(ada, 'Draft to release', key); await ada.getByRole('button', { name: 'Add draft' }).click(); await ada.getByRole('heading', { level: 3, name: new RegExp(key) }).waitFor();
   await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
@@ -207,7 +210,7 @@ async function releaseSetting(title: string, key: string) {
 }
 type ChangePath = 'settings' | 'administrative' | 'minor' | 'major';
 async function requestChange(title: string, path: ChangePath) {
-  await nav(ada, 'Change Requests'); await ada.getByRole('link', { name: 'New Change Request' }).click();
+  await nav(ada, 'Change Requests'); await ada.getByRole('main').getByRole('link', { name: 'New Change Request' }).click();
   await ada.getByLabel('Title').fill(title); await ada.getByLabel('What should change').fill('See the draft'); await ada.getByLabel('Why *').fill('Found in use');
   const answer = (question: string, yes: boolean) => ada.getByRole('group', { name: question }).getByLabel(yes ? 'Yes' : 'No', { exact: true }).check();
   await answer('only templates or settings', path === 'settings'); await answer('only correct spelling', path === 'administrative'); await answer('affect safety', path === 'major'); await answer('affect sterility', false);
@@ -250,12 +253,12 @@ async function passGate1(url: string, record: string, major = false) {
 }
 async function acceptedChange(title: string, path: ChangePath) { const { url } = await requestChange(title, path); await accept(url, path); return url; }
 async function startRevision(list: string, key: string, title: string) {
-  await nav(ada, list); await ada.getByRole('link', { name: key, exact: true }).click();
+  await nav(ada, list); await ada.getByRole('main').getByRole('link', { name: key, exact: true }).click();
   await choose(ada, 'For which change', title); await ada.getByRole('button', { name: 'Start a new revision' }).click();
   await ada.getByText('Last saved by').waitFor();
 }
 async function prepareRelease(url: string, major = false) {
-  await ada.goto(url); await ada.getByRole('link', { name: 'Review the evidence and prepare the release' }).click();
+  await ada.goto(url); await ada.getByRole('main').getByRole('link', { name: 'Review the evidence and prepare the release' }).click();
   await ada.getByLabel('Why the evidence is enough').fill('No test needed, only wording'); await ada.getByLabel('Do the risk controls still work?').fill('Unchanged'); await ada.getByLabel('Is the residual risk acceptable?').fill('Unchanged');
   await ada.getByRole('button', { name: 'Save review' }).click(); await ada.getByRole('heading', { name: /Evidence Review ER-\d+/ }).waitFor();
   if (major) {
@@ -267,7 +270,7 @@ async function prepareRelease(url: string, major = false) {
   for (const part of ['Parts in stock', 'Work in progress', 'Devices in the field']) { const group = ada.getByRole('group', { name: part }); await group.getByLabel('Effect').selectOption('none'); await group.getByLabel('Why, or what happens to them').fill('Same function'); }
   await ada.getByRole('button', { name: 'Save effectivity' }).click(); await ada.getByText('The Regulatory Lead has not decided on the notified body (CHG-5)').waitFor();
   await shot(ada, 'release-open');
-  await nav(rosa!, 'Overview'); await rosa!.getByRole('link', { name: /^Final decision for/ }).click();
+  await nav(rosa!, 'Overview'); await rosa!.getByRole('main').getByRole('link', { name: /^Final decision for/ }).click();
   await rosa!.getByLabel('Decision').selectOption('no'); await rosa!.getByLabel('Why *').fill('Same intended use'); await rosa!.getByRole('button', { name: 'Record decision' }).click();
   await rosa!.getByText('(Rosa Regulatory)').waitFor(); await shot(rosa!, 'release-ready');
   await ada.reload(); await ada.getByRole('button', { name: 'Prepare the release package' }).click(); await ada.waitForURL(/\/packages\//);
@@ -277,7 +280,7 @@ async function packageFor(url: string) {
 }
 async function submit(page: Page, title: string, keys: string[]): Promise<string> {
   await nav(page, 'Packages');
-  await page.getByRole('link', { name: 'New package' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'New package' }).click();
   await page.getByLabel('Title').fill(title);
   await page.getByRole('button', { name: 'Create package' }).click();
   for (const key of keys) {
@@ -325,7 +328,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
     await select.selectOption((await select.locator('option', { hasText: key }).getAttribute('value'))!);
     await ada.locator('form', { has: select }).getByLabel('Why it is right').fill('Applies to this line');
     await ada.getByRole('button', { name: 'Add link' }).click();
-    await ada.getByRole('link', { name: key, exact: true }).waitFor();
+    await ada.getByRole('main').getByRole('link', { name: key, exact: true }).waitFor();
   }
   await ada.getByLabel('Hazard', { exact: true }).selectOption({ label: `${hazard} Falling device` });
   for (const [label, level] of [['Initial risk: severity of the harm', '2'], ['Initial risk: probability of the hazardous situation', '3'], ['Initial risk: probability that it leads to harm', '3'], ['Residual risk: severity of the harm', '2'], ['Residual risk: probability of the hazardous situation', '1'], ['Residual risk: probability that it leads to harm', '3']] as const) await ada.getByLabel(label).selectOption(level);
@@ -340,7 +343,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
   await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(quinn, 'FMEAs');
-  await quinn.getByRole('link', { name: fmea }).click();
+  await quinn.getByRole('main').getByRole('link', { name: fmea }).click();
   await quinn.getByRole('cell', { name: 'Acceptable', exact: true }).waitFor();
   expect(errors).toEqual([]);
 });
@@ -353,11 +356,11 @@ async function link(page: Page, to: string) {
   await choose(page, 'Link to', to);
   await page.locator('form', { has: page.getByLabel('Link to') }).getByLabel('Why it is right').fill('Belongs to it');
   await page.getByRole('button', { name: 'Add link' }).click();
-  await page.getByRole('link', { name: to, exact: true }).first().waitFor();
+  await page.getByRole('main').getByRole('link', { name: to, exact: true }).first().waitFor();
 }
 async function signRecord(page: Page, url: string, name: string) {
   await page.goto(url);
-  await page.getByRole('link', { name: 'Check and sign' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Check and sign' }).click();
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password').fill(password(name));
   await page.getByRole('button', { name: 'Sign', exact: true }).click();
@@ -365,7 +368,7 @@ async function signRecord(page: Page, url: string, name: string) {
 }
 async function review(title: string, key: string): Promise<string> {
   await nav(ada, 'Design reviews');
-  await ada.getByRole('link', { name: 'New design review' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New design review' }).click();
   await ada.getByLabel('Product').selectOption({ index: 1 });
   await ada.getByLabel('Title').fill(title); await ada.getByLabel('Date', { exact: true }).fill('2026-03-01'); await ada.getByLabel('Scope').fill(key); await ada.getByLabel('Decisions').fill('Go on, and add a radius to any clip');
   await ada.getByLabel(new RegExp(key)).first().check();
@@ -391,7 +394,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await link(ada, 'DI-001');
   // The drawing changes after its review, so the independent participant confirms the change.
   const reviewed = await review('Drawing review', output);
-  await nav(ada, 'Design outputs'); await ada.getByRole('link', { name: output }).click();
+  await nav(ada, 'Design outputs'); await ada.getByRole('main').getByRole('link', { name: output }).click();
   await ada.getByLabel('Title').fill('Clip drawing with radius');
   await save(ada);
   await quinn.goto(reviewed);
@@ -407,7 +410,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await ada.getByLabel('What it is').fill('Force readings');
   await ada.getByLabel('Where it comes from').fill('Gauge 7');
   await ada.getByRole('button', { name: 'Upload' }).click();
-  const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Raw data.csv' }).click()]);
+  const [download] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('main').getByRole('link', { name: 'Raw data.csv' }).click()]);
   expect(download.suggestedFilename()).toBe('Raw data.csv');
 
   await ada.getByLabel('File *', { exact: true }).setInputFiles({ name: 'Infected.txt', mimeType: 'text/plain', buffer: eicar });
@@ -470,7 +473,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
     await choose(ada, 'Approved test', passed.key);
     await ada.getByLabel('Why it supports this').fill('Shows the holding force');
     await ada.getByRole('button', { name: 'Add test' }).click();
-    await ada.getByRole('link', { name: passed.key, exact: true }).waitFor();
+    await ada.getByRole('main').getByRole('link', { name: passed.key, exact: true }).waitFor();
     conclusions.push(key);
   }
   await shot(ada, 'conclusion');
@@ -492,10 +495,10 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await nav(quinn, 'Overview');
   await quinn.getByText(/relies on .*is blocked because malware/).first().waitFor();
   await shot(quinn, 'overview-blocked');
-  await quinn.getByRole('link', { name: 'EF-001 Raw data.csv' }).click();
+  await quinn.getByRole('main').getByRole('link', { name: 'EF-001 Raw data.csv' }).click();
   await quinn.getByRole('heading', { name: 'EF-001 Raw data.csv is blocked' }).waitFor();
-  expect(await quinn.getByRole('link', { name: 'Raw data.csv', exact: true }).count()).toBe(0);
-  await quinn.getByRole('link', { name: passed.key }).waitFor();
+  expect(await quinn.getByRole('main').getByRole('link', { name: 'Raw data.csv', exact: true }).count()).toBe(0);
+  await quinn.getByRole('main').getByRole('link', { name: passed.key }).waitFor();
   await quinn.getByText('Lift the block', { exact: true }).first().click();
   await shot(quinn, 'file-blocked');
   await nav(ada, 'Stored files');
@@ -505,7 +508,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await ada.locator('p[role=alert]', { hasText: 'only a Quality approver' }).waitFor();
   await quinn.getByLabel('Reason', { exact: false }).first().fill('Ida from IT checked it on 2026-03-05: false alarm');
   await quinn.getByRole('button', { name: 'Lift the block' }).click();
-  await quinn.getByRole('link', { name: 'Raw data.csv', exact: true }).waitFor();
+  await quinn.getByRole('main').getByRole('link', { name: 'Raw data.csv', exact: true }).waitFor();
   await quinn.getByText('Lifted blocks').click();
   await quinn.getByText(/Lifted by Quinn Quality/).waitFor();
   expect(errors).toEqual([]);
@@ -517,7 +520,7 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await ada.getByLabel('Exact document revision').fill('B');
   await save(ada);
   await nav(ada, 'Design reviews');
-  await ada.getByRole('link', { name: 'New design review' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New design review' }).click();
   await ada.getByLabel('Product').selectOption({ index: 1 });
   await ada.getByLabel('Title').fill('Clip review'); await ada.getByLabel('Date', { exact: true }).fill('2026-03-03'); await ada.getByLabel('Scope').fill('Drawing B'); await ada.getByLabel('Decisions').fill('Release after the action');
   await ada.getByLabel(/DO-001 B/).check();
@@ -547,7 +550,7 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
   await signAndRelease(pack, true);
-  await nav(ada, 'Design outputs'); await ada.getByRole('link', { name: 'DO-001', exact: true }).first().click();
+  await nav(ada, 'Design outputs'); await ada.getByRole('main').getByRole('link', { name: 'DO-001', exact: true }).first().click();
   await ada.getByText('From a lot: L-100').waitFor(); await shot(ada, 'effectivity');
 
   // The change stays open until its follow-up action is done, and then Quality closes it.
@@ -557,8 +560,8 @@ test('a design review with a blocking action holds back the reviewed drawing unt
   await quinn.getByText('added outside the plan').waitFor(); await shot(quinn, 'follow-up');
   // An outsider without an account or a network opens the audit package from a folder.
   const makePackage = async (rows: number) => {
-    await quinn.getByRole('button', { name: 'Make audit package' }).click(); await quinn.getByRole('link', { name: 'Download' }).nth(rows - 1).waitFor({ timeout: 40_000 });
-    const [download] = await Promise.all([quinn.waitForEvent('download'), quinn.getByRole('link', { name: 'Download' }).first().click()]), zip = readFileSync(await download.path()), folder = mkdtempSync(join(tmpdir(), 'qms-audit-'));
+    await quinn.getByRole('button', { name: 'Make audit package' }).click(); await quinn.getByRole('main').getByRole('link', { name: 'Download' }).nth(rows - 1).waitFor({ timeout: 40_000 });
+    const [download] = await Promise.all([quinn.waitForEvent('download'), quinn.getByRole('main').getByRole('link', { name: 'Download' }).first().click()]), zip = readFileSync(await download.path()), folder = mkdtempSync(join(tmpdir(), 'qms-audit-'));
     await quinn.getByText(createHash('sha256').update(zip).digest('hex')).waitFor();
     const files = unzipSync(zip); for (const [name, bytes] of Object.entries(files)) { mkdirSync(dirname(join(folder, name)), { recursive: true }); writeFileSync(join(folder, name), bytes); }
     const page = await (await browser.newContext({ viewport: { width: 1200, height: 900 }, offline: true })).newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -582,7 +585,7 @@ test('a design review with a blocking action holds back the reviewed drawing unt
 type Area = { focus(): void; setSelectionRange(start: number, end: number): void; value: string };
 test('Quality approves a template, and a document is written with it, with lists, a record and a picture', async () => {
   await nav(ada, 'Templates');
-  await ada.getByRole('link', { name: 'New template' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New template' }).click();
   await ada.getByLabel('Name', { exact: false }).first().fill('Risk management report');
   await ada.getByRole('button', { name: 'Add heading' }).click();
   await ada.getByRole('group', { name: 'Part 1', exact: true }).getByLabel('Heading', { exact: true }).fill('Scope');
@@ -599,7 +602,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByRole('button', { name: 'Create draft' }).click();
   await ada.waitForURL(/\/items\//);
   await nav(ada, 'Packages');
-  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New package' }).click();
   await ada.getByLabel('Title').fill('Report template');
   await ada.getByLabel('Kind').selectOption('settings');
   await ada.getByRole('button', { name: 'Create package' }).click();
@@ -671,7 +674,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(ada, 'Documents');
-  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'DOC-001' }).click();
   await ada.getByLabel('Template', { exact: false }).first().selectOption({ label: 'Take over revision B' });
   await save(ada);
   await view.getByText('follows the current').waitFor();
@@ -680,7 +683,7 @@ test('Quality approves a template, and a document is written with it, with lists
   // The report shows every risk record, gets its PDF and is released.
   await view.getByRole('cell', { name: /HZ-001/ }).first().waitFor();
   const pdf = async (page: Page, name: string) => {
-    const response = await page.request.get(base + (await page.getByRole('link', { name }).getAttribute('href'))!), bytes = await response.body();
+    const response = await page.request.get(base + (await page.getByRole('main').getByRole('link', { name }).getAttribute('href'))!), bytes = await response.body();
     expect([response.status(), response.headers()['content-type'], response.headers()['x-content-type-options']]).toEqual([200, 'application/pdf', 'nosniff']);
     if (shots) writeFileSync(join(shots, `${name.toLowerCase().replaceAll(/\W+/g, '-')}.pdf`), bytes);
     return pdfPages(bytes).join('\n').replace(/\s+/g, ' ');
@@ -696,7 +699,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click();
   await quinn.locator('h1 .badge.released').waitFor();
   await nav(ada, 'Documents');
-  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'DOC-001' }).click();
   expect(await pdf(ada, 'Open the released PDF')).toBe(toSign);
   const signatures = await pdf(ada, 'Open its signature page');
   for (const x of ['Eva Engineer', 'Approved for Risk', 'Quinn Quality', 'DOC-001']) expect(signatures).toContain(x);
@@ -712,7 +715,7 @@ test('Quality approves a template, and a document is written with it, with lists
   await ada.getByText('1 record it shows has changed').waitFor();
   await nav(ada, 'Documents');
   await ada.locator('td .badge.outdated').waitFor();
-  await ada.getByRole('link', { name: 'DOC-001' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'DOC-001' }).click();
   await ada.getByRole('cell', { name: 'New', exact: true }).waitFor();
   await shot(ada, 'document-outdated');
   await ada.getByText('No update is needed', { exact: true }).click();
@@ -790,21 +793,21 @@ test('a request is raised above its answers, returned, and a correction with a c
   await choose(ada, 'Draft to release', 'DI-001'); await ada.getByRole('button', { name: 'Add draft' }).click();
   await ada.getByText('lower limit changed, so this is not an administrative change (CHG-7)').waitFor();
   await shot(ada, 'administrative-blocked');
-  await ada.getByRole('link', { name: /^CR-\d+$/ }).click();
+  await ada.getByRole('main').getByRole('link', { name: /^CR-\d+$/ }).click();
   await ada.getByRole('heading', { name: /Correct a typo/ }).waitFor(); await shot(ada, 'change-request');
   await nav(ada, 'Change Requests'); await shot(ada, 'change-requests');
   expect(errors).toEqual([]);
 });
 
 test('an AI assistant drafts design inputs in a file handoff, and a person decides on each suggestion', async () => {
-  await nav(ada, 'AI tasks'); await ada.getByRole('link', { name: 'New AI task' }).click(); await ada.getByText('Quality must first write and release').waitFor();
+  await nav(ada, 'AI tasks'); await ada.getByRole('main').getByRole('link', { name: 'New AI task' }).click(); await ada.getByText('Quality must first write and release').waitFor();
   await releaseSetting('Task instructions', await create(ada, 'Task instructions', 'task instructions', { 'Instructions': 'Write one requirement per design input.' }));
   const need = await create(ada, 'User needs', 'user need', { 'Need': 'The holder can be opened with one hand.', 'Source': 'Interview 4' }, { 'Product': `${product} Example holder` });
   const own = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'Opening is easy.' }, { 'Product': `${product} Example holder` });
   const secret = await create(ada, 'User needs', 'user need', { 'Need': 'An invented need', 'Source': 'Invented person' }, { 'Product': `${product} Example holder` });
   await ada.getByText('This record contains personal data').click(); await ada.getByRole('button', { name: 'Mark record' }).click(); await ada.getByText('It never goes to an AI tool.').waitFor();
 
-  await nav(ada, 'AI tasks'); await ada.getByRole('link', { name: 'New AI task' }).click();
+  await nav(ada, 'AI tasks'); await ada.getByRole('main').getByRole('link', { name: 'New AI task' }).click();
   await ada.getByLabel('Product').selectOption({ label: `${product} Example holder` }); await ada.getByRole('button', { name: 'Continue' }).click();
   await ada.getByLabel('What the assistant should do').fill('Draft inputs for opening the holder'); await ada.getByLabel('Your notes').fill('Opening force about 15 N.\nNot measured yet.');
   const readable = ada.getByRole('group', { name: 'Records it may read' });
@@ -838,14 +841,14 @@ test('an AI assistant drafts design inputs in a file handoff, and a person decid
 
   // The draft changes in the meantime, so the suggestion for it is outdated.
   await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByLabel('Acceptance criterion').fill('Opened by hand'); await save(ada); await ada.goto(url);
-  await ada.getByText('Outdated').waitFor(); await ada.getByRole('link', { name: 'Suggestion 1' }).click();
+  await ada.getByText('Outdated').waitFor(); await ada.getByRole('main').getByRole('link', { name: 'Suggestion 1' }).click();
   await ada.getByRole('columnheader', { name: 'Now' }).waitFor(); expect(await ada.getByLabel('Acceptance criterion').inputValue()).toBe('Opened by hand'); await shot(ada, 'ai-suggestion-outdated');
   await ada.getByLabel('Why it still fits').fill('The criterion stays as it is'); await ada.getByRole('button', { name: 'Accept' }).click();
   await ada.getByRole('heading', { name: 'Suggestion 2 of 3' }).waitFor(); await shot(ada, 'ai-suggestion');
   await ada.getByLabel('Upper limit').fill('12'); await ada.getByLabel('I checked what the assistant stated').check(); await ada.getByRole('button', { name: 'Accept' }).click();
   await ada.getByRole('heading', { name: 'Suggestion 3 of 3' }).waitFor(); await ada.getByLabel('Reason *').fill('Nobody asked for a color'); await ada.getByRole('button', { name: 'Reject' }).click();
   await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.getByText('Accepted with changes').waitFor();
-  await ada.getByRole('link', { name: 'New task from this one' }).click(); await ada.getByLabel('Which hand size applies?').waitFor(); expect(await ada.getByRole('group', { name: 'Records it may read' }).getByLabel(need).isChecked()).toBe(true);
+  await ada.getByRole('main').getByRole('link', { name: 'New task from this one' }).click(); await ada.getByLabel('Which hand size applies?').waitFor(); expect(await ada.getByRole('group', { name: 'Records it may read' }).getByLabel(need).isChecked()).toBe(true);
 
   // The next round goes over the direct connection. The key is shown once.
   await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByLabel('I read all of this').check(); await ada.getByRole('button', { name: 'Issue task' }).click();
@@ -858,10 +861,10 @@ test('an AI assistant drafts design inputs in a file handoff, and a person decid
   await ada.reload(); await ada.getByText('Sent directly by').waitFor(); await ada.getByText('Is one hand still enough?').waitFor(); await shot(ada, 'ai-task-direct');
 
   // Approvers see the help of the assistant and what was declared by hand.
-  await ada.goto(url); await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByRole('heading', { level: 1, name: new RegExp(own) }).waitFor(); await ada.getByRole('link', { name: /suggestion 1/ }).waitFor();
+  await ada.goto(url); await ada.getByRole('table').getByRole('link', { name: own }).click(); await ada.getByRole('heading', { level: 1, name: new RegExp(own) }).waitFor(); await ada.getByRole('main').getByRole('link', { name: /suggestion 1/ }).waitFor();
   await ada.getByText('Declare AI help').click(); await ada.getByLabel('Tool *').fill('Another assistant'); await ada.getByLabel('What it helped with').fill('Spelling'); await ada.getByRole('button', { name: 'Declare' }).click();
   await ada.getByText('Another assistant: Spelling').waitFor(); await shot(ada, 'ai-help');
-  await nav(ada, 'Packages'); await ada.getByRole('link', { name: 'New package' }).click(); await ada.getByLabel('Title').fill('With AI help'); await ada.getByRole('button', { name: 'Create package' }).click();
+  await nav(ada, 'Packages'); await ada.getByRole('main').getByRole('link', { name: 'New package' }).click(); await ada.getByLabel('Title').fill('With AI help'); await ada.getByRole('button', { name: 'Create package' }).click();
   await choose(ada, 'Draft to release', own); await ada.getByRole('button', { name: 'Add draft' }).click(); await ada.getByText('AI helped with this').waitFor(); await ada.getByText('Another assistant: Spelling').waitFor();
   expect(errors).toEqual([]);
 });
@@ -871,11 +874,11 @@ test('a person assesses a change first, then an AI assistant names further recor
   const input = (text: string) => create(ada, 'Design inputs', 'design input', { 'Requirement': text }, { 'Product': `${product} Example holder` });
   const range = await input('Accepts tubes up to 8 mm.'), jaw = await input('The jaw opens 9 mm.'), label = await input('The label is white.');
   const change = await acceptedChange('Thicker tubes', 'minor'); await ada.goto(change); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/); const plan = ada.url();
-  await ada.getByRole('link', { name: 'Ask an AI assistant' }).click(); await ada.getByText('First write your own assessment').waitFor(); expect(await ada.getByRole('button', { name: 'Prepare task' }).count()).toBe(0); // AIW-5
+  await ada.getByRole('main').getByRole('link', { name: 'Ask an AI assistant' }).click(); await ada.getByText('First write your own assessment').waitFor(); expect(await ada.getByRole('button', { name: 'Prepare task' }).count()).toBe(0); // AIW-5
 
   await ada.goto(plan); await ada.getByLabel('What will change, and how').fill('Accept tubes up to 10 mm'); await ada.getByLabel('Effect on risk').fill('A thicker tube could slip');
   await choose(ada, 'Record', range); await ada.getByRole('textbox', { name: 'What will change, or why it is not affected', exact: true }).fill('Upper limit 10 mm'); await ada.getByRole('button', { name: 'Save plan' }).click(); await ada.getByLabel(`Decision for ${range}`).waitFor();
-  await ada.getByRole('link', { name: 'Ask an AI assistant' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'Ask an AI assistant' }).click();
   const readable = ada.getByRole('group', { name: 'Records it may read and name' }); await readable.getByLabel(jaw).check(); await readable.getByLabel(label).check(); expect(await readable.getByLabel(range).count()).toBe(0);
   await shot(ada, 'new-impact-task'); await ada.getByRole('button', { name: 'Prepare task' }).click();
   await ada.getByText('Upper limit 10 mm').waitFor(); await shot(ada, 'impact-task-ready');
@@ -886,10 +889,10 @@ test('a person assesses a change first, then an AI assistant names further recor
   await ada.getByLabel('Answer of the assistant').fill(JSON.stringify({ task: file.context.task, snapshotHash: file.snapshotHash, submissionKey: 'impact-test', agent: 'Example assistant', model: 'example-1', extraSources: [], openQuestions: ['Is there a drawing of the jaw?'], suggestions: [impact(jaw, 'It must open further'), impact(label, 'It may need the new size')] }));
   await ada.getByRole('button', { name: 'Check and save answer' }).click(); await ada.getByText('Is there a drawing of the jaw?').waitFor(); await shot(ada, 'impact-task-answered');
 
-  await ada.getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'Take over into the Change Plan' }).waitFor(); await shot(ada, 'impact-suggestion');
+  await ada.getByRole('main').getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'Take over into the Change Plan' }).waitFor(); await shot(ada, 'impact-suggestion');
   await ada.getByLabel('What will change, or why it is not affected').fill('It must open 11 mm'); await ada.getByRole('button', { name: 'Accept' }).click();
   await ada.getByRole('heading', { name: 'Suggestion 2 of 2' }).waitFor(); await ada.getByLabel('Decision', { exact: true }).selectOption('stays'); await ada.getByLabel('What will change, or why it is not affected').fill('It names no size'); await ada.getByRole('button', { name: 'Accept' }).click();
-  await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.goto(url); await ada.getByRole('link', { name: 'Suggestion 2' }).click(); await ada.getByRole('link', { name: 'Change Plan CP-' }).waitFor(); await shot(ada, 'impact-decided');
+  await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.goto(url); await ada.getByRole('main').getByRole('link', { name: 'Suggestion 2' }).click(); await ada.getByRole('main').getByRole('link', { name: 'Change Plan CP-' }).waitFor(); await shot(ada, 'impact-decided');
   await ada.goto(plan); expect(await ada.getByLabel(`Explanation for ${jaw}`).inputValue()).toBe('It must open 11 mm'); expect(await ada.getByLabel(`Decision for ${label}`).inputValue()).toBe('stays');
   expect(await ada.getByLabel(`Explanation for ${range}`).inputValue()).toBe('Upper limit 10 mm'); await ada.getByText('suggestion 1').waitFor(); await ada.getByText('2 of 2 decided').waitFor(); await shot(ada, 'plan-with-ai-help');
   expect(errors).toEqual([]);
@@ -906,14 +909,14 @@ test('an AI assistant looks for gaps, and a person puts the real ones on a list 
   const file = JSON.parse(readFileSync(await download.path(), 'utf8')) as { snapshotHash: string; context: { task: string; records: { id: string; hash: string }[] } };
   const gap = (target: string, text: string, other = target) => ({ kind: 'possible_gap', target, baseHash: file.context.records.find((r) => r.id === target)!.hash, content: { gap: text }, claims: [{ about: ['gap'], text: 'No link names it', source: target }, { about: ['gap'], text: 'It is about something else', source: other }], assumptions: [] });
   await ada.getByLabel('Answer of the assistant').fill(JSON.stringify({ task: file.context.task, snapshotHash: file.snapshotHash, submissionKey: 'check-test', agent: 'Example assistant', model: 'example-1', extraSources: [], openQuestions: [], suggestions: [gap(need, 'No design input covers cleaning', input), gap(input, 'It has no source')] }));
-  await ada.getByRole('button', { name: 'Check and save answer' }).click(); await ada.getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'It is a real gap' }).waitFor(); await shot(ada, 'gap-suggestion');
+  await ada.getByRole('button', { name: 'Check and save answer' }).click(); await ada.getByRole('main').getByRole('link', { name: 'Suggestion 1' }).click(); await ada.getByRole('heading', { name: 'It is a real gap' }).waitFor(); await shot(ada, 'gap-suggestion');
   await ada.getByLabel('Why it is a gap').fill('We forgot cleaning'); await ada.getByRole('button', { name: 'Put on the list' }).click();
   await ada.getByRole('heading', { name: 'Suggestion 2 of 2' }).waitFor(); await ada.getByLabel('Reason *').fill('The source follows with the first draft'); await ada.getByRole('button', { name: 'Reject' }).click();
   await ada.getByRole('heading', { name: 'Another round' }).waitFor(); await ada.getByText('Open gap').waitFor(); await shot(ada, 'check-decided');
   await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Open traceability gaps' }).getByRole('link', { name: need }).click();
   await ada.getByText('Why: We forgot cleaning').waitFor(); await ada.getByText('Mark as solved').first().click(); await shot(ada, 'gaps'); await ada.getByLabel('How it was solved').fill('Added a design input'); await ada.getByRole('button', { name: 'Mark as solved' }).click();
   await ada.getByText('Solved gaps (1)').click(); await ada.getByText('Added a design input').waitFor();
-  await ada.goto(url); await ada.getByRole('link', { name: 'New task from this one' }).click(); await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('no gap: The source follows with the first draft').waitFor(); // The solved gap would be reported again.
+  await ada.goto(url); await ada.getByRole('main').getByRole('link', { name: 'New task from this one' }).click(); await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('no gap: The source follows with the first draft').waitFor(); // The solved gap would be reported again.
   expect(await ada.getByText('We forgot cleaning').count()).toBe(0);
   expect(errors).toEqual([]);
 });
@@ -929,7 +932,7 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   const own = async (temporary: string, next: string) => { await noa.goto(`${base}/change-password`); await fill({ 'Username': 'noa', 'Current or temporary password': temporary, 'New password': next, 'New password again': next }, 'Change password'); await noa.getByText('Your password was changed').waitFor(); await fill({ 'Username': 'noa', 'Password': next }, 'Sign in'); await noa.getByRole('heading', { name: 'Overview' }).waitFor(); };
   await own(first, 'noa-own-password');
 
-  await ada.getByRole('link', { name: 'Noa Newcomer' }).click(); await ada.getByRole('heading', { name: 'Reset the password' }).waitFor();
+  await ada.getByRole('main').getByRole('link', { name: 'Noa Newcomer' }).click(); await ada.getByRole('heading', { name: 'Reset the password' }).waitFor();
   await ada.getByLabel('Reason').first().fill('Forgot it, asked in person'); await ada.getByRole('button', { name: 'Reset password' }).click(); const second = await given(); expect(second).not.toBe(first); await shot(ada, 'account');
   await noa.reload(); await noa.getByRole('heading', { name: 'Medical Device QMS' }).waitFor(); await own(second, 'noa-next-password');
 
@@ -939,7 +942,7 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   await ada.reload(); expect(await ada.locator('tbody td:nth-child(3)').allInnerTexts()).toEqual(['Own password set', 'Reactivated', 'Deactivated', 'Own password set', 'Password reset', 'Own password set', 'Account created']); await ada.getByRole('cell', { name: 'Left the company' }).waitFor(); await noa.context().close();
 
   await nav(ada, 'Accounts'); await ada.getByLabel('Full name').fill('noa newcomer'); await ada.getByLabel('Username').fill('noa2'); await ada.getByRole('button', { name: 'Create account' }).click(); await ada.getByText('already has an account').waitFor();
-  await ada.getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
+  await ada.getByRole('main').getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -982,7 +985,7 @@ test('existing records are imported from Excel, and approvers see where each one
     await ada.getByRole('button', { name: 'Preview' }).click();
   };
   await nav(ada, 'Import');
-  const [template] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('link', { name: 'Download template' }).click()]);
+  const [template] = await Promise.all([ada.waitForEvent('download'), ada.getByRole('main').getByRole('link', { name: 'Download template' }).click()]);
   expect(template.suggestedFilename()).toBe('qms-import-template.xlsx');
   await ada.getByLabel('Eva Engineer').check();
   await send(await importFile({ ...holder('Old FMEA'), 'Hazards': [] })); // An FMEA is named by its number, and the hazard is missing.
@@ -1017,7 +1020,7 @@ test('existing records are imported from Excel, and approvers see where each one
   await ada.getByRole('cell', { name: 'REQ-7' }).waitFor();
 
   await nav(ada, 'Packages');
-  await ada.getByRole('link', { name: 'New package' }).click();
+  await ada.getByRole('main').getByRole('link', { name: 'New package' }).click();
   await ada.getByLabel('Title').fill('Old records');
   await ada.getByRole('button', { name: 'Create package' }).click();
   await ada.getByText('Add all drafts of an import').click();

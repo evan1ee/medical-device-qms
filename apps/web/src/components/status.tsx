@@ -9,6 +9,12 @@ export function StatusBadge({ code, tone = tones[code] ?? 'neutral', children }:
   return <span className={`badge ${code} tone-${tone}`}><Icon name={icons[tone]} />{children}</span>;
 }
 
+/** The state of a listed record as an icon in its colour. The words stand beside it. */
+export function StatusTile({ code }: { code: string }) {
+  const tone = tones[code] ?? 'neutral';
+  return <span className={`tile tone-${tone}`}><Icon name={icons[tone]} /></span>;
+}
+
 /** A due or expiry date. A finished task is never late. */
 export function DeadlineIndicator({ on, done }: { on: string; done?: boolean }) {
   if (done || !on) return <>due {on}</>;

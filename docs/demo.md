@@ -22,7 +22,7 @@ Use a separate browser profile for each person, so that all three stay signed in
 
 ## Part 1: the agent prepares a change
 
-1. **Ada** opens **Assignments**, then **New assignment**. Choose the product and write what should be done:
+1. **Ada** opens **AI** in the bar on the left, then **Assignments** and **New assignment**. Choose the product and write what should be done:
    > Change Part A's drawing tolerance from ±0.10 mm to ±0.05 mm. Reason: the tube slipped in a trial with a prototype. There is no NCR.
 
    As the first assessment, write:

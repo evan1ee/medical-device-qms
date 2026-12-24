@@ -7,6 +7,11 @@ export function Crumbs({ trail }: { trail: [href: string, name: string][] }) {
   return <nav className="crumbs" aria-label="Breadcrumb"><ol>{trail.map(([href, name]) => <li key={href}><Link href={href}>{name}</Link></li>)}</ol></nav>;
 }
 
+/** What is read on the left, what can be done about it on the right. Without room, or with nothing to do, it is one column. */
+export function Split({ children, side }: { children: ReactNode; side: ReactNode }) {
+  return <div className="split"><div className="columns"><div>{children}</div><div className="side">{side}</div></div></div>;
+}
+
 export type Step = { name: string; state: 'done' | 'current' | 'todo' | 'stopped' };
 const said = { done: 'done', current: 'current step', todo: 'not reached', stopped: 'stopped here' };
 /** Where a record stands on its way. It shows the state the API reports and offers no action. */

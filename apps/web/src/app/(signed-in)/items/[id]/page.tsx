@@ -13,7 +13,7 @@ import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/ki
 import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Content, EvidenceLink, History, ItemChange, Link as TraceLink, Listed, OldRating, Outline, Person, RequestSummary, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
-import { AuditTrail, Crumbs } from '../../../../components/page.tsx';
+import { AuditTrail, Crumbs, Split } from '../../../../components/page.tsx';
 import { RiskBadge, StatusBadge, factRows } from '../../../../components/status.tsx';
 
 /** The two belong together: the PDF cannot contain signatures that were given after it was made. */
@@ -68,101 +68,97 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       </div>
       <p className="jump"><a href="#history">History and audit trail</a></p>
 
-      {open && (
-        <section>
-          <h2>Revision {open.label} <Badge code={open.status} /></h2>
-          {change.holder && <p>For <Link href={`/changes/${change.holder.id}`}>{change.holder.key} {change.holder.title}</Link></p>}
-          {draft && released && !change.holder && !item.heldByPackageId && <div className="error"><p>No change holds this draft any more. Discard it, or take it over with its content.</p>{forChange('Take over this draft')}</div>}
-          <SourceView source={open.source} />
-          {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
-          {draft && kind ? (
-            // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
-            <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ recordKind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
-          ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
-          {draft && draft.facts.length > 0 && <dl className="after">{factRows(draft.facts)}</dl>}
-          {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" danger hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
-        </section>
-      )}
-      {released && (
-        <section>
-          <h2>Revision {released.label} <Badge code="released" />{expired && <> <StatusBadge code="expired">Expired</StatusBadge></>}{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
-          <SourceView source={released.source} />
-          <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
-          {change.effectivity && <><h3 className="after">From when it applies, set by <Link href={`/changes/${change.effectivity.changeRequestId}/release`}>{change.effectivity.changeRequestRef}</Link></h3><dl><EffectivityRows of={change.effectivity} /></dl></>}
-          {!open && !item.heldByPackageId && <div className="after">{forChange('Start a new revision')}</div>}
-        </section>
-      )}
-
-      {[open, released].filter((r) => r !== undefined).map((r) => <AiHelp key={r.id} itemId={item.id} revision={r} />)}
-      {released && updates && <DocumentUpdates revisionId={released.id} label={released.label} updates={updates} people={people!} draft={open?.label} />}
-      {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2>
-        {r!.status === 'draft' ? <p><a href={`/pdfs/drafts/${r!.id}`} target="_blank">Open as PDF, marked as draft</a></p> : r!.status === 'in_review' ? <p>Its PDF waits for signatures. Open it from <Link href={`/packages/${outlines.get(r!.id)!.frozen!.packageId}`}>its package</Link>.</p> : <ReleasedPdf revisionId={r!.id} />}
-        <DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}
-
-      {lines.length > 0 && (
-        <section className="scroll">
-          <h2>Lines</h2>
-          <table><thead><tr><th>Number</th><th>Function or step</th><th>Hazardous situation</th><th>Harm</th><th>Initial risk</th><th>Residual risk</th></tr></thead>
-            <tbody>{lines.map((l) => { const r = (l.open ?? l.released)!, quality = r.content.classification === 'quality_only'; return <tr key={l.item.id}><td><Link href={`/items/${l.item.id}`}>{l.item.key}</Link></td><td>{String(r.content.functionOrStep)}</td><td>{String(r.content.hazardousSituation)}</td><td>{String(r.content.harm)}</td><td>{quality ? '–' : verdict(r.facts, 'Initial risk')}</td><td>{quality ? 'Quality only' : verdict(r.facts, 'Residual risk')}</td></tr>; })}</tbody></table>
-        </section>
-      )}
-
-      {draft && item.type === 'risk.evaluation' && (
-        <section>
-          <h2>Consider all risks</h2>
-          <p>Read every hazard, safety line and conclusion first. This records that you considered them as they are now. If one changes later, this evaluation needs a check.</p>
-          <ActionForm action={considerRisks} submit="I have considered all current risks" quiet hidden={{ revisionId: draft.id }}><Reason id="consideration" name="rationale" text="How you considered them" /></ActionForm>
-        </section>
-      )}
-      {kind?.evidence && [open, released].filter((r) => r !== undefined).map((r) => <EvidenceLinks key={r.id} revision={r} links={evidence.filter((l) => l.dependentRevisionId === r.id)} tests={tests} />)}
-
-      {[open, released].filter((r) => r !== undefined).filter((r) => targets.length > 0 || linksOf(r.id).length > 0).map((r) => (
-        <section key={r.id}>
-          <h2>Links of revision {r.label}</h2>
-          {linksOf(r.id).length === 0 && <p className="soft">None linked.</p>}
-          {linksOf(r.id).map((l) => (
-            <div key={l.id} className="field">
-              <span>{label(l.type)} <Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</span>
-              {r.status !== 'in_review' && (
-                <details open={l.state === 'suspect'}>
-                  <summary>Check this link</summary>
-                  <p className="soft">Read {l.upstreamKey} first. Then record why {item.key} is right for it, or change {item.key}.</p>
-                  <ActionForm action={assessLink} submit="Confirm link" quiet hidden={{ linkId: l.id }}>
-                    <div className="field"><label htmlFor={`upstream-${l.id}`}>Checked against</label><select id={`upstream-${l.id}`} name="upstream">
-                      {l.upstreamOpen && <option value={`${l.upstreamOpen.revisionId}|${l.upstreamOpen.hash}`}>The open draft</option>}
-                      {l.upstreamReleased && <option value={`${l.upstreamReleased.revisionId}|${l.upstreamReleased.hash}`}>The released revision</option>}
+      <Split side={<>
+          {[open, released].filter((r) => r !== undefined).filter((r) => targets.length > 0 || linksOf(r.id).length > 0).map((r) => (
+            <section key={r.id}>
+              <h2>Links of revision {r.label}</h2>
+              {linksOf(r.id).length === 0 && <p className="soft">None linked.</p>}
+              {linksOf(r.id).map((l) => (
+                <div key={l.id} className="field">
+                  <span>{label(l.type)} <Link href={`/items/${l.upstreamItemId}`}>{l.upstreamKey}</Link> <Badge code={l.state} /> {l.rationale}</span>
+                  {r.status !== 'in_review' && (
+                    <details open={l.state === 'suspect'}>
+                      <summary>Check this link</summary>
+                      <p className="soft">Read {l.upstreamKey} first. Then record why {item.key} is right for it, or change {item.key}.</p>
+                      <ActionForm action={assessLink} submit="Confirm link" quiet hidden={{ linkId: l.id }}>
+                        <div className="field"><label htmlFor={`upstream-${l.id}`}>Checked against</label><select id={`upstream-${l.id}`} name="upstream">
+                          {l.upstreamOpen && <option value={`${l.upstreamOpen.revisionId}|${l.upstreamOpen.hash}`}>The open draft</option>}
+                          {l.upstreamReleased && <option value={`${l.upstreamReleased.revisionId}|${l.upstreamReleased.hash}`}>The released revision</option>}
+                        </select></div>
+                        <Reason id={`rationale-${l.id}`} name="rationale" text="Why it is right" />
+                      </ActionForm>
+                    </details>
+                  )}
+                  {r.status === 'draft' && <details><summary>Remove this link</summary><ActionForm action={removeLink} submit="Remove link" danger hidden={{ linkId: l.id }}><Reason id={`remove-${l.id}`} /></ActionForm></details>}
+                </div>
+              ))}
+              {r === draft && targets.length > 0 && (
+                <details open={linksOf(r.id).length === 0}>
+                  <summary>Add a link</summary>
+                  <ActionForm action={addLink} submit="Add link" hidden={{ revisionId: r.id }}>
+                    <div className="field"><label htmlFor="upstream">Link to</label><select id="upstream" name="upstream" required>
+                      <option value="">Choose…</option>
+                      {targets.map((t, i) => <optgroup key={t.to} label={t.label}>{candidates[i]!.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${t.type}|${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {titleOf(kindBySlug(t.to), u.content).slice(0, 80)}</option>] : [])))}</optgroup>)}
                     </select></div>
-                    <Reason id={`rationale-${l.id}`} name="rationale" text="Why it is right" />
+                    <Reason id="link-rationale" name="rationale" text="Why it is right" />
                   </ActionForm>
                 </details>
               )}
-              {r.status === 'draft' && <details><summary>Remove this link</summary><ActionForm action={removeLink} submit="Remove link" danger hidden={{ linkId: l.id }}><Reason id={`remove-${l.id}`} /></ActionForm></details>}
-            </div>
+            </section>
           ))}
-          {r === draft && targets.length > 0 && (
-            <details open={linksOf(r.id).length === 0}>
-              <summary>Add a link</summary>
-              <ActionForm action={addLink} submit="Add link" hidden={{ revisionId: r.id }}>
-                <div className="field"><label htmlFor="upstream">Link to</label><select id="upstream" name="upstream" required>
-                  <option value="">Choose…</option>
-                  {targets.map((t, i) => <optgroup key={t.to} label={t.label}>{candidates[i]!.flatMap((c) => [c.released, c.open].flatMap((u) => (u ? [<option key={u.id} value={`${t.type}|${u.id}|${u.contentHash}`}>{c.item.key} {u.label} ({label(u.status).toLowerCase()}): {titleOf(kindBySlug(t.to), u.content).slice(0, 80)}</option>] : [])))}</optgroup>)}
-                </select></div>
-                <Reason id="link-rationale" name="rationale" text="Why it is right" />
-              </ActionForm>
-            </details>
-          )}
+          {links.downstream.length > 0 && <section><h2>Used by</h2><ul>{links.downstream.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> <Badge code={l.state} /></li>)}</ul></section>}
+      </>}>
+        {open && (
+          <section>
+            <h2>Revision {open.label} <Badge code={open.status} /></h2>
+            {change.holder && <p>For <Link href={`/changes/${change.holder.id}`}>{change.holder.key} {change.holder.title}</Link></p>}
+            {draft && released && !change.holder && !item.heldByPackageId && <div className="error"><p>No change holds this draft any more. Discard it, or take it over with its content.</p>{forChange('Take over this draft')}</div>}
+            <SourceView source={open.source} />
+            {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
+            {draft && kind ? (
+              // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
+              <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ recordKind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
+            ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}
+            {draft && draft.facts.length > 0 && <dl className="after">{factRows(draft.facts)}</dl>}
+            {draft && !item.heldByPackageId && <details><summary>Discard this draft</summary><ActionForm action={discard} submit="Discard draft" danger hidden={{ revisionId: draft.id }}><Reason id="discard-reason" /></ActionForm></details>}
+          </section>
+        )}
+        {released && (
+          <section>
+            <h2>Revision {released.label} <Badge code="released" />{expired && <> <StatusBadge code="expired">Expired</StatusBadge></>}{updates?.outdated && <> <Badge code="outdated" /></>}</h2>
+            <SourceView source={released.source} />
+            <ContentView type={item.type} content={released.content} facts={released.facts} names={names} />
+            {change.effectivity && <><h3 className="after">From when it applies, set by <Link href={`/changes/${change.effectivity.changeRequestId}/release`}>{change.effectivity.changeRequestRef}</Link></h3><dl><EffectivityRows of={change.effectivity} /></dl></>}
+            {!open && !item.heldByPackageId && <div className="after">{forChange('Start a new revision')}</div>}
+          </section>
+        )}
+        {[open, released].filter((r) => r !== undefined).map((r) => <AiHelp key={r.id} itemId={item.id} revision={r} />)}
+        {released && updates && <DocumentUpdates revisionId={released.id} label={released.label} updates={updates} people={people!} draft={open?.label} />}
+        {[open, released].filter((r) => r !== undefined && outlines.has(r.id)).map((r) => <section key={r!.id}><h2>How revision {r!.label} reads</h2>
+          {r!.status === 'draft' ? <p><a href={`/pdfs/drafts/${r!.id}`} target="_blank">Open as PDF, marked as draft</a></p> : r!.status === 'in_review' ? <p>Its PDF waits for signatures. Open it from <Link href={`/packages/${outlines.get(r!.id)!.frozen!.packageId}`}>its package</Link>.</p> : <ReleasedPdf revisionId={r!.id} />}
+          <DocumentView outline={outlines.get(r!.id)!} title={String(r!.content.title)} /></section>)}
+        {lines.length > 0 && (
+          <section className="scroll">
+            <h2>Lines</h2>
+            <table><thead><tr><th>Number</th><th>Function or step</th><th>Hazardous situation</th><th>Harm</th><th>Initial risk</th><th>Residual risk</th></tr></thead>
+              <tbody>{lines.map((l) => { const r = (l.open ?? l.released)!, quality = r.content.classification === 'quality_only'; return <tr key={l.item.id}><td><Link href={`/items/${l.item.id}`}>{l.item.key}</Link></td><td>{String(r.content.functionOrStep)}</td><td>{String(r.content.hazardousSituation)}</td><td>{String(r.content.harm)}</td><td>{quality ? '–' : verdict(r.facts, 'Initial risk')}</td><td>{quality ? 'Quality only' : verdict(r.facts, 'Residual risk')}</td></tr>; })}</tbody></table>
+          </section>
+        )}
+        {draft && item.type === 'risk.evaluation' && (
+          <section>
+            <h2>Consider all risks</h2>
+            <p>Read every hazard, safety line and conclusion first. This records that you considered them as they are now. If one changes later, this evaluation needs a check.</p>
+            <ActionForm action={considerRisks} submit="I have considered all current risks" quiet hidden={{ revisionId: draft.id }}><Reason id="consideration" name="rationale" text="How you considered them" /></ActionForm>
+          </section>
+        )}
+        {kind?.evidence && [open, released].filter((r) => r !== undefined).map((r) => <EvidenceLinks key={r.id} revision={r} links={evidence.filter((l) => l.dependentRevisionId === r.id)} tests={tests} />)}
+        <PersonalData itemId={item.id} />
+        <section id="history">
+          <h2>History</h2>
+          {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} />{item.type === 'documents.document' && r.releasedAt && <ReleasedPdf revisionId={r.id} />}<ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
+          <AuditTrail entries={audit} />
         </section>
-      ))}
-
-      {links.downstream.length > 0 && <section><h2>Used by</h2><ul>{links.downstream.map((l) => <li key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> <Badge code={l.state} /></li>)}</ul></section>}
-
-      <PersonalData itemId={item.id} />
-
-      <section id="history">
-        <h2>History</h2>
-        {revisions.filter((r) => r !== open && r !== released).map((r) => <details key={r.id}><summary>Revision {r.label}: {label(r.status).toLowerCase()}</summary><SourceView source={r.source} />{item.type === 'documents.document' && r.releasedAt && <ReleasedPdf revisionId={r.id} />}<ContentView type={item.type} content={r.content} facts={r.facts} names={names} /></details>)}
-        <AuditTrail entries={audit} />
-      </section>
+      </Split>
     </>
   );
 }
