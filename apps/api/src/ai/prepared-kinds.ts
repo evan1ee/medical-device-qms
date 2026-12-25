@@ -1,7 +1,10 @@
 import type { Fields, PreparedKind } from '@qms/ai-work';
-import { ensure, found, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
+import { parseText, placesOf, TextError, type Document } from '@qms/documents';
+import { DomainError, ensure, found, revisionLabel, type Content, type ControlledContent, type Db, type Tx } from '@qms/kernel';
+import { controlTypes, fmeaTypes, triggerTypes, type ControlType, type FmeaType, type TriggerType } from '@qms/risk';
+import { typeName } from '../audit-package/labels.ts';
 import type { Services } from '../services.ts';
-import { currentFor, lineText } from './library.ts';
+import { currentFor, documentToFields, lineText, SECTION_PREFIX, traceLinkAllowed, traceRelations, type TraceRelation } from './library.ts';
 
 type At = { changeRequestId: string | null; productItemId: string; targetItemId: string | null };
 const text = (c: Fields, field: string) => (c[field] ?? '').trim();
@@ -21,13 +24,18 @@ export function preparedKinds(s: Services): PreparedKind[] {
     const r = await changes.view(db, changeRequestId);
     return r.status !== 'accepted' ? `${r.key} must first be accepted at triage` : r.released ? `${r.key} was already released` : null;
   };
+  const waitingFor = async (db: Db, changeRequestId: string | null, changesReleased: boolean): Promise<string | null> => {
+    if (changeRequestId) return waiting(db, changeRequestId);
+    return changesReleased ? 'there is no Change Request yet, so a released record cannot be changed (CHG-1)' : null;
+  };
 
   const record = <C extends Content>(kind: string, name: string, content: ControlledContent<C>, toFields: (db: Db, c: C) => Promise<Fields>, toContent: (db: Db, f: Fields, at: At, before: C | undefined) => Promise<C>): PreparedKind => ({
     kind, name,
     async look(db, at) {
-      let blocked = await waiting(db, at.changeRequestId), now: Fields | undefined;
+      const released = at.targetItemId ? await items.released(db, at.targetItemId) : undefined;
+      let blocked = await waitingFor(db, at.changeRequestId, Boolean(released)), now: Fields | undefined;
       if (at.targetItemId) {
-        const item = await items.item(db, at.targetItemId), open = await items.open(db, item.id), released = await items.released(db, item.id), current = await currentFor(s, db, item.id, at.changeRequestId), holder = await changes.holderOf(db, item.id);
+        const item = await items.item(db, at.targetItemId), open = await items.open(db, item.id), current = await currentFor(s, db, item.id, at.changeRequestId), holder = await changes.holderOf(db, item.id);
         ensure(item.type === content.type, `${item.key} is not a ${name.toLowerCase()}`);
         now = current && (await toFields(db, await content.load(db, current.id)));
         if (!current) blocked ??= `${item.key} was withdrawn`;
@@ -51,6 +59,82 @@ export function preparedKinds(s: Services): PreparedKind[] {
     });
 
   return [
+    record('user_need', 'User need', design.userNeeds, async (_db, { productItemId: _, ...n }) => n, async (_db, f, at, before) => {
+      ensure(text(f, 'statement'), 'the statement is missing');
+      return { productItemId: before?.productItemId ?? at.productItemId, statement: text(f, 'statement'), source: text(f, 'source') };
+    }),
+    record('part', 'Part', product.parts, async (_db, { productItemId: _, ...p }) => p, async (_db, f, at, before) => {
+      ensure(text(f, 'partNumber'), 'the part number is missing');
+      ensure(text(f, 'name'), 'the name is missing');
+      return { productItemId: before?.productItemId ?? at.productItemId, partNumber: text(f, 'partNumber'), name: text(f, 'name') };
+    }),
+    record('hazard', 'Hazard', s.risk.hazards, async (_db, h) => ({ name: h.name, description: h.description }), async (_db, f, at, before) => {
+      ensure(text(f, 'name'), 'the name is missing');
+      return {
+        productItemId: before?.productItemId ?? at.productItemId,
+        name: text(f, 'name'),
+        description: text(f, 'description'),
+        applicability: before?.applicability ?? 'applies',
+        rationale: before?.rationale ?? '',
+      };
+    }),
+    record('fmea', 'FMEA', s.risk.fmeas, async (_db, { productItemId: _, ...m }) => m, async (_db, f, at, before) => {
+      const type = text(f, 'type') as FmeaType;
+      ensure(text(f, 'name'), 'the name is missing');
+      ensure(fmeaTypes.includes(type), 'choose design, process or use for the FMEA type');
+      return { productItemId: before?.productItemId ?? at.productItemId, name: text(f, 'name'), type, scope: text(f, 'scope') };
+    }),
+    record('fmea_line', 'FMEA line', s.risk.lines,
+      async (db, l) => ({
+        fmea: (await keyOf(db, l.fmeaItemId))!,
+        hazard: await keyOf(db, l.hazardItemId),
+        functionOrStep: l.functionOrStep,
+        triggerType: l.triggerType,
+        trigger: l.trigger,
+        cause: l.cause,
+        hazardousSituation: l.hazardousSituation,
+        harm: l.harm,
+      }),
+      async (db, f, _at, before) => {
+        const triggerType = text(f, 'triggerType') as TriggerType;
+        ensure(text(f, 'functionOrStep'), 'the function or step is missing');
+        ensure(triggerTypes.includes(triggerType), 'choose failure, use_error or normal_use for the trigger type');
+        const fmeaItemId = await itemOf(db, text(f, 'fmea'), 'risk.fmea', 'FMEA');
+        const hazardItemId = text(f, 'hazard') ? await itemOf(db, text(f, 'hazard'), 'risk.hazard', 'hazard') : null;
+        return {
+          fmeaItemId,
+          hazardItemId,
+          functionOrStep: text(f, 'functionOrStep'),
+          triggerType,
+          trigger: text(f, 'trigger'),
+          cause: text(f, 'cause'),
+          hazardousSituation: text(f, 'hazardousSituation'),
+          harm: text(f, 'harm'),
+          classification: before?.classification ?? 'safety',
+          classificationRationale: before?.classificationRationale ?? '',
+          initialSeverity: before?.initialSeverity ?? null,
+          initialSituation: before?.initialSituation ?? null,
+          initialHarm: before?.initialHarm ?? null,
+          residualSeverity: before?.residualSeverity ?? null,
+          residualSituation: before?.residualSituation ?? null,
+          residualHarm: before?.residualHarm ?? null,
+          furtherReduction: before?.furtherReduction ?? '',
+          benefitRisk: before?.benefitRisk ?? '',
+        };
+      },
+    ),
+    record('risk_control', 'Risk control', s.risk.controls, async (_db, c) => ({ description: c.description, type: c.type, newHazardsAssessment: c.newHazardsAssessment }), async (_db, f, at, before) => {
+      const type = text(f, 'type') as ControlType;
+      ensure(text(f, 'description'), 'the description is missing');
+      ensure(controlTypes.includes(type), 'choose design, protective or information for the control type');
+      return {
+        productItemId: before?.productItemId ?? at.productItemId,
+        description: text(f, 'description'),
+        type,
+        newHazards: before?.newHazards ?? '',
+        newHazardsAssessment: text(f, 'newHazardsAssessment'),
+      };
+    }),
     record('design_input', 'Design input', design.inputs, async (_db, { productItemId: _, ...f }) => f, async (_db, f, at, before) => {
       const limit = (n: string) => { const v = text(f, n); ensure(!v || /^-?\d{1,12}(\.\d{1,9})?$/.test(v), 'write a limit as a number such as 25.5'); return v || null; }; ensure(text(f, 'statement'), 'the statement is missing');
       return { productItemId: before?.productItemId ?? at.productItemId, statement: text(f, 'statement'), otherSource: text(f, 'otherSource'), acceptanceCriterion: text(f, 'acceptanceCriterion'), lowerLimit: limit('lowerLimit'), upperLimit: limit('upperLimit'), unit: text(f, 'unit') };
@@ -98,12 +182,102 @@ export function preparedKinds(s: Services): PreparedKind[] {
     },
     {
       kind: 'design_review', name: 'Design review package',
-      async look(db, at) { return { now: undefined, blocked: await waiting(db, at.changeRequestId) }; },
+      async look(db, at) { return { now: undefined, blocked: at.changeRequestId ? await waiting(db, at.changeRequestId) : null }; },
       async write(tx: Tx, at, f) {
         const reviewedRevisionIds = []; ensure(text(f, 'title'), 'the title is missing');
         for (const key of text(f, 'records').split(/[\s,]+/).filter(Boolean)) { ensure(isKey(key), `"${key}" is not a record number`); const item = await items.byKey(tx.db, key); reviewedRevisionIds.push(found(await currentFor(s, tx.db, item.id, at.changeRequestId), key).id); }
         const { recordId } = await s.reviews.create(tx, { productItemId: at.productItemId, title: text(f, 'title'), heldOn: null, scope: [text(f, 'scope'), text(f, 'questions') && `Questions for the review:\n${text(f, 'questions')}`].filter(Boolean).join('\n\n'), participants: [], guests: '', decisions: '', actions: [], fileIds: [], reviewedRevisionIds });
         return { itemId: null, revisionId: null, recordId };
+      },
+    },
+    {
+      kind: 'document', name: 'Document',
+      async look(db, at) {
+        const released = at.targetItemId ? await items.released(db, at.targetItemId) : undefined;
+        let blocked = await waitingFor(db, at.changeRequestId, Boolean(released)), now: Fields | undefined;
+        if (at.targetItemId) {
+          const item = await items.item(db, at.targetItemId), open = await items.open(db, item.id), current = await currentFor(s, db, item.id, at.changeRequestId), holder = await changes.holderOf(db, item.id);
+          ensure(item.type === s.documents.documents.type, `${item.key} is not a document`);
+          if (current) {
+            const doc = await s.documents.documents.load(db, current.id);
+            const tplRev = await items.revision(db, doc.templateRevisionId);
+            const tplItem = await items.item(db, tplRev.itemId);
+            const tpl = await s.documents.templates.load(db, doc.templateRevisionId);
+            now = await documentToFields(db, doc, tplItem, tplRev, tpl);
+          }
+          if (!current) blocked ??= `${item.key} was withdrawn`;
+          else if (released && open && holder?.id !== at.changeRequestId) blocked ??= `${item.key} already has a draft${holder ? ` for ${holder.key}` : ''}`;
+          else if (current.status === 'in_review') blocked ??= `${item.key} is in review`;
+        }
+        return { now, blocked };
+      },
+      async write(tx, at, fields, reason) {
+        const title = text(fields, 'title'), existingNumber = text(fields, 'existingNumber'), templateKey = text(fields, 'template'), templateRevLabel = text(fields, 'templateRevision');
+        ensure(title, 'the title is missing');
+        ensure(isKey(templateKey), `"${templateKey}" is not the number of a template`);
+        const tplItem = await items.byKey(tx.db, templateKey);
+        ensure(tplItem.type === s.documents.templates.type, `${templateKey} is not a template`);
+        const pictureFiles = (await s.files.list(tx.db)).filter((f) => f.kind === 'other').map((f) => ({ id: f.id, key: f.key }));
+        const parse = (label: string, raw: string) => {
+          try { return parseText(raw, pictureFiles); } catch (e) {
+            if (e instanceof TextError) throw new DomainError(`${label}: ${e.message}`);
+            throw e;
+          }
+        };
+        if (!at.targetItemId) {
+          const newest = await items.released(tx.db, tplItem.id);
+          ensure(newest && revisionLabel(newest.number) === templateRevLabel, `${tplItem.key} revision ${templateRevLabel} is not the released revision in force`, 'DOC-3');
+          const tpl = await s.documents.templates.load(tx.db, newest.id), places = placesOf(tpl), texts = [];
+          for (const [field, value] of Object.entries(fields)) {
+            if (!field.startsWith(SECTION_PREFIX)) continue;
+            const label = field.slice(SECTION_PREFIX.length), place = places.find((p) => p.label === label);
+            ensure(place, `the template ${tplItem.key} has no place for "${label}"`);
+            texts.push({ blockId: place.id, content: parse(label, value ?? '') });
+          }
+          const created = await s.documents.createIn(tx, { productItemId: at.productItemId, templateRevisionId: newest.id, title, existingNumber, texts });
+          return { itemId: created.itemId, revisionId: created.revisionId, recordId: null };
+        }
+        const itemId = at.targetItemId, now = found(await currentFor(s, tx.db, itemId, at.changeRequestId), 'document');
+        const revisionId = now.status === 'released' ? await changes.openDraft(tx, at.changeRequestId!, itemId) : now.id;
+        const draft = await items.revision(tx.db, revisionId), before = await s.documents.documents.load(tx.db, revisionId) as Document;
+        const beforeTplRev = await items.revision(tx.db, before.templateRevisionId);
+        ensure(beforeTplRev.itemId === tplItem.id, `this document uses a different template, not ${tplItem.key}`);
+        let targetTplRevId = before.templateRevisionId;
+        if (templateRevLabel !== revisionLabel(beforeTplRev.number)) {
+          const newest = await items.released(tx.db, tplItem.id);
+          ensure(newest && revisionLabel(newest.number) === templateRevLabel, `${tplItem.key} revision ${templateRevLabel} is not the released revision in force`, 'DOC-3');
+          targetTplRevId = newest.id;
+        }
+        const targetTpl = await s.documents.templates.load(tx.db, targetTplRevId), places = placesOf(targetTpl), texts = [];
+        for (const [field, value] of Object.entries(fields)) {
+          if (!field.startsWith(SECTION_PREFIX)) continue;
+          const label = field.slice(SECTION_PREFIX.length);
+          const blockId = places.find((p) => p.label === label)?.id ?? before.texts.find((t) => t.label === label)?.blockId;
+          ensure(blockId, `there is no place for "${label}" in ${tplItem.key}`);
+          texts.push({ blockId, content: parse(label, value ?? '') });
+        }
+        await s.documents.editIn(tx, revisionId, { productItemId: before.productItemId, templateRevisionId: targetTplRevId, title, existingNumber, texts }, draft.contentHash, reason);
+        return { itemId, revisionId, recordId: null };
+      },
+    },
+    {
+      kind: 'trace_link', name: 'Trace link',
+      async look(db, at) { return { now: undefined, blocked: at.changeRequestId ? await waiting(db, at.changeRequestId) : null }; },
+      async write(tx, at, fields) {
+        const fromKey = text(fields, 'from'), relation = text(fields, 'relation') as TraceRelation, toKey = text(fields, 'to'), rationale = text(fields, 'rationale');
+        ensure(isKey(fromKey), `"${fromKey}" is not a record number`);
+        ensure(isKey(toKey), `"${toKey}" is not a record number`);
+        ensure(traceRelations.includes(relation), `unknown link relation "${relation}"`);
+        ensure(rationale, 'a rationale is required', 'TRC-3');
+        const fromItem = await items.byKey(tx.db, fromKey), toItem = await items.byKey(tx.db, toKey);
+        ensure(traceLinkAllowed(fromItem.type, relation, toItem.type), `${typeName(fromItem.type)} cannot have a "${relation}" link to ${typeName(toItem.type)}`);
+        const fromDraft = await items.open(tx.db, fromItem.id);
+        ensure(fromDraft?.status === 'draft', `${fromItem.key} must have an open draft before this link can be added; accept or open its draft first`);
+        const toCurrent = found(await currentFor(s, tx.db, toItem.id, at.changeRequestId), toItem.key);
+        const existing = await s.trace.links(tx.db, { dependentRevisionIds: [fromDraft.id] });
+        ensure(!existing.some((l) => l.type === relation && l.upstreamItemId === toItem.id), `${fromItem.key} already has a "${relation}" link to ${toItem.key}`, 'TRC-3');
+        await s.trace.link(tx, { type: relation, dependentRevisionId: fromDraft.id, upstreamRevisionId: toCurrent.id, upstreamHash: toCurrent.contentHash, rationale });
+        return { itemId: fromItem.id, revisionId: fromDraft.id, recordId: null };
       },
     },
   ];

@@ -83,19 +83,27 @@ export class Documents {
   /** Takes the actor instead of a transaction, because pictures are read from file storage before one starts. */
   async create(actor: Actor, input: DocumentInput) {
     await this.#checkPictures(allPictures(input));
-    return this.#uow.run(actor, async (tx) => {
-      ensure((await this.#templateOf(tx.db, input.templateRevisionId)).newest?.id === input.templateRevisionId, 'a new document needs the released revision of a template');
-      return this.documents.create(tx, await this.#content(tx.db, input, []));
-    });
+    return this.#uow.run(actor, (tx) => this.createIn(tx, input, true));
   }
   async edit(actor: Actor, revisionId: string, input: DocumentInput, basedOn: string, reason?: string): Promise<void> {
     const known = new Set(allPictures(await this.#uow.read((db) => this.documents.load(db, revisionId))));
     await this.#checkPictures(allPictures(input).filter((id) => !known.has(id))); // A stored file never changes, so one check is enough.
-    await this.#uow.run(actor, async (tx) => {
-      const before = await this.documents.load(tx.db, revisionId);
-      if (input.templateRevisionId !== before.templateRevisionId) ensure((await this.#templateOf(tx.db, before.templateRevisionId)).newest?.id === input.templateRevisionId, 'a document stays with its template and can only take over its released revision');
-      await this.documents.edit(tx, revisionId, await this.#content(tx.db, input, before.texts), basedOn, reason);
-    });
+    await this.#uow.run(actor, (tx) => this.editIn(tx, revisionId, input, basedOn, reason, true));
+  }
+  /** Transactional variant used when accepting prepared documents; checks pictures unless already checked before the transaction. */
+  async createIn(tx: Tx, input: DocumentInput, picturesChecked = false) {
+    if (!picturesChecked) await this.#checkPictures(allPictures(input));
+    ensure((await this.#templateOf(tx.db, input.templateRevisionId)).newest?.id === input.templateRevisionId, 'a new document needs the released revision of a template');
+    return this.documents.create(tx, await this.#content(tx.db, input, []));
+  }
+  async editIn(tx: Tx, revisionId: string, input: DocumentInput, basedOn: string, reason?: string, picturesChecked = false): Promise<void> {
+    const before = await this.documents.load(tx.db, revisionId);
+    if (!picturesChecked) {
+      const known = new Set(allPictures(before));
+      await this.#checkPictures(allPictures(input).filter((id) => !known.has(id)));
+    }
+    if (input.templateRevisionId !== before.templateRevisionId) ensure((await this.#templateOf(tx.db, before.templateRevisionId)).newest?.id === input.templateRevisionId, 'a document stays with its template and can only take over its released revision');
+    await this.documents.edit(tx, revisionId, await this.#content(tx.db, input, before.texts), basedOn, reason);
   }
 
   /** One revision as it reads, with its places for text and a newer revision of its template, if there is one. */

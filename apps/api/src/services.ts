@@ -2,15 +2,16 @@ import type pg from 'pg';
 import { Accounts, Approvers } from '@qms/access';
 import { AgentKeys, AgentTasks, AiHelp, Assignments, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
-import { Design, DesignReviews } from '@qms/design';
+import { Design, DesignReviews, designTables } from '@qms/design';
 import { ControlledFiles, Documents, Procedures, type PdfPrinter } from '@qms/documents';
 import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileStore, type Scanning } from '@qms/kernel';
-import { ProductDefinition } from '@qms/product';
+import { ProductDefinition, productTables } from '@qms/product';
 import { RiskManagement, riskTables } from '@qms/risk';
-import { Verification } from '@qms/verification';
+import { Verification, verificationTables } from '@qms/verification';
 import { AuditPackages } from './audit-package/audit-packages.ts';
 import { typeName } from './audit-package/labels.ts';
 import { ChangePdfs } from './change-pdfs.ts';
+import { traceTables } from './document-tables.ts';
 import { recordKinds } from './record-kinds.ts';
 import { preparedKinds } from './ai/prepared-kinds.ts';
 import { checkTraceability, draftDesignInputs, proposeChangeImpacts } from './ai/task-types.ts';
@@ -67,7 +68,14 @@ export class Services {
     this.controlledFiles = new ControlledFiles(this.items);
     this.documents = new Documents({
       items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
-      tables: riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }), productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
+      // Risk tables stay first so existing template table ordering is preserved.
+      tables: [
+        ...riskTables({ items: this.items, trace: this.trace, evidence: this.evidence, risk: this.risk }),
+        ...productTables({ items: this.items, product: this.product }),
+        ...designTables({ items: this.items, trace: this.trace, design: this.design }),
+        ...verificationTables({ items: this.items, trace: this.trace, verification: this.verification }),
+        ...traceTables({ items: this.items, trace: this.trace, design: this.design, verification: this.verification }),
+      ], productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this), checkTraceability(this)]);
     this.agentKeys = new AgentKeys(this.agentTasks, (db, userId) => this.accounts.isActive(db, userId)); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;

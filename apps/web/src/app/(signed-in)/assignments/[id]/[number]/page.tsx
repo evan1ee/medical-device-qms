@@ -46,11 +46,21 @@ export default async function PreparedPage({ params }: { params: Promise<{ id: s
           {p.blocked ? <section><h2>Not yet</h2><p>This can be accepted later: {p.blocked}.{a.change?.status === 'prepared' && <> Start with <Link href={`/changes/${a.change.id}`}>{a.change.key}</Link>.</>}</p></section> : (
             <section>
               <h2>Accept into a draft</h2>
-              <p>Correct what is not right first. You become an author of the draft. This is no approval.{p.kind === 'design_review' && ' You add participants, decisions and actions in the review itself.'}{p.kind.endsWith('_protocol') && !p.target && ' Afterwards, link the new protocol to the requirements it checks.'}</p>
+              <p>Correct what is not right first. You become an author of the draft. This is no approval.{p.kind === 'design_review' && ' You add participants, decisions and actions in the review itself.'}{p.kind.endsWith('_protocol') && !p.target && ' Afterwards, link the new protocol to the requirements it checks.'}{p.kind === 'document' && ' You can add pictures or preview the PDF in the draft afterwards.'}{p.kind === 'fmea_line' && ' Rate initial and residual risk under the Risk Plan in the draft afterwards.'}{p.kind === 'risk_control' && ' Record whether the control introduces new hazards in the draft afterwards.'}</p>
               <ActionForm key={p.basis} action={acceptPrepared} submit="Accept" keep hidden={{ ...hidden, basis: p.basis }}>
                 {preparedFields(p, p.result).map(({ name: f, label, help }) => (
                   <div key={f} className="field"><label htmlFor={f}>{label}</label>
-                    {p.kind === 'impact' && f === 'decision' ? <select id={f} name={`field-${f}`} defaultValue={p.result[f] ?? ''}><option value="changes">Will change</option><option value="stays">Not affected</option></select> : <textarea id={f} name={`field-${f}`} rows={Math.min(12, Math.max(1, (p.result[f] ?? '').split('\n').length + Math.floor((p.result[f] ?? '').length / 100)))} defaultValue={p.result[f] ?? ''} />}{help && <small>{help}</small>}</div>
+                    {(p.kind === 'document' && (f === 'template' || f === 'templateRevision')) || (p.kind === 'trace_link' && ['from', 'relation', 'to'].includes(f))
+                      ? <><input type="hidden" name={`field-${f}`} value={p.result[f] ?? ''} /><input id={f} value={p.kind === 'trace_link' && f === 'relation' ? String(shown(p, f, p.result[f])) : (p.result[f] ?? '')} readOnly disabled /></>
+                      : p.kind === 'impact' && f === 'decision'
+                      ? <select id={f} name={`field-${f}`} defaultValue={p.result[f] ?? ''}><option value="changes">Will change</option><option value="stays">Not affected</option></select>
+                      : p.kind === 'fmea' && f === 'type'
+                      ? <select id={f} name={`field-${f}`} defaultValue={p.result[f] ?? ''}><option value="design">Design FMEA</option><option value="process">Process FMEA</option><option value="use">Use FMEA</option></select>
+                      : p.kind === 'fmea_line' && f === 'triggerType'
+                      ? <select id={f} name={`field-${f}`} defaultValue={p.result[f] ?? ''}><option value="failure">Failure</option><option value="use_error">Use error</option><option value="normal_use">Normal use</option></select>
+                      : p.kind === 'risk_control' && f === 'type'
+                      ? <select id={f} name={`field-${f}`} defaultValue={p.result[f] ?? ''}><option value="design">Safe by design</option><option value="protective">Protective measure</option><option value="information">Information for safety</option></select>
+                      : <textarea id={f} name={`field-${f}`} rows={Math.min(12, Math.max(1, (p.result[f] ?? '').split('\n').length + Math.floor((p.result[f] ?? '').length / 100)))} defaultValue={p.result[f] ?? ''} />}{help && <small>{help}</small>}</div>
                 ))}
                 {p.outdated.length > 0 && <Reason id="reassessment" name="reassessment" text="Why it still fits" />}
                 {p.unsourced && <div className="field"><label className="check"><input type="checkbox" name="checkedUnsourced" required /> I checked what the agent stated without a source.</label></div>}

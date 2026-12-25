@@ -93,6 +93,38 @@ export class Assignments {
     if (written.itemId) await tx.audit({ action: decision === 'edited' ? 'prepared record accepted with changes' : 'prepared record accepted', objectType: 'item', objectId: written.itemId, after: { assignmentId: id, number, revisionId: written.revisionId }, reason: `Took over ${origin}` });
     return { itemId: written.itemId, recordId: written.recordId };
   }
+  /** Accepts several sourced, current, non-blocked prepared records atomically (AUD-1). Unsourced or outdated items are refused (AIW-4, AIW-6). */
+  async acceptSourced(tx: Tx, id: string, items: { number: number; basis: string }[]): Promise<{ number: number; itemId: string | null; recordId: string | null }[]> {
+    userId(tx);
+    ensure(items.length > 0, 'choose at least one prepared record');
+    ensure(new Set(items.map((x) => x.number)).size === items.length, 'each prepared record can be accepted only once');
+    const a = await this.#assignment(tx.db, id);
+    ensure(!final.includes(a.status), `${a.key} is finished`);
+    const change = await this.#changeOf(tx.db, id);
+    const all = await this.#prepared(tx.db, a, change);
+    const chosen: PreparedView[] = [];
+    for (const item of items) {
+      const p = found(all.find((x) => x.number === item.number), 'prepared record');
+      ensure(!p.decision, `prepared record ${p.number} was already decided`);
+      ensure(p.replacedBy === null, `prepared record ${p.number} was replaced by ${p.replacedBy}`);
+      ensure(!p.blocked, p.blocked ?? '');
+      ensure(!p.unsourced, `prepared record ${p.number} has statements without a source and cannot be accepted in bulk; check and accept it on its own`, 'AIW-6');
+      ensure(p.outdated.length === 0, `prepared record ${p.number} relies on records that changed (${p.outdated.join(', ')}) and cannot be accepted in bulk; read and reassess it on its own`, 'AIW-4');
+      ensure(item.basis === p.basis, `something prepared record ${p.number} relies on changed after you opened this page; reload and check it again`, 'AIW-4');
+      chosen.push(p);
+    }
+    const order = (kind: string) => (kind === 'trace_link' ? 2 : kind === 'document' ? 1 : 0);
+    chosen.sort((x, y) => order(x.kind) - order(y.kind) || x.number - y.number);
+    const results: { number: number; itemId: string | null; recordId: string | null }[] = [];
+    for (const p of chosen) {
+      const kind = this.#kind(p.kind), origin = `prepared record ${p.number} of ${a.key}`;
+      const written = await kind.write(tx, { changeRequestId: change?.id ?? null, productItemId: a.productItemId, targetItemId: p.target?.itemId ?? null }, p.result, `From ${origin}`);
+      await this.#decide(tx, a, p.number, { decision: 'accepted', reason: '', reassessment: '', checkedUnsourced: false, content: p.result, ...written });
+      if (written.itemId) await tx.audit({ action: 'prepared record accepted', objectType: 'item', objectId: written.itemId, after: { assignmentId: id, number: p.number, revisionId: written.revisionId }, reason: `Took over ${origin}` });
+      results.push({ number: p.number, itemId: written.itemId, recordId: written.recordId });
+    }
+    return results;
+  }
   async reject(tx: Tx, id: string, number: number, reason: string): Promise<void> {
     const { a } = await this.#undecided(tx, id, number);
     ensure(reason.trim(), 'a reason is required');

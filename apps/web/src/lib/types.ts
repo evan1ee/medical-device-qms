@@ -144,6 +144,7 @@ export type Assignment = Omit<AssignmentSummary, 'prepared' | 'decided' | 'openQ
   firstAssessment: string; directConnection: boolean; agentKey: { madeByName: string; expiresAt: string } | null; prepared: PreparedRecord[];
   questions: { number: number; question: string; reason: string; answer: string | null; answeredByName: string | null; answeredAt: string | null }[]; reviews: { number: number; decision: string; note: string; decidedByName: string; decidedAt: string }[];
   calls: { id: number; tool: string; input: unknown; outcome: string; message: string; reads: { key: string; label: string; itemId: string }[]; wrote: string[]; at: string }[];
+  packableDrafts?: { itemId: string; revisionId: string; key: string }[];
 };
 export type Activity = { id: string; title: string; state: string; justification: string; source: { procedure: string; number: string; title: string; revision: string; section: string }; role: string; evidence: string; approvals: string; completion: string; dependsOn: string[]; decision: { applies: boolean; reason: string; name: string } | null };
 export type Assessment = {

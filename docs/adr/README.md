@@ -34,5 +34,8 @@
 | [028](ADR-028-agents-work-on-assignments.md) | Agents look things up, follow procedures and prepare a change | Accepted, built; partly supersedes 006 and 024 |
 | [029](ADR-029-part-number-register.md) | One register gives and keeps all part numbers | Accepted, built |
 | [030](ADR-030-batch-number-register.md) | One register gives and keeps all production batch numbers | Accepted, built |
+| [031](ADR-031-agents-prepare-documents.md) | Agents read templates and documents and prepare controlled documents over MCP | Accepted, built; extends 028 |
+| [032](ADR-032-linked-tables-and-mcp-records.md) | Linked tables for product, design, V&V and traceability, and full MCP record preparation | Accepted, built; extends 021, 022, 028 |
+| [033](ADR-033-assignment-confirmation-and-packaging.md) | Bulk confirmation of sourced prepared records and one-click baseline packaging | Accepted, built; extends 028, 031, 032 |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

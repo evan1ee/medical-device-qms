@@ -598,6 +598,8 @@ test('Quality approves a template, and a document is written with it, with lists
     await ada.getByRole('button', { name: 'Add table' }).click();
     expect(await ada.getByRole('group', { name: /^Part \d+$/ }).last().getByLabel('Table').evaluate((el) => { const s = el as unknown as { selectedIndex: number; options: { text: string }[] }; return s.options[s.selectedIndex]!.text; })).toBe(table);
   }
+  const tableOptions = await ada.getByRole('group', { name: /^Part \d+$/ }).last().getByLabel('Table').locator('option').allInnerTexts();
+  expect(tableOptions).toEqual(expect.arrayContaining(['Parts', 'Bills of materials', 'User needs', 'Design inputs', 'Design outputs', 'Design transfers', 'Verification and validation protocols', 'Test records', 'Traceability matrix']));
   await shot(ada, 'template');
   await ada.getByRole('button', { name: 'Create draft' }).click();
   await ada.waitForURL(/\/items\//);
@@ -1004,6 +1006,71 @@ test('Quality changes the approver list and sets a delegation on screen, and eac
   const row = quinn.getByRole('row', { name: /Away this afternoon/ }); await row.waitFor(); await shot(quinn, 'approvers');
   await row.getByText('End', { exact: true }).click(); await row.getByLabel('Reason').fill('Back early'); await row.getByRole('button', { name: 'End delegation' }).click();
   await quinn.getByText('Nobody stands in for an approver now or later.').waitFor();
+  expect(errors).toEqual([]);
+});
+
+test('an agent prepares a controlled document over MCP, and a person reviews and accepts it on screen', async () => {
+  await nav(ada, 'Assignments');
+  await ada.getByRole('main').getByRole('link', { name: 'New assignment' }).click();
+  await ada.getByLabel('Product *').selectOption({ label: `${product} Example holder` });
+  await ada.getByLabel('What should be done *').fill('Draft a baseline risk report document using TPL-001.');
+  await ada.getByLabel('Your own first assessment *').fill('Expect one new baseline document draft.');
+  await ada.getByLabel('My text contains no personal data.').check();
+  await ada.getByRole('button', { name: 'Create assignment' }).click();
+  await ada.waitForURL(/\/assignments\/[0-9a-f-]{36}$/);
+  const assignmentUrl = ada.url();
+
+  await ada.getByRole('button', { name: 'Make key' }).click();
+  const command = await ada.getByText('claude mcp add').innerText();
+  await ada.getByText('Connect another MCP client (such as Antigravity)').click();
+  await ada.getByText('"serverUrl"').waitFor();
+  const [, address, key] = /(http\S+) --header "Authorization: Bearer (\S+)"/.exec(command)!;
+  const agent = new Client({ name: 'browser-doc-test', version: '0' });
+  await agent.connect(new StreamableHTTPClientTransport(new URL(address!), { authProvider: { token: async () => key! } }));
+  try {
+    await agent.callTool({ name: 'get_project', arguments: {} });
+    const tpl = JSON.parse(((await agent.callTool({ name: 'get_template', arguments: { template: 'TPL-001' } })).content as { text: string }[])[0]!.text) as { record: string };
+    const made = await agent.callTool({
+      name: 'prepare_document',
+      arguments: {
+        target: null,
+        template: tpl.record,
+        title: 'Agent baseline report',
+        existingNumber: 'RMR-AI-1',
+        sections: { 'Scope of the report': 'Covers **all** parts of [DI-001].' },
+        claims: [
+          { about: ['template', 'templateRevision'], text: 'Released template', source: tpl.record },
+          { about: ['title', 'existingNumber', 'Scope of the report'], text: 'From request', source: 'objective' },
+        ],
+      },
+    });
+    expect(made.isError).not.toBe(true);
+    await agent.callTool({ name: 'submit_for_review', arguments: { summary: 'Prepared baseline document.' } });
+  } finally {
+    await agent.close();
+  }
+
+  await ada.goto(assignmentUrl);
+  await ada.getByRole('link', { name: 'Record 1' }).click();
+  await ada.getByRole('heading', { name: /Document, prepared record 1/ }).waitFor();
+  await ada.getByText('You can add pictures or preview the PDF in the draft afterwards.').waitFor();
+  expect(await ada.getByRole('main').innerText()).not.toContain('section:');
+  expect(await ada.getByLabel('Template', { exact: true }).isDisabled()).toBe(true);
+  expect(await ada.getByLabel('Template revision', { exact: true }).isDisabled()).toBe(true);
+  await shot(ada, 'assignment-prepared-document');
+
+  await ada.getByRole('button', { name: 'Accept' }).click();
+  await ada.waitForURL(assignmentUrl);
+  await ada.getByRole('cell', { name: 'Accepted' }).waitFor();
+  await ada.getByRole('link', { name: 'Record 1' }).click();
+  await ada.getByRole('link', { name: 'the new record' }).click();
+  await ada.getByRole('heading', { level: 1, name: /Agent baseline report/ }).waitFor();
+  await ada.getByRole('link', { name: /prepared record 1/ }).waitFor();
+  await ada.goto(assignmentUrl);
+  await ada.getByRole('heading', { name: 'Put accepted drafts into a package' }).waitFor();
+  await ada.getByRole('button', { name: 'Create baseline package' }).click();
+  await ada.waitForURL(/\/packages\/[0-9a-f-]{36}$/);
+  await ada.getByText('Agent baseline report').waitFor();
   expect(errors).toEqual([]);
 });
 

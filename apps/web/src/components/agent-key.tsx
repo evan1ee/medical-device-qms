@@ -18,6 +18,11 @@ export function AgentKey({ taskId, name, again, assignment }: { taskId: string; 
             <li>Ask it:<pre>{assignment ? askAssignment : ask}</pre></li>
             <li>Reload this page when it is finished. Then disconnect it:<pre>{`claude mcp remove ${name}`}</pre></li>
           </ol>
+          <details>
+            <summary>Connect another MCP client (such as Antigravity)</summary>
+            <p className="soft">Use the HTTP MCP server URL and header below, and remove the server after finishing.</p>
+            <pre>{JSON.stringify({ mcpServers: { [name]: { serverUrl: state.made.address, headers: { Authorization: `Bearer ${state.made.key}` } } } }, null, 2)}</pre>
+          </details>
         </div>
       )}
       <form action={dispatch} onSubmit={onSubmit}>
