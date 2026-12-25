@@ -1,14 +1,56 @@
 import type { Fields, ReadRecord } from '@qms/ai-work';
-import { DomainError, ensure, found, revisionLabel, type Db, type Item, type Revision } from '@qms/kernel';
+import { allPictures, placesOf, writeText, type Document, type Template } from '@qms/documents';
+import { DomainError, ensure, filesById, findByNumber, found, revisionLabel, type Db, type Item, type Revision } from '@qms/kernel';
 import { typeName } from '../audit-package/labels.ts';
 import type { Services } from '../services.ts';
 import { allReads, type Reads } from './task-types.ts';
 
 export type Shown = { id: string; kind: string; revision: string; status: string; hash: string; content: Fields };
-const PART = 'product.part', BOM = 'product.bom', OUTPUT = 'design.output', PROCEDURE = 'documents.procedure';
+export const SECTION_PREFIX = 'section:';
+export const traceRelations = ['derived_from', 'fulfills', 'checks', 'reduced_by'] as const;
+export type TraceRelation = (typeof traceRelations)[number];
+const allowedTracePairs: Record<TraceRelation, [string[], string[]]> = {
+  derived_from: [['design.input'], ['design.user_need', 'risk.control']],
+  fulfills: [['design.output'], ['design.input']],
+  checks: [['verification.protocol'], ['design.input', 'design.user_need']],
+  reduced_by: [['risk.fmea_line'], ['risk.control']],
+};
+export const traceLinkAllowed = (fromType: string, relation: TraceRelation, toType: string): boolean => {
+  const [from, to] = allowedTracePairs[relation];
+  return from.includes(fromType) && to.includes(toType);
+};
+const PART = 'product.part', BOM = 'product.bom', OUTPUT = 'design.output', PROCEDURE = 'documents.procedure', DOCUMENT = 'documents.document';
 const plain = (text: string) => text.trim().toLowerCase();
 /** One line per part, so that a person can read and correct it. */
 export const lineText = (part: string, l: { quantity: string; unit: string; note: string }) => [part, l.quantity, l.unit, ...(l.note ? [l.note] : [])].join(' | ');
+
+/** Converts a controlled document and its template into flat fields for agent reading and preparation. */
+export async function documentToFields(
+  db: Db,
+  doc: Document,
+  templateItem: Item,
+  templateRev: Revision,
+  template: Template,
+): Promise<Fields> {
+  const files = await filesById(db, allPictures(doc));
+  const places = placesOf(template);
+  const fields: Fields = {
+    template: templateItem.key,
+    templateRevision: revisionLabel(templateRev.number),
+    title: doc.title,
+    existingNumber: doc.existingNumber,
+  };
+  for (const place of places) {
+    const blocks = doc.texts.find((t) => t.blockId === place.id)?.content ?? [];
+    fields[`${SECTION_PREFIX}${place.label}`] = writeText(blocks, files);
+  }
+  for (const t of doc.texts) {
+    if (!places.some((p) => p.id === t.blockId)) {
+      fields[`${SECTION_PREFIX}${t.label}`] = writeText(t.content, files);
+    }
+  }
+  return fields;
+}
 
 /**
  * What an agent can look up for one assignment (AIW-3): records of its product in their current revision, and released procedures.
@@ -32,10 +74,11 @@ export class AgentLibrary {
   async find(name: string, kind?: string): Promise<Item> {
     const items = this.#s.items, wrong = () => new DomainError(`there is no ${kind ? typeName(kind).toLowerCase() : 'record'} "${name}" that this assignment can read`, { kind: 'not_found', rule: 'AIW-3' });
     let item = /^[A-Z]{1,5}-\d+$/.test(name.trim()) ? await items.byKey(this.#db, name.trim()).catch(() => undefined) : undefined;
-    if (!item && (!kind || kind === PART || kind === OUTPUT)) {
+    if (!item && (!kind || kind === PART || kind === OUTPUT || kind === DOCUMENT)) {
       const all = [];
-      if (kind !== OUTPUT) for (const x of await this.#s.product.parts.list(this.#db)) { const p = (x.open ?? x.released)!.content as unknown as { partNumber: string; name: string; productItemId: string }; if (p.productItemId === this.#productItemId && [p.partNumber, p.name].some((t) => plain(t) === plain(name))) all.push(x.item); }
-      if (kind !== PART) for (const x of await this.#s.design.outputs.list(this.#db)) { const o = (x.open ?? x.released)!.content as unknown as { documentNumber: string; productItemId: string }; if (o.productItemId === this.#productItemId && plain(o.documentNumber) === plain(name)) all.push(x.item); }
+      if (!kind || kind === PART) for (const x of await this.#s.product.parts.list(this.#db)) { const p = (x.open ?? x.released)!.content as unknown as { partNumber: string; name: string; productItemId: string }; if (p.productItemId === this.#productItemId && [p.partNumber, p.name].some((t) => plain(t) === plain(name))) all.push(x.item); }
+      if (!kind || kind === OUTPUT) for (const x of await this.#s.design.outputs.list(this.#db)) { const o = (x.open ?? x.released)!.content as unknown as { documentNumber: string; productItemId: string }; if (o.productItemId === this.#productItemId && plain(o.documentNumber) === plain(name)) all.push(x.item); }
+      if (!kind || kind === DOCUMENT) for (const x of await this.#s.documents.documents.list(this.#db)) { const d = (x.open ?? x.released)!.content as unknown as { existingNumber: string; productItemId: string }; if (d.productItemId === this.#productItemId && d.existingNumber && plain(d.existingNumber) === plain(name)) all.push(x.item); }
       ensure(all.length <= 1, `"${name}" is not clear: ${all.map((x) => x.key).join(', ')}. Use the record number`);
       item = all[0];
     }
@@ -103,6 +146,42 @@ export class AgentLibrary {
     this.note(await this.#s.items.item(this.#db, p.itemId), await this.#s.items.revision(this.#db, p.revisionId));
     return p;
   }
+  async templates() {
+    const result: { item: Item; revision: Revision; label: string; content: Template }[] = [];
+    for (const { item, released } of await this.#s.documents.templates.list(this.#db)) {
+      if (!released || (await this.#s.personalData.of(this.#db, item.id))) continue;
+      result.push({ item, revision: released, label: revisionLabel(released.number), content: released.content as unknown as Template });
+    }
+    return result;
+  }
+  async template(name: string) {
+    const matches = (await this.templates()).filter((t) => plain(t.item.key) === plain(name) || plain(t.content.name) === plain(name));
+    ensure(matches.length <= 1, `"${name}" is not clear: ${matches.map((t) => t.item.key).join(', ')}. Use the record number`);
+    const found = matches[0];
+    if (!found) throw new DomainError(`there is no released template "${name}" that this assignment can read`, { kind: 'not_found', rule: 'AIW-3' });
+    this.note(found.item, found.revision);
+    return found;
+  }
+  async canReferenceRecord(key: string, beforeKeys: Set<string>): Promise<boolean> {
+    if (beforeKeys.has(key)) return true;
+    const hit = await findByNumber(this.#db, key);
+    if (!hit) return false;
+    if (hit.kind === 'item') {
+      const item = await this.#s.items.item(this.#db, hit.id);
+      if (await this.#mayRead(item)) return true;
+      if ((await this.procedures()).some((p) => p.itemId === item.id)) return true;
+      if ((await this.templates()).some((t) => t.item.id === item.id)) return true;
+      return false;
+    }
+    const coverage = await this.#s.verification.coverage(this.#db);
+    for (const c of coverage) {
+      if (c.testId === hit.id) {
+        const tested = await this.#s.items.item(this.#db, c.itemId);
+        return this.#mayRead(tested);
+      }
+    }
+    return false;
+  }
 }
 
 /** The revision an agent works with: the draft of its own change or of something never released, otherwise the released one. */
@@ -119,6 +198,39 @@ function agentReads(s: Services): Reads {
     [BOM]: { name: 'BOM', read: async (db, id) => { const b = await s.product.boms.load(db, id), lines = []; for (const l of b.lines) lines.push(lineText((await keyOf(db, l.partItemId))!, l)); return { productItemId: b.productItemId, content: { assembly: await keyOf(db, b.assemblyItemId), name: b.name, lines: lines.join('\n') } }; } },
     [s.design.transfers.type]: { name: 'Design transfer', read: async (db, id) => { const { productItemId, partItemId, ...t } = await s.design.transfers.load(db, id); return { productItemId, content: { part: await keyOf(db, partItemId), ...t } }; } },
     [s.verification.protocols.type]: { name: 'Protocol', read: async (db, id) => { const { productItemId, title, purpose, method, sampleSize, sampleRationale } = await s.verification.protocols.load(db, id); return { productItemId, content: { purpose, title, method, sampleSize: sampleSize === null ? null : String(sampleSize), sampleRationale } }; } },
+    [s.risk.lines.type]: {
+      name: 'FMEA line',
+      read: async (db, id) => {
+        const { fmeaItemId, hazardItemId, functionOrStep, triggerType, trigger, cause, hazardousSituation, harm, classification } = await s.risk.lines.load(db, id);
+        const fmeaRev = found((await s.items.released(db, fmeaItemId)) ?? (await s.items.open(db, fmeaItemId)), 'FMEA');
+        const { productItemId } = await s.risk.fmeas.load(db, fmeaRev.id);
+        return {
+          productItemId,
+          names: [fmeaItemId, hazardItemId],
+          content: {
+            fmea: await keyOf(db, fmeaItemId),
+            hazard: await keyOf(db, hazardItemId),
+            functionOrStep,
+            triggerType,
+            trigger,
+            cause,
+            hazardousSituation,
+            harm,
+            classification,
+          },
+        };
+      },
+    },
     [PROCEDURE]: { name: 'Procedure', read: async (db, id) => { const { number, title, purpose } = await s.procedures.procedures.load(db, id); return { productItemId: null, content: { number, title, purpose } }; } },
+    [DOCUMENT]: {
+      name: 'Document',
+      read: async (db, id) => {
+        const doc = await s.documents.documents.load(db, id);
+        const tplRev = await s.items.revision(db, doc.templateRevisionId);
+        const tplItem = await s.items.item(db, tplRev.itemId);
+        const tpl = await s.documents.templates.load(db, doc.templateRevisionId);
+        return { productItemId: doc.productItemId, content: await documentToFields(db, doc, tplItem, tplRev, tpl) };
+      },
+    },
   };
 }

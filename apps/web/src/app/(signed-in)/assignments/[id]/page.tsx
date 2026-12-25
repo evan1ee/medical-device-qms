@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../../components/action-form.tsx';
 import { AgentKey } from '../../../../components/agent-key.tsx';
-import { StateBadge, stateOf } from '../../../../components/assignment.tsx';
+import { StateBadge, preparedSummary, stateOf } from '../../../../components/assignment.tsx';
 import { Badge, Reason } from '../../../../components/content.tsx';
 import { get } from '../../../../lib/api.ts';
 import { time } from '../../../../lib/kinds.ts';
 import type { Assignment, AuditEntry, Listed } from '../../../../lib/types.ts';
-import { answerAgent, endAssignmentKey, reviewAssignment } from '../../../actions.ts';
+import { acceptSourcedPrepared, answerAgent, createAssignmentPackage, endAssignmentKey, reviewAssignment } from '../../../actions.ts';
 import { AuditTrail, Crumbs } from '../../../../components/page.tsx';
 import { AiNote, StatusBadge } from '../../../../components/status.tsx';
 
@@ -16,7 +16,7 @@ const Clean = () => <div className="field"><label className="check"><input type=
 export default async function AssignmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [a, audit, products] = await Promise.all([get<Assignment>(`assignments/${id}`), get<AuditEntry[]>(`audit/assignment/${id}`), get<Listed[]>('products')]), hidden = { assignmentId: a.id }, product = products.find((p) => p.item.id === a.productItemId);
-  const over = ['rejected', 'completed'].includes(a.status), working = ['requested', 'in_progress', 'awaiting_input'].includes(a.status), current = a.prepared.filter((p) => !p.replacedBy), open = current.filter((p) => !p.decision), asked = a.questions.filter((q) => q.answer === null), summary = [...a.calls].reverse().find((c) => c.tool === 'submit_for_review' && c.outcome === 'done')?.input as { summary?: string } | undefined;
+  const over = ['rejected', 'completed'].includes(a.status), working = ['requested', 'in_progress', 'awaiting_input'].includes(a.status), current = a.prepared.filter((p) => !p.replacedBy), open = current.filter((p) => !p.decision), eligible = open.filter((p) => !p.blocked && !p.unsourced && p.outdated.length === 0), packable = a.change ? [] : (a.packableDrafts ?? []), asked = a.questions.filter((q) => q.answer === null), summary = [...a.calls].reverse().find((c) => c.tool === 'submit_for_review' && c.outcome === 'done')?.input as { summary?: string } | undefined;
   return (
     <>
       <Crumbs trail={[['/assignments', 'Assignments']]} />
@@ -60,9 +60,35 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
           <h2>Prepared by the agent</h2>
           <AiNote />
           {summary?.summary && <p className="exact">{summary.summary}</p>}
-          {a.prepared.length > 0 && <div className="scroll"><table><thead><tr><th>Number</th><th>What</th><th>For</th><th>Status</th></tr></thead><tbody>{a.prepared.map((p) => (
+          {a.prepared.length > 0 && <div className="scroll"><table><thead><tr><th>Number</th><th>What</th><th>For</th><th>Summary</th><th>Status</th></tr></thead><tbody>{a.prepared.map((p) => (
             <tr key={p.number}><td><Link href={`/assignments/${a.id}/${p.number}`}>Record {p.number}</Link></td><td>{p.name}</td><td>{p.target ? <Link href={`/items/${p.target.itemId}`}>{p.target.key}</Link> : ['change_plan', 'design_review'].includes(p.kind) ? a.change?.key : 'New'}</td>
+              <td className="wrap">{preparedSummary(p) || '–'}</td>
               <td><StateBadge code={stateOf(p)} />{p.replacedBy ? ` by record ${p.replacedBy}` : !p.decision && <>{p.outdated.length > 0 && <> <StatusBadge code="outdated">Outdated</StatusBadge></>}{p.unsourced && <> <StatusBadge code="rejected">No source</StatusBadge></>}{p.blocked && <small> {p.blocked}</small>}</>}</td></tr>))}</tbody></table></div>}
+          {eligible.length > 0 && !over && (
+            <ActionForm key={eligible.map((p) => `${p.number}:${p.basis}`).join(',')} action={acceptSourcedPrepared} submit="Accept sourced records" hidden={hidden}>
+              <p className="soft">You become an author of every draft you accept. This is no approval. Records without a source or with outdated sources must be checked and accepted on their own.</p>
+              {eligible.map((p) => {
+                const sources = [...new Set(p.claims.map((c) => c.source).filter((x): x is string => x !== null))];
+                return (
+                  <div key={p.number} className="field">
+                    <label className="check">
+                      <input type="checkbox" name="pick" value={`${p.number}|${p.basis}`} defaultChecked />
+                      <span>Record {p.number}: {p.name}{p.target ? ` ${p.target.key}` : ''}{preparedSummary(p) ? ` — ${preparedSummary(p)}` : ''}{sources.length ? ` (sources: ${sources.join(', ')})` : ''}</span>
+                    </label>
+                  </div>
+                );
+              })}
+            </ActionForm>
+          )}
+        </section>
+      )}
+      {packable.length > 0 && (
+        <section>
+          <h2>Put accepted drafts into a package</h2>
+          <p className="soft">Ready to bundle into a baseline package: {packable.map((d) => d.key).join(', ')}.</p>
+          <ActionForm action={createAssignmentPackage} submit="Create baseline package" hidden={hidden}>
+            <div className="field"><label htmlFor="pkg-title">Package title *</label><input id="pkg-title" name="title" required defaultValue={`${a.key}: ${a.objective.slice(0, 80)}`} /></div>
+          </ActionForm>
         </section>
       )}
       {a.status === 'ready_for_review' && (

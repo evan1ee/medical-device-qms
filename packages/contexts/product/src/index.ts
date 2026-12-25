@@ -3,3 +3,4 @@ export { numberTypes } from './domain/rules.ts';
 export type { Batch, NewBatch } from './application/batches.ts';
 export type { NewNumber, NumberUse, PartNumber } from './application/part-numbers.ts';
 export * from './application/product-definition.ts';
+export * from './application/document-tables.ts';

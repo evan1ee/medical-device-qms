@@ -140,6 +140,27 @@ export class Verification {
     return result;
   }
 
+  async testsFor(db: Db, protocolItemIds: Set<string>) {
+    const result: { key: string; protocolItemId: string; protocolLabel: string; outputItemId: string; outputLabel: string; outcome: Outcome; signed: boolean; approved: boolean; usable: boolean; checks: { key: string }[] }[] = [];
+    for (const t of await this.#known(db)) {
+      if (t.record.cancelledAt || !protocolItemIds.has(t.content.protocolItemId)) continue;
+      const approved = await this.#evidence.approved(db, t.record.id), usable = approved && (await this.#limits(db, t.record.id)).length === 0;
+      result.push({
+        key: t.record.key,
+        protocolItemId: t.content.protocolItemId,
+        protocolLabel: t.content.protocolLabel,
+        outputItemId: t.content.outputItemId,
+        outputLabel: t.content.outputLabel,
+        outcome: outcome(t.content),
+        signed: t.complete,
+        approved,
+        usable,
+        checks: t.content.checks.map((c) => ({ key: c.key })),
+      });
+    }
+    return result;
+  }
+
   async #checkLinks(db: Db, revisionId: string) { return (await this.#trace.links(db, { dependentRevisionIds: [revisionId] })).filter((l) => l.type === CHECKS); }
   async #requirement(db: Db, itemId: string, revisionId: string) {
     const item = await this.#items.item(db, itemId), requirement = await this.#requirements(db, item.type, revisionId);

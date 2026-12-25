@@ -14,17 +14,47 @@ export const stateOf = (p: PreparedRecord) => (p.replacedBy ? 'replaced' : p.dec
 
 /** Fields that an agent fills differently from the form of the record: numbers of records instead of a choice, and lists as text. */
 const own: Record<string, [name: string, label: string, help?: string][]> = {
+  user_need: [['statement', 'Need'], ['source', 'Source']],
+  part: [['partNumber', 'Part number'], ['name', 'Name']],
+  hazard: [['name', 'Hazard'], ['description', 'Description']],
+  fmea: [['name', 'Name'], ['type', 'Type'], ['scope', 'Scope']],
+  fmea_line: [['fmea', 'FMEA'], ['hazard', 'Hazard'], ['functionOrStep', 'Function or step'], ['triggerType', 'Trigger type'], ['trigger', 'Trigger'], ['cause', 'Cause'], ['hazardousSituation', 'Hazardous situation'], ['harm', 'Harm']],
+  risk_control: [['description', 'Control'], ['type', 'Type'], ['newHazardsAssessment', 'Assessment of new hazards']],
+  trace_link: [['from', 'From'], ['relation', 'Relation'], ['to', 'To'], ['rationale', 'Why it is right']],
   bom: [['assembly', 'Assembly'], ['name', 'Name'], ['lines', 'Parts', 'One per line: part | quantity | unit | note']], design_transfer: [['part', 'Part'], ['title', 'Title'], ['manufacturingDocuments', 'Manufacturing documents'], ['workInstructions', 'Work instructions'], ['inspection', 'Inspection'], ['readiness', 'Readiness']],
   design_review: [['title', 'Title'], ['scope', 'Scope'], ['records', 'Records to review'], ['questions', 'Questions for the review']], impact: [['decision', 'Decision'], ['note', 'What will change, or why it is not affected']],
   verification_protocol: [['title', 'Title'], ['method', 'Method'], ['sampleSize', 'Number of samples'], ['sampleRationale', 'Why this number']], validation_protocol: [['title', 'Title'], ['method', 'Method'], ['sampleSize', 'Number of samples'], ['sampleRationale', 'Why this number']],
   design_output: [['part', 'Part'], ['title', 'Title'], ['documentNumber', 'Drawing or document number'], ['documentRevision', 'Exact document revision'], ['documentLocation', 'Location']],
 };
 export function preparedFields(p: PreparedRecord, content: Fields): { name: string; label: string; help?: string | undefined }[] {
+  if (p.kind === 'document') {
+    const fixed: [string, string][] = [['template', 'Template'], ['templateRevision', 'Template revision'], ['title', 'Title'], ['existingNumber', 'Existing number']];
+    const sections = Object.keys(content)
+      .filter((k) => k.startsWith('section:'))
+      .map((k) => ({ name: k, label: k.slice(8), help: 'Use **bold**, *italic*, "- " or "1. " for lists, and [DI-001] for records.' }));
+    return [...fixed.filter(([n]) => n in content).map(([name, label]) => ({ name, label })), ...sections];
+  }
   const known = own[p.kind]; if (known) return known.filter(([n]) => n in content).map(([name, label, help]) => ({ name, label, help }));
   return namedFields(p.kind === 'change_plan' ? 'Change Plan' : p.name, content);
 }
-const decisions: Record<string, string> = { changes: 'Will change', stays: 'Not affected' };
-export const shown = (p: PreparedRecord, name: string, value: string | null | undefined) => (p.kind === 'impact' && name === 'decision' ? decisions[value ?? ''] ?? value : value) || <em>empty</em>;
+const choices: Record<string, Record<string, string>> = {
+  'impact:decision': { changes: 'Will change', stays: 'Not affected' },
+  'fmea:type': { design: 'Design FMEA', process: 'Process FMEA', use: 'Use FMEA' },
+  'fmea_line:triggerType': { failure: 'Failure', use_error: 'Use error', normal_use: 'Normal use' },
+  'risk_control:type': { design: 'Safe by design', protective: 'Protective measure', information: 'Information for safety' },
+  'trace_link:relation': { derived_from: "Derived from", fulfills: 'Fulfills', checks: 'Checks', reduced_by: 'Reduced by' },
+};
+export const shown = (p: PreparedRecord, name: string, value: string | null | undefined) => choices[`${p.kind}:${name}`]?.[value ?? ''] ?? (value || <em>empty</em>);
+
+export function preparedSummary(p: PreparedRecord): string {
+  const c = p.content;
+  if (p.kind === 'trace_link') {
+    const rel = choices['trace_link:relation']?.[c.relation ?? ''] ?? c.relation ?? '';
+    return `${c.from ?? ''} ${rel.toLowerCase()} ${c.to ?? ''}`.trim();
+  }
+  const text = c.title ?? c.statement ?? c.name ?? c.description ?? c.functionOrStep ?? c.goal ?? c.note ?? '';
+  return text.length > 90 ? `${text.slice(0, 87)}…` : text;
+}
 
 /** Where a claim comes from. A named source was read by the agent; whether it supports the claim is for the person to check. */
 export function PreparedSource({ source, of }: { source: string | null; of: Assignment }) {

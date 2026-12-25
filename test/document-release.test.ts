@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { Design, designTables } from '@qms/design';
 import { ChromePrinter, Documents, frozenFiles, type DocumentInput, type Page, type TemplateInput, type TextBlock } from '@qms/documents';
 import { EvidenceFiles, FileChecks, FileIntake, type Actor, type Tx } from '@qms/kernel';
-import { ProductDefinition } from '@qms/product';
+import { ProductDefinition, productTables } from '@qms/product';
 import { RiskManagement, riskTables, type FmeaLine, type Hazard } from '@qms/risk';
 import { chromePath, pdfPages, samplePng, testScanner } from '@qms/testing';
+import { Verification, verificationTables } from '@qms/verification';
+import { traceTables } from '../apps/api/src/document-tables.ts';
 import { examplePlan } from '../packages/contexts/risk/test/example-plan.ts';
 import { createWorld, type World } from './support.ts';
 
@@ -250,5 +253,142 @@ describe('PDF files', () => {
       parts.printer = undefined; await expect(documents.draftPdf(d.revisionId)).rejects.toThrow(/making PDFs is not set up/);
       parts.store = undefined; await expect(submit(id)).rejects.toThrow(/file storage is not set up/);
     } finally { Object.assign(parts, { store, printer }); }
+  });
+  test('DOC-2, DOC-3: createIn and editIn enforce released template and complete picture checks', async () => {
+    const s = await setup({ tables: [] });
+    const draftTpl = await run((tx) => documents.createTemplate(tx, { name: 'Draft only', purpose: '', blocks: [{ id: null, type: 'text', label: 'Body', help: '', required: true }] }));
+    await expect(run((tx) => documents.createIn(tx, { ...s.input(p({ text: 'x' })), templateRevisionId: draftTpl.revisionId }))).rejects.toThrow(/released revision of a template/);
+    const badFile = await files.upload(w.who.author, { name: 'not-a-pic.txt', description: 'Text', origin: 'Office' }, Buffer.from('not a picture'));
+    await expect(run((tx) => documents.createIn(tx, s.input({ type: 'picture', fileId: badFile.id, caption: 'Bad' })))).rejects.toThrow(/not a complete PNG or JPG/);
+    const ok = await run((tx) => documents.createIn(tx, s.input(p({ text: 'Created in tx' }))));
+    const draft = await read((db) => w.items.revision(db, ok.revisionId));
+    await expect(run((tx) => documents.editIn(tx, ok.revisionId, s.input({ type: 'picture', fileId: badFile.id, caption: 'Bad' }), draft.contentHash))).rejects.toThrow(/not a complete PNG or JPG/);
+    await run((tx) => documents.editIn(tx, ok.revisionId, s.input(p({ text: 'Edited in tx' })), draft.contentHash, 'Update text'));
+    expect((await read((db) => documents.documents.load(db, ok.revisionId))).texts[0]!.content).toEqual([p({ text: 'Edited in tx' })]);
+  });
+});
+
+describe('REL-4, DOC-5, TRC-5: linked tables for product, design, V&V and traceability', () => {
+  test('renders all nine new tables, pins shown revisions, marks outdated on change, and blocks release on suspect links', async () => {
+    const w2 = await createWorld();
+    try {
+      const prodDef = new ProductDefinition(w2.items);
+      const r2 = new RiskManagement(w2.items, w2.trace, w2.evidence);
+      const design = new Design(w2.items, w2.trace);
+      const verification = new Verification({
+        items: w2.items,
+        trace: w2.trace,
+        records: w2.records,
+        evidence: w2.evidence,
+        policy: w2.approvers,
+        requirements: (db, type, id) => design.requirement(db, type, id),
+      });
+      const docs = new Documents({
+        items: w2.items,
+        records: w2.records,
+        packages: w2.packages,
+        uow: w2.uow,
+        files: new EvidenceFiles(w2.uow, store, new FileIntake(w2.uow, scanner)),
+        store,
+        printer,
+        tables: [
+          ...riskTables({ items: w2.items, trace: w2.trace, evidence: w2.evidence, risk: r2 }),
+          ...productTables({ items: w2.items, product: prodDef }),
+          ...designTables({ items: w2.items, trace: w2.trace, design }),
+          ...verificationTables({ items: w2.items, trace: w2.trace, verification }),
+          ...traceTables({ items: w2.items, trace: w2.trace, design, verification }),
+        ],
+        productName: async (db, r) => (await prodDef.products.load(db, r)).name,
+      });
+      const run2 = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = w2.who.author) => w2.uow.run(actor, work);
+      const read2: World['uow']['read'] = (work) => w2.uow.read(work);
+      const link2 = (type: string, from: string, to: string) => run2((tx) => w2.trace.link(tx, { type, dependentRevisionId: from, upstreamRevisionId: to, rationale: 'checked' }));
+
+      const prod = await run2((tx) => prodDef.products.create(tx, { name: 'DHF Holder', description: '' }));
+      const productItemId = prod.itemId;
+      await run2((tx) => prodDef.numbers.addIfMissing(tx, { number: '10-00100', type: 'part', description: 'Clip body' }));
+      const part = await run2((tx) => prodDef.parts.create(tx, { productItemId, partNumber: '10-00100', name: 'Clip body' }));
+      const bom = await run2((tx) => prodDef.boms.create(tx, { productItemId, assemblyItemId: null, name: 'Main assembly', lines: [{ partItemId: part.itemId, quantity: '2', unit: 'pcs', note: 'Pair' }] }));
+      const need = await run2((tx) => design.userNeeds.create(tx, { productItemId, statement: 'Holds securely', source: 'Clinic interview' }));
+      const input = await run2((tx) => design.inputs.create(tx, { productItemId, statement: 'Force >= 25 N', otherSource: '', acceptanceCriterion: 'Pull force', lowerLimit: '25', upperLimit: null, unit: 'N' }));
+      const output = await run2((tx) => design.outputs.create(tx, { productItemId, partItemId: part.itemId, title: 'Clip drawing', documentNumber: 'DWG-10', documentRevision: 'A', documentLocation: 'PLM' }));
+      const transfer = await run2((tx) => design.transfers.create(tx, { productItemId, partItemId: part.itemId, title: 'Clip molding transfer', manufacturingDocuments: 'M-10', workInstructions: 'WI-10', inspection: 'Force check', readiness: 'Ready' }));
+      await link2('derived_from', input.revisionId, need.revisionId);
+      await link2('fulfills', output.revisionId, input.revisionId);
+      const protocol = await run2((tx) => verification.protocols.create(tx, { productItemId, title: 'Pull test', purpose: 'verification', method: 'Pull at 10 mm/min', sampleSize: 1, sampleRationale: 'Smoke test' }));
+      await link2('checks', protocol.revisionId, input.revisionId);
+      await w2.releaseAll(await w2.pack([prod.revisionId, part.revisionId, bom.revisionId, need.revisionId, input.revisionId, output.revisionId, transfer.revisionId, protocol.revisionId]));
+
+      // Start and sign one test so verification.tests and trace.matrix show test evidence.
+      const started = await run2((tx) => verification.startTest(tx, { protocolItemId: protocol.itemId, outputRevisionId: output.revisionId }));
+      const latest = await read2((db) => w2.records.latest(db, started.recordId));
+      await run2((tx) => verification.recordTest(tx, latest.id, {
+        testedOn: '2026-03-01', samples: 'S1', equipment: [{ name: 'Gauge', calibrationDue: '2027-01-01', note: '' }], notes: '', fileIds: [],
+        results: [{ sample: '1', entries: [{ value: '28', observation: 'Held', result: 'pass' }] }],
+      }, latest.contentHash));
+      const readyTest = await read2((db) => w2.records.latest(db, started.recordId));
+      await run2((tx) => w2.records.sign(tx, { versionId: readyTest.id, contentHash: readyTest.contentHash, confirmation: 'x' }));
+
+      const tableIds = ['product.parts', 'product.boms', 'design.user_needs', 'design.inputs', 'design.outputs', 'design.transfers', 'verification.protocols', 'verification.tests', 'trace.matrix'];
+      const tpl = await run2((tx) => docs.createTemplate(tx, {
+        name: 'DHF Summary',
+        purpose: 'Full linked tables',
+        blocks: [
+          { id: null, type: 'text', label: 'Summary', help: '', required: true },
+          ...tableIds.map((table) => ({ id: null, type: 'table' as const, table })),
+        ],
+      }));
+      await w2.releaseAll(await w2.pack([tpl.revisionId], 'settings'));
+      const place = (await read2((db) => docs.templates.load(db, tpl.revisionId))).blocks[0]!.id;
+      const d = await docs.create(w2.who.author, { productItemId, templateRevisionId: tpl.revisionId, title: 'DHF Summary Rev A', existingNumber: '', texts: [{ blockId: place, content: [p({ text: 'Complete summary' })] }] });
+
+      const out = await read2((db) => docs.outline(db, d.revisionId));
+      const tables = out.parts.filter((x) => x.type === 'table');
+      expect(tables).toHaveLength(9);
+      expect(tables.find((t) => t.name === 'Parts')?.rows).toEqual([[`${part.key}\nrevision A`, '10-00100', 'Clip body']]);
+      expect(tables.find((t) => t.name === 'Bills of materials')?.rows[0]![3]).toContain(`${part.key}: 10-00100 (2 pcs)`);
+      expect(tables.find((t) => t.name === 'User needs')?.rows[0]![1]).toBe('Holds securely');
+      expect(tables.find((t) => t.name === 'Design inputs')?.rows[0]![4]).toBe('≥ 25 N');
+      expect(tables.find((t) => t.name === 'Design outputs')?.rows[0]![3]).toBe('DWG-10 rev A');
+      expect(tables.find((t) => t.name === 'Design transfers')?.rows[0]![4]).toBe('Ready');
+      expect(tables.find((t) => t.name === 'Verification and validation protocols')?.rows[0]![1]).toBe('Verification');
+      expect(tables.find((t) => t.name === 'Test records')?.rows[0]![3]).toBe('Passed');
+      expect(tables.find((t) => t.name === 'Traceability matrix')?.rows[0]![4]).toContain('passed, not approved');
+
+      // Release document with its pins (REL-4).
+      const pkgId = await w2.pack([d.revisionId]);
+      await w2.packages.prepareAndSubmit(w2.uow, w2.who.author, pkgId);
+      for (const f of (await w2.view(pkgId)).requiredApprovals) await w2.sign(pkgId, f === 'quality' ? w2.who.qual : w2.who.eng, f);
+      await w2.release(pkgId);
+      const { rows: [frozen] } = await w2.db.owner.query<{ id: string }>('select id from documents.frozen_documents where revision_id = $1', [d.revisionId]);
+      const { rows: pins } = await w2.db.owner.query<{ revision_id: string }>('select revision_id from documents.pinned_revisions where frozen_id = $1', [frozen!.id]);
+      const pinned = new Set(pins.map((r) => r.revision_id));
+      for (const r of [prod.revisionId, part.revisionId, bom.revisionId, need.revisionId, input.revisionId, output.revisionId, transfer.revisionId, protocol.revisionId]) {
+        expect(pinned.has(r)).toBe(true);
+      }
+
+      // Release changed design input with assessed links -> original doc is marked outdated (DOC-5).
+      const nextInput = await w2.revise(input.itemId);
+      const nextInputRev = await read2((db) => w2.items.revision(db, nextInput));
+      await run2((tx) => design.inputs.edit(tx, nextInput, { productItemId, statement: 'Force >= 30 N', otherSource: '', acceptanceCriterion: 'Pull force', lowerLimit: '30', upperLimit: null, unit: 'N' }, nextInputRev.contentHash, 'Raise limit'));
+      const outLinks = await read2((db) => w2.trace.links(db, { upstreamItemIds: [input.itemId] }));
+      for (const l of outLinks) await run2((tx) => w2.trace.assess(tx, { linkId: l.id, upstreamRevisionId: nextInput, rationale: 'Checked for 30 N' }));
+      await w2.releaseAll(await w2.pack([nextInput], 'change', change));
+      expect((await read2((db) => docs.updates(db, d.revisionId))).outdated).toBe(true);
+
+      // A suspect link on an in-package design input is reported by trace.matrix (TRC-5).
+      const need2 = await run2((tx) => design.userNeeds.create(tx, { productItemId, statement: 'Easy grip', source: 'User study' }));
+      const input2 = await run2((tx) => design.inputs.create(tx, { productItemId, statement: 'Grip width 12 mm', otherSource: '', acceptanceCriterion: 'Caliper', lowerLimit: '11', upperLimit: '13', unit: 'mm' }));
+      await link2('derived_from', input2.revisionId, need2.revisionId);
+      const need2Rev = await read2((db) => w2.items.revision(db, need2.revisionId));
+      await run2((tx) => design.userNeeds.edit(tx, need2.revisionId, { productItemId, statement: 'Easy grip with gloves', source: 'User study' }, need2Rev.contentHash, 'Clarify'));
+      const nextDoc = await w2.revise(d.itemId);
+      const suspectPkg = await w2.pack([need2.revisionId, input2.revisionId, nextDoc], 'change', change);
+      expect(suspectPkg).toBeTruthy();
+      const problemsList = await read2((db) => docs.documents.releaseProblems(db, nextDoc));
+      expect(problemsList.some((m) => m.includes('TRC-5'))).toBe(true);
+    } finally {
+      await w2.db.close();
+    }
   });
 });

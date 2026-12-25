@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { samplePng } from '@qms/testing';
-import { changesBetween, documentPage, documentProblems, isEmpty, outline, readPicture, signaturePage, templateProblems, withoutPrivateDetails, type Document, type Template, type TextBlock } from '../src/index.ts';
+import { changesBetween, documentPage, documentProblems, isEmpty, outline, parseText, readPicture, signaturePage, templateProblems, TextError, withoutPrivateDetails, writeText, type Document, type Template, type TextBlock } from '../src/index.ts';
 
 const p = (text: string): TextBlock & { type: 'paragraph' } => ({ type: 'paragraph', runs: [{ text, bold: false, italic: false }] });
 const template: Template = { name: 'Report', purpose: '', blocks: [
@@ -121,5 +121,48 @@ describe('DOC-5: only a change of the shown data makes a document outdated', () 
   test('the product and records named in the text count', () => {
     const state = (product: string, names: Record<string, string>) => ({ product, tables: {}, names });
     expect(changesBetween(state('P', { 'DI-001': 'revision A' }), state('Q', {})).map((c) => c.details[0]!.after)).toEqual(['Q', 'no longer in force']);
+  });
+});
+
+describe('plain-text markup parsing and writing', () => {
+  const files = [{ id: 'f1', key: 'EF-003' }];
+  test('round-trips paragraphs, styles, escaping, lists, record refs and pictures', () => {
+    const source = [
+      'Plain **bold** *italic* ***both*** and [DI-001].',
+      'Escaped \\*not italic\\* and \\[not a link].',
+      '\\- looks like a bullet',
+      '1\\) looks like a number',
+      '- first item',
+      '- second *item*',
+      '',
+      '- separate bullet list',
+      '1. numbered one',
+      '2. numbered two',
+      '[picture EF-003: Front view]',
+    ].join('\n');
+    const blocks = parseText(source, files);
+    expect(blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'paragraph', 'paragraph', 'list', 'list', 'list', 'picture']);
+    expect(blocks[0]).toEqual({
+      type: 'paragraph',
+      runs: [
+        { text: 'Plain ', bold: false, italic: false },
+        { text: 'bold', bold: true, italic: false },
+        { text: ' ', bold: false, italic: false },
+        { text: 'italic', bold: false, italic: true },
+        { text: ' ', bold: false, italic: false },
+        { text: 'both', bold: true, italic: true },
+        { text: ' and ', bold: false, italic: false },
+        { record: 'DI-001' },
+        { text: '.', bold: false, italic: false },
+      ],
+    });
+    expect(blocks[7]).toEqual({ type: 'picture', fileId: 'f1', caption: 'Front view' });
+    const written = writeText(blocks, files);
+    expect(parseText(written, files)).toEqual(blocks);
+  });
+
+  test('throws TextError for unknown picture keys', () => {
+    expect(() => parseText('[picture EF-999: Missing]', files)).toThrow(TextError);
+    expect(() => parseText('[picture EF-999: Missing]', files)).toThrow(/EF-999/);
   });
 });

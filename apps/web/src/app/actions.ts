@@ -347,6 +347,14 @@ export async function acceptPrepared(_: FormState, d: Data) {
   return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/acceptance`, { content, basis: text(d, 'basis'), checkedUnsourced: d.has('checkedUnsourced'), reassessment: text(d, 'reassessment') }); return nextPrepared(d); });
 }
 export async function rejectPrepared(_: FormState, d: Data) { return attempt(async () => { await api('POST', `${assignment(d)}/prepared/${text(d, 'number')}/rejection`, { reason: text(d, 'reason') }); return nextPrepared(d); }); }
+export async function acceptSourcedPrepared(_: FormState, d: Data): Promise<FormState> {
+  const items = d.getAll('pick').map(String).map((entry) => { const [num, basis] = entry.split('|'); return { number: Number(num), basis: basis ?? '' }; });
+  if (items.length === 0) return { error: 'Choose at least one prepared record.' };
+  return attempt(async () => { await api('POST', `${assignment(d)}/prepared/acceptance`, { items }); });
+}
+export async function createAssignmentPackage(_: FormState, d: Data) {
+  return attempt(async () => `/packages/${(await api<{ id: string }>('POST', `${assignment(d)}/package`, { title: text(d, 'title') })).id}`);
+}
 
 /** Each place in the list is one choice, named by person and function. */
 export async function saveRoster(_: FormState, d: Data) {
