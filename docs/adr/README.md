@@ -37,7 +37,8 @@
 | [031](ADR-031-agents-prepare-documents.md) | Agents read templates and documents and prepare controlled documents over MCP | Accepted, built; extends 028 |
 | [032](ADR-032-linked-tables-and-mcp-records.md) | Linked tables for product, design, V&V and traceability, and full MCP record preparation | Accepted, built; extends 021, 022, 028 |
 | [033](ADR-033-assignment-confirmation-and-packaging.md) | Bulk confirmation of sourced prepared records and one-click baseline packaging | Accepted, built; extends 028, 031, 032 |
-| [034](ADR-034-several-markets.md) | Products for the EU, US and China, a file of evidence for each market, and one installation for each company | Accepted, built; the lists are proposed; extends 023, partly supersedes 001 |
+| [034](ADR-034-several-markets.md) | Products for the EU, US and China, a file of evidence for each market, and one installation for each company | Accepted, built; the lists are proposed; extends 023, partly supersedes 001; approval of market files superseded by 036 |
 | [035](ADR-035-sign-in-with-an-app-code.md) | Sign-in with an app code, and two people for each recovery | Accepted by the project owner, built; quality lead confirmation open (OD-13); partly supersedes 025 and 027 |
+| [036](ADR-036-contributors-testers-and-independent-approval.md) | Contributors, testers, and more independent approval of major changes and market files | Accepted by the project owner, built; quality lead confirmation open (OD-4); extends 010, 013 and 014, partly supersedes 034 |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

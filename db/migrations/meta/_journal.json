@@ -414,6 +414,20 @@
       "when": 1798348144606,
       "tag": "0058_sign_in_codes_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798350340431,
+      "tag": "0059_work_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798350341333,
+      "tag": "0060_work_roles_rules",
+      "breakpoints": true
     }
   ]
 }

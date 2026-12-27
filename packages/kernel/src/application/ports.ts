@@ -5,7 +5,16 @@ import type { Db, Tx } from '../infrastructure/unit-of-work.ts';
 
 export type Fact = { label: string; value: string };
 /** Tells the approval policy which approvers content needs. */
-export type ApprovalClass = 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'settings';
+export type ApprovalClass = 'standard' | 'risk' | 'risk_plan' | 'protocol' | 'market' | 'settings';
+
+/** What Quality lets a person do besides reading (ADR-036). */
+export type WorkRole = 'contributor' | 'tester';
+/** Implemented by the Access context. */
+export interface WorkPermissions {
+  /** Throws unless the person holds one of these roles. Setup and scheduled work pass. An agent never does (AIW-1). */
+  ensure(by: Pick<Tx, 'db' | 'actor' | 'duty'>, ...roles: WorkRole[]): Promise<void>;
+  holds(db: Db, userId: string, ...roles: WorkRole[]): Promise<boolean>;
+}
 
 /** Implemented by each context for every item type it owns. The kernel never reads the content's meaning. */
 export interface ItemTypeHandler {
@@ -58,6 +67,8 @@ export interface DocumentTable {
 export type ApprovalFacts = {
   /** For evidence, the authors are the people who produced it (IND-3). */
   kind: PackageKind | 'evidence'; path: ChangePath | null; approvalClasses: string[]; authors: string[];
+  /** Set only for the release of a major change: everyone who wrote or tested anything for the whole change (IND-9). */
+  workers?: string[];
 };
 export type Approval = { userId: string; approvalFunction: string };
 
@@ -66,6 +77,8 @@ export interface RecordTypeHandler {
   readonly type: string;
   /** What a signature on this record means. */
   readonly meaning: RecordMeaning;
+  /** Who writes this kind of record. One of these roles is enough. */
+  readonly writtenBy: readonly WorkRole[];
   loadContent(db: Db, versionId: string): Promise<Json>;
   copyContent(tx: Tx, fromVersionId: string, toVersionId: string): Promise<void>;
   /** Throws if this person may not write in the record. */

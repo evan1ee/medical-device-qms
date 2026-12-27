@@ -10,7 +10,7 @@ export type User = Extract<Actor, { kind: 'user' }>;
 
 /** An invented, released product with a drawing, a BOM, requirements, a protocol and procedures. */
 export async function assignmentTrial(s: Services, owner: pg.Pool) {
-  const person = (username: string, fullName: string, ...f: ('engineering' | 'quality' | 'risk' | 'regulatory')[]) => ({ username, fullName, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
+  const person = (username: string, fullName: string, ...f: ('engineering' | 'quality' | 'risk' | 'regulatory')[]) => ({ username, fullName, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', workRoles: ['contributor' as const, 'tester' as const], functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [person('ada', 'Ada Author'), person('eva', 'Eva Engineer', 'engineering', 'risk', 'regulatory'), person('quinn', 'Quinn Quality', 'quality')] });
   const { rows } = await owner.query<{ id: string; full_name: string }>('select id, full_name from access.users order by username'), [ada, eva, quinn] = rows.map((r) => ({ kind: 'user', id: r.id, name: r.full_name })) as [User, User, User];
   await s.accounts.changePassword('ada', 'temporary-password', 'ada-own-password');

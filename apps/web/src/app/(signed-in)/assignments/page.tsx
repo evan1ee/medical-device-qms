@@ -9,7 +9,7 @@ export default async function Assignments() {
   const [all, me] = await Promise.all([get<AssignmentSummary[]>('assignments'), get<Me>('me')]);
   return (
     <>
-      <div className="top"><h1>Assignments</h1>{me.testInstallation && <Link className="button" href="/assignments/new">New assignment</Link>}</div>
+      <div className="top"><h1>Assignments</h1>{me.testInstallation && me.workRoles.includes('contributor') && <Link className="button" href="/assignments/new">New assignment</Link>}</div>
       {!me.testInstallation && <section><AgentsOff /></section>}
       <section className="scroll">
         {all.length === 0 ? <p className="soft">No assignments yet. Describe a change in your own words. An agent such as Claude then reads the records and procedures, asks what it does not know, and prepares the Change Request and drafts. People decide on everything it prepares.</p> : (

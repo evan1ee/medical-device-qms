@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { CreateBucketCommand } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
-import { firstSetup, Approvers } from '@qms/access';
+import { firstSetup, Approvers, workPermissions } from '@qms/access';
 import { ClamAv, EvidenceFiles, FileIntake, ItemService, S3FileStore, UnitOfWork, type Actor } from '@qms/kernel';
 import { eicar, startClamd, startObjectStore, testDatabase } from '@qms/testing';
 
@@ -19,13 +19,15 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.CLAMD) && !process.env.CI
   });
   test('FIL-3: it blocks a file that was stored before its malware was known, and signals it', async () => {
     const uow = new UnitOfWork(db.app), store = new S3FileStore(storage.s3, 'evidence'), meta = { name: 'a.txt', description: 'Report', origin: 'Laboratory' };
-    await firstSetup(uow, new Approvers(new ItemService()), { appointmentRecord: 'APPOINTMENT-1', users: [{ username: 'ada', fullName: 'Ada', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] }] }).catch(() => {});
-    const ada: Actor = { kind: 'user', id: crypto.randomUUID(), name: 'Ada' };
-    await new EvidenceFiles(uow, store, new FileIntake(uow, new ClamAv(clamd))).upload(ada, meta, Buffer.from('fine'));
+    const person = (username: string, ...functions: ('engineering' | 'risk' | 'quality')[]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', workRoles: ['contributor' as const], functions: functions.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
+    await firstSetup(uow, new Approvers(new ItemService(workPermissions)), { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [person('ada'), person('eva', 'engineering', 'risk'), person('quinn', 'quality')] });
+    // Storing a file needs a role, so the upload is made by an account that exists.
+    const ada: Actor = { kind: 'user', id: (await db.owner.query<{ id: string }>(`select id from access.users where username = 'ada'`)).rows[0]!.id, name: 'Full ada' };
+    await new EvidenceFiles(uow, store, new FileIntake(uow, new ClamAv(clamd), workPermissions)).upload(ada, meta, Buffer.from('fine'));
     expect(await command()).toEqual({ code: 0, output: 'Checked 1 files, 1 are clean.\n' });
     expect(await command('', 0, { MALWARE_SCANNING: 'off' })).toEqual({ code: 0, output: 'Checked 1 files, 1 are unchanged. Malware scanning is off.\n' });
     expect(await command('', 0, {})).toMatchObject({ code: 1, output: expect.stringContaining('CLAMAV_HOST is not set') });
-    const old = new FileIntake(uow, { scan: async () => ({ result: 'clean', signatures: 'Old/1' }) });
+    const old = new FileIntake(uow, { scan: async () => ({ result: 'clean', signatures: 'Old/1' }) }, workPermissions);
     const { key } = await new EvidenceFiles(uow, store, old).upload(ada, meta, eicar);
     const found = await command();
     expect(found).toMatchObject({ code: 1, output: expect.stringContaining(`NOW BLOCKED: ${key}`) });

@@ -5,7 +5,7 @@ import type { Services } from './services.ts';
 /** One thing that the signed-in person can do now. `page` names a part of a Change Request. */
 export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
 
-const named: Record<string, string> = { engineering: 'Engineering', quality: 'Quality', risk: 'Risk' };
+const named: Record<string, string> = { engineering: 'Engineering', quality: 'Quality', risk: 'Risk', regulatory: 'Regulatory Lead' };
 const onBehalf = (actingFor: string | null) => (actingFor ? ` for ${actingFor}` : '');
 const approve = (approvals: { approvalFunction: string; actingFor: string | null }[]) => `Approve as ${approvals.map((a) => `${named[a.approvalFunction] ?? a.approvalFunction}${onBehalf(a.actingFor)}`).join(' or ')}`;
 const signRecord = { performed: 'Sign your test', closed: 'Close the deviation with your signature', participated: 'Sign the review' };

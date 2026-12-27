@@ -1,5 +1,7 @@
-import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { RosterFunction } from '../domain/roster.ts';
+import { sql } from 'drizzle-orm';
+import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { WorkRole } from '@qms/kernel';
+import type { ApprovalFunction } from '../domain/approval-policy.ts';
 
 export const access = pgSchema('access');
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -39,6 +41,18 @@ export const accountChecks = access.table('account_checks', {
   note: text().notNull(),
 });
 
+/** Who prepares records and who tests (ADR-036). A role that ended stays as history; giving it again adds a row. */
+export const workRoles = access.table('work_roles', {
+  id: uuid().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  role: text().$type<WorkRole>().notNull(),
+  /** Empty for the first setup and for the update that brought the roles. */
+  givenBy: uuid('given_by').references(() => users.id),
+  givenAt: at('given_at').notNull().defaultNow(),
+  endedBy: uuid('ended_by').references(() => users.id),
+  endedAt: at('ended_at'),
+}, (t) => [uniqueIndex('work_roles_held').on(t.userId, t.role).where(sql`ended_at is null`)]);
+
 export const sessions = access.table('sessions', {
   tokenHash: text('token_hash').primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
@@ -61,13 +75,13 @@ export const identityConfirmations = access.table('identity_confirmations', {
 export const rosterEntries = access.table('roster_entries', {
   revisionId: uuid('revision_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id),
-  approvalFunction: text('approval_function').$type<RosterFunction>().notNull(),
+  approvalFunction: text('approval_function').$type<ApprovalFunction>().notNull(),
   capacity: text().$type<'approver' | 'delegate'>().notNull(),
 }, (t) => [primaryKey({ columns: [t.revisionId, t.userId, t.approvalFunction] })]);
 
 export const delegations = access.table('delegations', {
   id: uuid().primaryKey(),
-  approvalFunction: text('approval_function').$type<RosterFunction>().notNull(),
+  approvalFunction: text('approval_function').$type<ApprovalFunction>().notNull(),
   fromUserId: uuid('from_user_id').notNull().references(() => users.id),
   toUserId: uuid('to_user_id').notNull().references(() => users.id),
   startsAt: at('starts_at').notNull(),

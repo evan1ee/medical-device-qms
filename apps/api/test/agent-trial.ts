@@ -7,9 +7,9 @@ import { acceptedRequest } from './accepted-request.ts';
 export type Trial = Awaited<ReturnType<typeof agentTrial>>;
 export async function agentTrial(s: Services, owner: pg.Pool) {
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
-    { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
-    { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
-    { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'regulatory', capacity: 'approver' }] },
+    { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [] },
+    { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
+    { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'regulatory', capacity: 'approver' }] },
   ] });
   const person = async (username: string): Promise<Extract<Actor, { kind: 'user' }>> => { const [u] = (await owner.query<{ id: string; full_name: string }>('select id, full_name from access.users where username = $1', [username])).rows; return { kind: 'user', id: u!.id, name: u!.full_name }; };
   const ada = await person('ada'), quinn = await person('quinn'), run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = ada) => s.uow.run(actor, work);

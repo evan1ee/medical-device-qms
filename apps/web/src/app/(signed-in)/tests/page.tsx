@@ -4,6 +4,7 @@ import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
 import { titleOf, kindBySlug, label } from '../../../lib/kinds.ts';
 import type { EvidenceSet, Listed, ListedRecord, Test } from '../../../lib/types.ts';
+import { RoleNote } from '../../../components/work-roles.tsx';
 import { startTest, submitEvidence } from '../../actions.ts';
 
 export default async function Tests() {
@@ -20,6 +21,7 @@ export default async function Tests() {
       </section>
       <section>
         <h2>Start a test</h2>
+        <RoleNote needs="tester" />
         {released.length === 0 ? <p className="soft">A protocol must be released first.</p> : (
           <ActionForm action={startTest} submit="Start test">
             <p className="soft">You become the tester. The protocol, its limits and the tested item are fixed from now on.</p>

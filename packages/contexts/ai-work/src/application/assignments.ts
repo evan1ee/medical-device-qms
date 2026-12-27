@@ -35,14 +35,15 @@ const working: AssignmentStatus[] = ['requested', 'in_progress', 'awaiting_input
 export class Assignments {
   readonly #items: ItemService;
   readonly #personal: PersonalData;
-  readonly #isActive: (db: Db, userId: string) => Promise<boolean>;
+  readonly #mayWork: (db: Db, userId: string) => Promise<boolean>;
   readonly #kinds: Map<string, PreparedKind>;
   readonly #changeOf: (db: Db, assignmentId: string) => Promise<AssignmentChange | null>;
-  constructor(items: ItemService, personal: PersonalData, isActive: (db: Db, userId: string) => Promise<boolean>, kinds: PreparedKind[], changeOf: (db: Db, assignmentId: string) => Promise<AssignmentChange | null>) {
-    this.#items = items; this.#personal = personal; this.#isActive = isActive; this.#kinds = new Map(kinds.map((k) => [k.kind, k])); this.#changeOf = changeOf;
+  constructor(items: ItemService, personal: PersonalData, mayWork: (db: Db, userId: string) => Promise<boolean>, kinds: PreparedKind[], changeOf: (db: Db, assignmentId: string) => Promise<AssignmentChange | null>) {
+    this.#items = items; this.#personal = personal; this.#mayWork = mayWork; this.#kinds = new Map(kinds.map((k) => [k.kind, k])); this.#changeOf = changeOf;
   }
 
   async request(tx: Tx, input: AssignmentInput): Promise<string> {
+    await this.#items.ensureContributor(tx);
     await ensureAgentsAllowed(tx.db);
     const requestedBy = userId(tx), product = await this.#items.item(tx.db, input.productItemId);
     ensure(product.type === 'product.product', 'that is not a product');
@@ -57,6 +58,7 @@ export class Assignments {
   }
   /** Returns the key, which is never shown again. A new key ends the earlier one. */
   async makeKey(tx: Tx, id: string): Promise<{ key: string; expiresAt: Date }> {
+    await this.#items.ensureContributor(tx);
     await ensureAgentsAllowed(tx.db);
     const madeBy = userId(tx), a = await this.#assignment(tx.db, id);
     ensure(!final.includes(a.status), `${a.key} is finished`);
@@ -67,11 +69,13 @@ export class Assignments {
     return { key, expiresAt: row!.expiresAt };
   }
   async endKey(tx: Tx, id: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     userId(tx); ensure(await this.#keyInUse(tx.db, id), 'this assignment has no key in use');
     await this.#endKeys(tx, id);
     await tx.audit({ action: 'key of the assignment ended', objectType: 'assignment', objectId: id });
   }
   async answer(tx: Tx, id: string, number: number, answer: string, noPersonalData: boolean): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const answeredBy = userId(tx), a = await this.#assignment(tx.db, id), where = and(eq(assignmentQuestions.assignmentId, id), eq(assignmentQuestions.number, number)), q = found((await tx.db.select().from(assignmentQuestions).where(where))[0], 'question');
     ensure(!final.includes(a.status), `${a.key} is finished`); ensure(!q.answer, 'this question was already answered'); ensure(answer.trim(), 'write an answer'); ensure(noPersonalData, 'confirm that your text contains no personal data', 'AIW-7');
     await tx.db.update(assignmentQuestions).set({ answer: answer.trim(), answeredBy, answeredByName: tx.actor.name, answeredAt: new Date() }).where(where);
@@ -81,6 +85,7 @@ export class Assignments {
 
   /** Takes over one prepared record, as the person who accepts it. There is no way to accept several at once (AIW-6). */
   async accept(tx: Tx, id: string, number: number, input: { content: Fields; basis: string; checkedUnsourced: boolean; reassessment: string }): Promise<{ itemId: string | null; recordId: string | null }> {
+    await this.#items.ensureContributor(tx);
     const { a, p, change } = await this.#undecided(tx, id, number), kind = this.#kind(p.kind), origin = `prepared record ${number} of ${a.key}`;
     ensure(!p.blocked, p.blocked ?? '');
     ensure(input.basis === p.basis, 'something this record relies on changed after you opened it; read it again', 'AIW-4');
@@ -95,6 +100,7 @@ export class Assignments {
   }
   /** Accepts several sourced, current, non-blocked prepared records atomically (AUD-1). Unsourced or outdated items are refused (AIW-4, AIW-6). */
   async acceptSourced(tx: Tx, id: string, items: { number: number; basis: string }[]): Promise<{ number: number; itemId: string | null; recordId: string | null }[]> {
+    await this.#items.ensureContributor(tx);
     userId(tx);
     ensure(items.length > 0, 'choose at least one prepared record');
     ensure(new Set(items.map((x) => x.number)).size === items.length, 'each prepared record can be accepted only once');
@@ -126,12 +132,14 @@ export class Assignments {
     return results;
   }
   async reject(tx: Tx, id: string, number: number, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const { a } = await this.#undecided(tx, id, number);
     ensure(reason.trim(), 'a reason is required');
     await this.#decide(tx, a, number, { decision: 'rejected', reason: reason.trim(), reassessment: '', checkedUnsourced: false, content: null, itemId: null, revisionId: null, recordId: null });
   }
   /** Ends a review round. Approving means that every part was decided. It replaces no approval of a record or package. */
   async review(tx: Tx, id: string, decision: 'returned' | 'approved' | 'rejected' | 'completed', note: string, noPersonalData = false): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const decidedBy = userId(tx), a = await this.#assignment(tx.db, id), change = await this.#changeOf(tx.db, id), open = (await this.#prepared(tx.db, a, change)).filter((p) => !p.decision && p.replacedBy === null);
     ensure(!final.includes(a.status), `${a.key} is finished`);
     if (decision === 'returned') { ensure(['ready_for_review', 'approved'].includes(a.status), `${a.key} is not waiting for a review`); ensure(note.trim(), 'say what the agent should do'); ensure(noPersonalData, 'confirm that your text contains no personal data', 'AIW-7'); }
@@ -147,10 +155,10 @@ export class Assignments {
     await this.#move(tx, a, decision === 'returned' ? 'in_progress' : decision, note.trim());
   }
 
-  /** Who is calling. Null for a key that is unknown, ended or expired, or whose maker's account was deactivated. */
+  /** Who is calling. Null for a key that is unknown, ended or expired, or whose maker may no longer work. */
   async session(db: Db, key: string): Promise<AssignmentSession | null> {
     const [row] = await db.select({ k: assignmentKeys, key: assignments.key }).from(assignmentKeys).innerJoin(assignments, eq(assignments.id, assignmentKeys.assignmentId)).where(and(eq(assignmentKeys.keyHash, hashOf(key)), isNull(assignmentKeys.endedAt), gt(assignmentKeys.expiresAt, sql`now()`)));
-    return row && (await this.#isActive(db, row.k.madeBy)) ? { actor: { kind: 'agent', name: `AI assistant with the key of ${row.k.madeByName} for ${row.key}` }, assignmentId: row.k.assignmentId, keyId: row.k.id } : null;
+    return row && (await this.#mayWork(db, row.k.madeBy)) ? { actor: { kind: 'agent', name: `AI assistant with the key of ${row.k.madeByName} for ${row.key}` }, assignmentId: row.k.assignmentId, keyId: row.k.id } : null;
   }
   /** Checked inside each call, because the key may have ended since the request began. `write` refuses once people review the work. */
   async begin(tx: Tx, key: string, write: boolean): Promise<Assignment> {

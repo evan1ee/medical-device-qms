@@ -2,15 +2,15 @@ import Link from 'next/link';
 import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
 import { label } from '../../../lib/kinds.ts';
-import type { PackageSummary } from '../../../lib/types.ts';
+import type { Me, PackageSummary } from '../../../lib/types.ts';
 
 export default async function Packages({ searchParams }: { searchParams: Promise<{ find?: string | string[]; status?: string | string[] }> }) {
-  const [packages, query] = await Promise.all([get<PackageSummary[]>('packages'), searchParams]);
+  const [packages, me, query] = await Promise.all([get<PackageSummary[]>('packages'), get<Me>('me'), searchParams]);
   const find = String(query.find ?? '').trim(), status = String(query.status ?? ''), states = [...new Set(packages.map((p) => p.status))];
   const rows = packages.filter((p) => (!status || p.status === status) && `package ${p.number} ${p.title}`.toLowerCase().includes(find.toLowerCase()));
   return (
     <>
-      <div className="top"><h1>Packages</h1><Link className="button" href="/packages/new">New package</Link></div>
+      <div className="top"><h1>Packages</h1>{me.workRoles.includes('contributor') && <Link className="button" href="/packages/new">New package</Link>}</div>
       {packages.length > 0 && (
         <form className="find" role="search">
           <input name="find" aria-label="Find a package" defaultValue={find} placeholder="Number or title…" />

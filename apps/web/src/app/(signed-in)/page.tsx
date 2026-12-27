@@ -6,7 +6,7 @@ import { DeadlineIndicator, RiskBadge, StatusBadge } from '../../components/stat
 import { get } from '../../lib/api.ts';
 import { recordName, time } from '../../lib/kinds.ts';
 import { daysUntil, type Tone } from '../../lib/status.ts';
-import type { AgentTaskSummary, AssignmentSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, Listed, ListedRecord, NightlyRun, Outdated, PackageSummary, Person, RequestSummary, ReviewAction, Waiting } from '../../lib/types.ts';
+import type { AgentTaskSummary, AssignmentSummary, Gap, EvidenceLink, EvidenceSet, ExpiredFile, FileBlocks, Link as TraceLink, Listed, ListedRecord, Me, NightlyRun, Outdated, PackageSummary, Person, RequestSummary, ReviewAction, Waiting } from '../../lib/types.ts';
 
 const jobNames: Record<string, string> = { seal: 'Sealing the audit trail', verify: 'Checking the sealed audit trail', 'check-files': 'Checking the stored files', backup: 'Backup' };
 
@@ -14,8 +14,8 @@ const pages: Record<Waiting['about'], string> = { package: 'packages', evidence:
 const hrefOf = (w: Waiting) => w.about === 'people' ? '/people' : `/${pages[w.about]}/${w.id}${w.page ? `/${w.page}` : ''}`;
 
 export default async function Overview() {
-  const [mine, packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly, assignments, riskLines] = await Promise.all([
-    get<Waiting[]>('me/waiting'), get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
+  const [me, mine, packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly, assignments, riskLines] = await Promise.all([
+    get<Me>('me'), get<Waiting[]>('me/waiting'), get<PackageSummary[]>('packages'), get<TraceLink[]>('links/suspect'), get<EvidenceLink[]>('evidence-links/suspect'), get<EvidenceSet[]>('evidence-approvals'),
     get<ListedRecord[]>('tests'), get<ListedRecord[]>('deviations'), get<ListedRecord[]>('design-reviews'), get<ReviewAction[]>('review-actions'), get<Person[]>('users'), get<FileBlocks>('file-blocks'), get<Outdated[]>('documents/outdated'), get<ExpiredFile[]>('controlled-files/expired'), get<RequestSummary[]>('change-requests'), get<AgentTaskSummary[]>('agent-tasks'), get<Gap[]>('traceability-gaps'), get<NightlyRun>('nightly-run'), get<AssignmentSummary[]>('assignments'), get<Listed[]>('fmea-lines')]);
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
@@ -39,6 +39,7 @@ export default async function Overview() {
   return (
     <div className="overview">
       <h1>Overview</h1>
+      {me.workRoles.length === 0 && <p role="note">You can read everything, submit a Change Request and finish an action that was given to you. If you prepare records or test, ask a Quality approver to give you that role.</p>}
       <ul className="attention" aria-label="What needs attention">{figures.map(([href, name, count, tone]) => <li key={href} className={count ? `tone-${tone}` : 'zero'}><a href={href}><b>{count > 0 && <Icon name={tone === 'critical' ? 'cross' : tone === 'warning' ? 'alert' : 'clock'} />}{count}</b>{name}</a></li>)}</ul>
       {(nightly.overdue || failed.length > 0) && (
         <section className="problems severe">

@@ -14,7 +14,7 @@ const day = (after: number) => new Date(Date.now() + after * 86_400_000).toISOSt
  * real passwords, so every rule applies. It runs only on an empty system, because the first setup does.
  */
 export async function loadExample(s: Services): Promise<{ change: string }> {
-  const person = (username: string, fullName: string, ...f: Function[]) => ({ username, fullName, temporaryPassword: 'only-for-the-setup', systemAdministrator: username === 'ada', functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
+  const person = (username: string, fullName: string, ...f: Function[]) => ({ username, fullName, temporaryPassword: 'only-for-the-setup', systemAdministrator: username === 'ada', workRoles: ['contributor' as const, 'tester' as const], functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'Demo with invented people', testInstallation: true, users: [person('ada', 'Ada Author'), person('eva', 'Eva Engineer', 'engineering', 'risk', 'regulatory'), person('quinn', 'Quinn Quality', 'quality')] });
   const all = await s.accounts.list(), names = new Map<string, string>(), user = async (username: string, fullName: string): Promise<User> => { await s.accounts.changePassword(username, 'only-for-the-setup', demoPassword); const { id, name } = all.find((x) => x.name === fullName)!; names.set(id, username); return { kind: 'user', id, name }; };
   const ada = await user('ada', 'Ada Author'), eva = await user('eva', 'Eva Engineer'), quinn = await user('quinn', 'Quinn Quality'), signers: Record<string, User> = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };

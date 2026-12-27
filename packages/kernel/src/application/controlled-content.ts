@@ -77,12 +77,14 @@ export class ControlledContent<C extends Content> implements ItemTypeHandler {
   }
 
   async create(tx: Tx, content: C): Promise<{ itemId: string; revisionId: string; key: string }> {
+    await this.#items.ensureContributor(tx);
     await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content);
     const key = await this.#items.nextKey(tx, this.#prefix);
     return { key, ...(await this.#items.create(tx, { type: this.type, key }, (revisionId) => this.#insert(tx, revisionId, this.#normalize(content)))) };
   }
   /** `basedOn` is the hash of the content the editor saw, so nobody silently overwrites someone else's edit. */
   async edit(tx: Tx, revisionId: string, content: C, basedOn: string, reason?: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const item = await this.#items.item(tx.db, (await this.#items.revision(tx.db, revisionId)).itemId);
     ensure(item.type === this.type, `${item.key} is a different kind of record`);
     await this.#checkReferences(tx.db, content); await this.#check?.(tx.db, content, revisionId);

@@ -32,8 +32,9 @@ export type AuditEntry = { id: string; at: string; actorName: string; action: st
 export type PackageSummary = { id: string; number: number; kind: string; path: string | null; title: string; status: string; changeRequestRef: string | null; changeRequestId: string | null; createdBy: string };
 export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[]; evidence: EvidenceLink[]; source: Source | null };
 export type Signature = { id: string; signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: string; counts: boolean };
-export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
-export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean; /** In the approver list for Quality and no IT Admin. */ givesAppKeys: boolean; testInstallation: boolean; systemAdministrator: boolean; malwareScanning: boolean; company: string | null; version: string };
+export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; /** Everyone who worked on the major change that this package releases. */ workers: string[] | null; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
+export type WorkRole = 'contributor' | 'tester';
+export type Me = { id: string; name: string; approvalFunctions: string[]; workRoles: WorkRole[]; regulatoryLead: boolean; /** In the approver list for Quality and no IT Admin. */ givesAppKeys: boolean; testInstallation: boolean; systemAdministrator: boolean; malwareScanning: boolean; company: string | null; version: string };
 export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; pausedUntil: string | null; appSet: boolean; functions: { approvalFunction: string; capacity: string }[] };
 export type AccountStep = { id: string; at: string; actorName: string; action: string; reason: string | null };
 export type Person = { id: string; name: string; active: boolean };
@@ -179,7 +180,7 @@ export type Delegation = { id: string; approvalFunction: RosterEntry['approvalFu
 /** What Quality sees of all accounts: who has an app for sign-in codes, and the yearly check. */
 export type People = {
   givesKeys: boolean; mayCheck: boolean; appNeeded: boolean; hash: string; due: boolean; lastCheck: { at: string; by: string; note: string; unchanged: boolean } | null;
-  accounts: { id: string; username: string; name: string; active: boolean; systemAdministrator: boolean; app: 'set' | 'key given' | 'none'; functions: { approvalFunction: string; capacity: string }[] }[];
+  accounts: { id: string; username: string; name: string; active: boolean; systemAdministrator: boolean; app: 'set' | 'key given' | 'none'; workRoles: WorkRole[]; functions: { approvalFunction: string; capacity: string }[] }[];
 };
 export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
 

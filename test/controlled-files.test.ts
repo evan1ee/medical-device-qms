@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { workPermissions } from '@qms/access';
 import { Design, type DesignOutput } from '@qms/design';
 import { ControlledFiles, type ControlledFile } from '@qms/documents';
 import { contentHash, EvidenceFiles, FileIntake, isPdf, maxCadBytes, maxFileBytes, type Tx } from '@qms/kernel';
@@ -10,7 +11,7 @@ let w: World, design: Design, controlled: ControlledFiles, files: EvidenceFiles,
 const stored = new Map<string, Uint8Array>(), scanner = testScanner();
 beforeAll(async () => {
   w = await createWorld(); design = new Design(w.items, w.trace); controlled = new ControlledFiles(w.items);
-  files = new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, { scan: (b) => { scans++; return scanner.scan(b); } }));
+  files = new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, { scan: (b) => { scans++; return scanner.scan(b); } }, workPermissions));
   const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })); productItemId = p.itemId;
   await w.releaseAll(await w.pack([p.revisionId]));
 });
@@ -40,7 +41,7 @@ describe('stored files', () => {
 });
 
 test('FIL-1: an approver reads that a file was not checked for malware', async () => {
-  const { id } = await new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, 'off')).upload(w.who.author, { name: 'b.pdf', description: 'A file', origin: 'Test' }, pdf('unchecked'));
+  const { id } = await new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, 'off', workPermissions)).upload(w.who.author, { name: 'b.pdf', description: 'A file', origin: 'Test' }, pdf('unchecked'));
   const { revisionId } = await run((tx) => design.outputs.create(tx, { productItemId, partItemId: null, title: 'Unchecked', documentNumber: 'D-77', documentRevision: 'A', documentLocation: '', drawing: { fileId: id, cadFileIds: [], madeFromCad: false } }));
   expect((await w.view(await w.pack([revisionId]))).entries[0]!.facts).toMatchObject([{ value: expect.stringMatching(/Not checked for malware$/) }]);
 });

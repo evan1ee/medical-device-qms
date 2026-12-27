@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getTableName, inArray } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
-import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
+import { asDuty, contentHash, ControlledContent, DomainError, ensure, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
 import { planProblems, sameBasis, type AssessmentRef, type Basis, type Impact, type MarketView, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
 import { onlyFirstMarket, sameMarkets, type MarketsNow } from '../domain/markets.ts';
 import type { FollowUpAction } from '../domain/closing.ts';
@@ -80,6 +80,7 @@ export class ChangePlans {
     }
   }
   async edit(tx: Tx, revisionId: string, input: PlanInput, basedOn: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const before = await this.#load(tx.db, revisionId), impacts: Impact[] = [];
     for (const i of input.impacts) {
       const item = await this.#items.item(tx.db, i.itemId), revision = await this.#items.revision(tx.db, i.revisionId);
@@ -124,7 +125,7 @@ export class ChangePlans {
     const plan = await this.#load(tx.db, revisionId), { markets } = await this.markets(tx.db, plan);
     ensure(views.every((v) => v.reason.trim()), 'a reason is required');
     ensure(sameMarkets(markets, views), 'a view is needed for exactly the markets that this plan concerns; reload the page', 'CHG-10');
-    await this.content.edit(tx, revisionId, { ...plan, firstView: { views: views.map(({ market, view, reason }) => ({ market, view, reason: reason.trim() })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, planHash: hashOf(plan) } }, basedOn);
+    await this.content.edit(asDuty(tx), revisionId, { ...plan, firstView: { views: views.map(({ market, view, reason }) => ({ market, view, reason: reason.trim() })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, planHash: hashOf(plan) } }, basedOn);
   }
 
   /** What a change waits for before Gate 1 has approved its plan. */

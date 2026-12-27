@@ -15,8 +15,8 @@ describe.skipIf(!process.env.VERSITYGW && !process.env.CI)('evidence files over 
     await storage.s3.send(new CreateBucketCommand({ Bucket: 'evidence' }));
     const services = new Services(db.app, new S3FileStore(storage.s3, 'evidence'), testScanner());
     await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
-      { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
-      { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
+      { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
+      { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
     ] });
     app = await createApp(services, false);
     await app.listen(0, '127.0.0.1');

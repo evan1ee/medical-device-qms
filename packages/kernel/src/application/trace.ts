@@ -24,6 +24,7 @@ export class TraceService {
 
   /** Links a draft to an upstream item, judged against one exact upstream revision (TRC-1). */
   async link(tx: Tx, input: { type: string; dependentRevisionId: string; upstreamRevisionId: string; upstreamHash?: string; rationale: string }): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const dependent = await this.#items.revision(tx.db, input.dependentRevisionId);
     const upstream = await this.#items.revision(tx.db, input.upstreamRevisionId);
     ensure(dependent.status === 'draft', 'links can be changed only on a draft', 'REL-1');
@@ -38,6 +39,7 @@ export class TraceService {
   }
 
   async unlink(tx: Tx, linkId: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const link = found((await tx.db.select().from(traceLinks).where(eq(traceLinks.id, linkId)))[0], 'link');
     const dependent = await this.#items.revision(tx.db, link.dependentRevisionId);
     ensure(dependent.status === 'draft', 'links can be changed only on a draft', 'REL-1');
@@ -54,6 +56,7 @@ export class TraceService {
    */
   async assess(tx: Tx, input: { linkId: string; upstreamRevisionId: string; upstreamHash?: string; rationale: string }): Promise<void> {
     const assessedBy = userId(tx);
+    await this.#items.ensureContributor(tx);
     ensure(input.rationale.trim(), 'a rationale is required', 'TRC-3');
     const link = found((await tx.db.select().from(traceLinks).where(eq(traceLinks.id, input.linkId)))[0], 'link');
     const dependent = await this.#items.revision(tx.db, link.dependentRevisionId);

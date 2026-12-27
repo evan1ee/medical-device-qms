@@ -20,9 +20,9 @@ beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   services = new Services(db.app);
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
-    { username: 'admin', fullName: 'Ada Admin', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
-    { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
-    { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
+    { username: 'admin', fullName: 'Ada Admin', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [] },
+    { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
+    { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
   ] });
   app = await createApp(services, false);
   await app.listen(0, '127.0.0.1');
@@ -102,6 +102,6 @@ test('ACC-1: the accounts and their history are only for an IT Admin', async () 
 test('first setup runs only once', async () => {
   const services = new Services(db.app);
   await expect(firstSetup(services.uow, services.approvers, { appointmentRecord: 'x', users: [
-    { username: 'eee', fullName: 'E', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
-    { username: 'qqq', fullName: 'Q', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] }] })).rejects.toThrow(/already been set up/);
+    { username: 'eee', fullName: 'E', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
+    { username: 'qqq', fullName: 'Q', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] }] })).rejects.toThrow(/already been set up/);
 });

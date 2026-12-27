@@ -17,7 +17,8 @@ const same = (number: string) => sql`lower(${partNumbers.number}) = lower(${numb
 /** Assigns part numbers and keeps every one the company has (PNR-1). */
 export class PartNumbers {
   readonly #parts: () => ControlledContent<Part>;
-  constructor(parts: () => ControlledContent<Part>) { this.#parts = parts; }
+  readonly #ensureContributor: (tx: Tx) => Promise<void>;
+  constructor(parts: () => ControlledContent<Part>, ensureContributor: (tx: Tx) => Promise<void>) { this.#parts = parts; this.#ensureContributor = ensureContributor; }
 
   async list(db: Db): Promise<(PartNumber & { usedBy: NumberUse[] })[]> {
     const rows = await db.select().from(partNumbers).orderBy(asc(partNumbers.number)), uses = await this.#uses(db);
@@ -31,6 +32,7 @@ export class PartNumbers {
 
   /** The next number of this type. Changes run one after another, so two people never get the same one. */
   async assign(tx: Tx, input: { type: NumberType; description: string }): Promise<{ id: string; number: string }> {
+    await this.#ensureContributor(tx);
     const pattern = `^${numberTypes[input.type]}-(\\d{1,9})$`;
     const { rows } = await tx.db.execute<{ n: number }>(sql`select coalesce(max(substring(number from ${pattern})::int), 0) + 1 as n from ${partNumbers} where number ~ ${pattern}`);
     return this.#insert(tx, { ...input, number: partNumber(input.type, rows[0]!.n) }, 'assigned');
@@ -38,6 +40,7 @@ export class PartNumbers {
 
   /** Numbers the company already used. All are added, or none. */
   async addExisting(tx: Tx, numbers: NewNumber[]): Promise<void> {
+    await this.#ensureContributor(tx);
     ensure(numbers.length, 'there is no number to add');
     const problems: string[] = [], seen = new Set<string>();
     for (const [i, { number }] of numbers.entries()) {
@@ -53,6 +56,7 @@ export class PartNumbers {
 
   /** For an import: the number of an old record is taken over unless the register has it. Returns it as the register writes it. */
   async addIfMissing(tx: Tx, input: NewNumber): Promise<string> {
+    await this.#ensureContributor(tx);
     return (await this.find(tx.db, input.number.trim()))?.number ?? (await this.#insert(tx, input, 'existing')).number;
   }
 
@@ -67,6 +71,7 @@ export class PartNumbers {
 
   /** The number never changes. An assigned number names its type, so that is fixed too. */
   async correct(tx: Tx, id: string, input: { type: NumberType; description: string }): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id);
     ensure(row.origin === 'existing' || row.type === input.type, `the type is part of ${row.number} and cannot change; withdraw it and assign another number`, 'PNR-1');
     const after = { type: input.type, description: this.#described(input.description) };
@@ -76,6 +81,7 @@ export class PartNumbers {
 
   /** A withdrawn number stays in the register, so it is never given out again. A Part record cannot use it. */
   async withdraw(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id), used = (await this.#uses(tx.db)).get(row.number) ?? [];
     ensure(!row.withdrawnReason, `${row.number} is already withdrawn`);
     ensure(!used.length, `${row.number} is used by ${used.map((u) => u.key).join(', ')}`, 'PNR-2');
@@ -87,6 +93,7 @@ export class PartNumbers {
   }
 
   async reinstate(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id);
     ensure(row.withdrawnReason, `${row.number} is not withdrawn`);
     ensure(reason.trim(), 'give a reason');

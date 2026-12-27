@@ -10,12 +10,14 @@ export class PersonalData {
   constructor(items: ItemService) { this.#items = items; }
 
   async mark(tx: Tx, itemId: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const item = await this.#items.item(tx.db, itemId), markedBy = userId(tx);
     ensure(!(await this.of(tx.db, itemId)), `${item.key} is already marked`);
     await tx.db.insert(personalDataMarks).values({ itemId, markedBy, markedByName: tx.actor.name });
     await tx.audit({ action: 'marked as containing personal data', objectType: 'item', objectId: itemId });
   }
   async unmark(tx: Tx, itemId: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const item = await this.#items.item(tx.db, itemId); userId(tx);
     ensure(reason.trim(), 'a reason is required');
     ensure(await this.of(tx.db, itemId), `${item.key} is not marked`);

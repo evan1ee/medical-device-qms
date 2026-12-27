@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { WorkRoles } from '@qms/access';
 import { ChangeRequests, decisionProblems, onlyFirstMarket, reviewProblems, type Answer, type Effectivity, type Path, type PlanInput, type RequestInput, type TestNow } from '@qms/change';
 import { Design, type DesignInput } from '@qms/design';
 import type { Actor, Tx } from '@qms/kernel';
@@ -266,7 +267,7 @@ describe('Change Plan and Gate 1', () => {
     await run((tx) => w.approvers.delegate(tx, { approvalFunction: 'regulatory', fromUserId: w.who.reg.id, toUserId: w.who.third.id, startsAt: start, endsAt: new Date(start.getTime() + 86_400_000), reason: 'holiday' }), w.who.reg);
     await firstView(request, w.who.third);
     expect((await planOf(request)).content.firstView).toMatchObject({ name: 'Full third', actingForName: 'Full reg' });
-    expect(await w.uow.read((db) => w.approvers.functionsOf(db, w.who.reg.id))).toEqual([]); // It is no approval function.
+    expect(await w.uow.read((db) => w.approvers.functionsOf(db, w.who.reg.id))).toEqual(['regulatory']);
   });
 
   test('CHG-8: nothing but the plan is approved before Gate 1, and the path decides who approves it', async () => {
@@ -405,6 +406,22 @@ describe('Evidence, effectivity and release', () => {
     await w.releaseAll(await run((tx) => changes.openRelease(tx, request)));
     expect(await w.uow.read((db) => changes.list(db)).then((l) => l.find((r) => r.id === request))).toMatchObject({ plan: 'released', released: true });
   });
+  test('IND-9: one approver of a major change worked nowhere in it, also not on its plan or evidence', async () => {
+    const start = new Date(Date.now() - 1000); await run((tx) => w.approvers.delegate(tx, { approvalFunction: 'quality', fromUserId: w.who.qual.id, toUserId: w.who.third.id, startsAt: start, endsAt: new Date(start.getTime() + 86_400_000), reason: 'cover' }), w.who.qual);
+    // The Engineering approver helps with the plan, and the Quality approver with the Evidence Review. Neither wrote in the release package.
+    const help = async (request: string) => { const p = (await planOf(request)).content; await run(async (tx) => { const { revision } = (await changes.plans.view(tx.db, request))!; await changes.plans.edit(tx, revision.id, { goal: 'Wider clip, 2 mm', risk: p.risk, tests: p.tests, actions: [], impacts: p.impacts.map(({ itemId, revisionId, changes: c, note }) => ({ itemId, revisionId, changes: c, note })) }, revision.contentHash); }, w.who.eng); };
+    const until = async (path: Path) => {
+      const d = await w.released(), request = await accepted(path); await draftFor(request, d.itemId); await run((tx) => changes.plans.start(tx, request)); await savePlan(request, [{ itemId: d.itemId, changes: true }]); await help(request); await passGate1(request, d.itemId);
+      const v = await release(request); await run((tx) => changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Unchanged', residualRisk: 'Acceptable', stateHash: v.stateHash, notes: [] }, null), w.who.qual);
+      if (path === 'major') await w.releaseAll(await run((tx) => changes.openGate2(tx, request)));
+      await effectivity(request); await decideBody(request); const id = await run((tx) => changes.openRelease(tx, request)); await w.submit(id); return id;
+    };
+    const major = await until('major'), v = await w.view(major);
+    expect(v.workers).toEqual([w.who.author.id, w.who.eng.id, w.who.qual.id, w.who.reg.id].sort()); expect(v.authors).toEqual([w.who.author.id, w.who.reg.id].sort());
+    await w.sign(major, w.who.eng, 'engineering'); await w.sign(major, w.who.eng, 'risk'); await expect(w.sign(major, w.who.qual, 'quality')).rejects.toThrow(/\(IND-9\)/);
+    await w.sign(major, w.who.third, 'quality'); expect((await w.view(major)).problems).toEqual([]); await w.release(major);
+    const minor = await until('minor'); await signAll(minor); expect(await w.view(minor)).toMatchObject({ workers: null, problems: [] }); await w.release(minor);
+  });
   test('CHG-4: a minor change needs the same review, inside its release package', async () => {
     const d = await w.released(), request = await accepted('minor'); await draftFor(request, d.itemId); await passGate1(request, d.itemId);
     await effectivity(request); await decideBody(request);
@@ -509,6 +526,13 @@ describe('CHG-13: follow-up actions and closing', () => {
     await expect(close(request, w.who.eng)).rejects.toMatchObject({ rule: 'CHG-13', kind: 'forbidden' });
     await close(request);
     expect((await view(request)).closed).toMatchObject({ byName: 'Full qual', actingForName: null });
+  });
+  test('ACC-6: the owner of an action finishes it without being a contributor; for others the role is needed', async () => {
+    const roles = new WorkRoles(w.approvers), { request, id } = await released([act('Train'), act('Inform', '2026-01-31', w.who.author.id)]); await w.releaseAll(id);
+    const [own, other] = (await view(request)).actions.map((a) => a.id) as [string, string], by = (action: string) => run((tx) => changes.closing.finish(tx, request, action, 'Done'), w.who.eng), add = (actor: Actor) => run((tx) => changes.closing.add(tx, request, { text: 'Use up stock', ownerId: w.who.author.id, dueOn: '2026-02-28' }), actor);
+    for (const who of [w.who.eng, w.who.qual]) await run((tx) => roles.end(tx, who.id, 'contributor', 'test'), w.who.qual);
+    try { await expect(by(other)).rejects.toMatchObject({ rule: 'ACC-6', kind: 'forbidden' }); await by(own); await expect(add(w.who.eng)).rejects.toMatchObject({ rule: 'ACC-6' }); await add(w.who.qual); } finally { for (const who of [w.who.eng, w.who.qual]) await run((tx) => roles.give(tx, who.id, 'contributor', 'test'), w.who.qual); }
+    await by(other);
   });
   test('a closed change stays as it is', async () => {
     const { request, id } = await released(); await w.releaseAll(id); await close(request);

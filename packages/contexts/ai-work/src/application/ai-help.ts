@@ -12,12 +12,14 @@ export class AiHelp {
   constructor(items: ItemService) { this.#items = items; }
 
   async declare(tx: Tx, revisionId: string, { tool, use }: { tool: string; use: string }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const revision = await this.#draft(tx.db, revisionId), id = randomUUID(), declaredBy = userId(tx);
     ensure(tool.trim() && use.trim(), 'name the tool and what it helped with');
     await tx.db.insert(aiHelp).values({ id, revisionId, tool, use, declaredBy, declaredByName: tx.actor.name });
     await tx.audit({ action: 'AI help declared', objectType: 'item', objectId: revision.itemId, after: { id, revisionId, tool, use } });
   }
   async remove(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     userId(tx);
     const { revisionId, tool, use } = found((await tx.db.select().from(aiHelp).where(eq(aiHelp.id, id)))[0], 'declaration'), revision = await this.#draft(tx.db, revisionId);
     ensure(reason.trim(), 'a reason is required');

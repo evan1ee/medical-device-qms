@@ -44,6 +44,7 @@ export class ChangeAssessments {
 
   /** An agent can suggest answers, but never replace the one of a person. */
   async answer(tx: Tx, changeRequestId: string, answers: AnswerInput[]): Promise<void> {
+    await this.#items.ensureContributorOrAgent(tx);
     await this.#requests.ensureOpen(tx.db, changeRequestId);
     const row = await this.#openRow(tx, changeRequestId), rules = await this.#catalogue.rules(tx.db), by = tx.actor.kind === 'user' ? 'person' as const : 'agent' as const;
     let all = row.answers;
@@ -59,6 +60,7 @@ export class ChangeAssessments {
   }
   /** Settles what the rules leave open, or adds an activity that they do not require. */
   async decide(tx: Tx, changeRequestId: string, d: { activity: string; applies: boolean; reason: string; seen: string }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const decidedBy = userId(tx);
     await this.#requests.ensureOpen(tx.db, changeRequestId);
     const row = await this.#openRow(tx, changeRequestId), { activities } = await this.#live(tx.db, changeRequestId, row.answers, []), a = found(activities.find((x) => x.id === d.activity), 'activity'), { decision: _, ...shown } = a;
@@ -70,6 +72,7 @@ export class ChangeAssessments {
   }
   /** A person takes responsibility for the result they saw. It is then permanent, with the revisions of the procedures behind it. */
   async confirm(tx: Tx, changeRequestId: string, hash: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const confirmedBy = userId(tx); await this.#requests.ensureOpen(tx.db, changeRequestId);
     const row = await this.#openRow(tx, changeRequestId), live = await this.#live(tx.db, changeRequestId, row.answers, row.decisions);
     ensure(hash === markOf(live.scope, live.activities), 'the assessment changed after you opened it; read it again', 'CHG-15');
@@ -82,6 +85,7 @@ export class ChangeAssessments {
 
   // --- Doing the activities ---
   async recordOutcome(tx: Tx, changeRequestId: string, activity: string, input: { text: string; evidence: string[] }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const recordedBy = userId(tx), row = found(await this.#confirmedRow(tx.db, changeRequestId), 'confirmed assessment'), a = found(row.confirmed!.activities.find((x) => x.id === activity), 'activity'), evidence = [...new Set(input.evidence.map((e) => e.trim()).filter(Boolean))];
     await this.#requests.ensureOpen(tx.db, changeRequestId);
     ensure(a.state === 'required', `"${a.title}" is not required for this change`, 'CHG-17');

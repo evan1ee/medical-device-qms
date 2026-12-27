@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, GetObjectRetentionCommand, ListObjectVersionsCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
-import { Approvers, firstSetup } from '@qms/access';
+import { Approvers, firstSetup, workPermissions } from '@qms/access';
 import { AuditDigest, EvidenceFiles, FileIntake, ItemService, S3DigestStore, S3FileStore, UnitOfWork, utcDay, type Actor } from '@qms/kernel';
 import { chromePath, startObjectStore, testDatabase } from '@qms/testing';
 
@@ -21,16 +21,17 @@ test('BKP-1: the backup account may read every table and sequence the QMS has, a
 // Needs Versity S3 Gateway and PostgreSQL 17's programs; CI always runs this. Set VERSITYGW and PG_TOOLS (see docs/development.md).
 describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env.CI)('backup and restore with real storage and the real pg_dump', () => {
   let db: Awaited<ReturnType<typeof testDatabase>>, storage: Awaited<ReturnType<typeof startObjectStore>>, endpoint: string;
-  const made: string[] = [], ada: Actor = { kind: 'user', id: crypto.randomUUID(), name: 'Ada' }, meta = { name: 'a.txt', description: 'Report', origin: 'Laboratory' };
+  const made: string[] = [], ada: Extract<Actor, { kind: 'user' }> = { kind: 'user', id: '', name: 'Ada' }, meta = { name: 'a.txt', description: 'Report', origin: 'Laboratory' };
   const address = (pool: pg.Pool) => (pool as unknown as { options: { connectionString: string } }).options.connectionString;
   const bucket = (name: string, lock = false) => storage.s3.send(new CreateBucketCommand({ Bucket: name, ObjectLockEnabledForBucket: lock }));
   beforeAll(async () => {
     [db, storage] = await Promise.all([testDatabase(inject('postgresUrl')), startObjectStore()]);
     const e = await storage.s3.config.endpoint!(); endpoint = `${e.protocol}//${e.hostname}:${e.port}`;
     await Promise.all([bucket('evidence'), bucket('sealed', true), bucket('backup', true)]);
-    await firstSetup(new UnitOfWork(db.app), new Approvers(new ItemService()), { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [{ username: 'ada', fullName: 'Ada', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
-      { username: 'eva', fullName: 'Eva', temporaryPassword: 'temporary-password', functions: (['engineering', 'risk'] as const).map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) },
-      { username: 'quinn', fullName: 'Quinn', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] }] });
+    await firstSetup(new UnitOfWork(db.app), new Approvers(new ItemService(workPermissions)), { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [{ username: 'ada', fullName: 'Ada', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [] },
+      { username: 'eva', fullName: 'Eva', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: (['engineering', 'risk'] as const).map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) },
+      { username: 'quinn', fullName: 'Quinn', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] }] });
+    ada.id = (await db.owner.query<{ id: string }>(`select id from access.users where username = 'ada'`)).rows[0]!.id; // Storing a file needs a role.
     await digest().seal(day(-1));
     await upload('first'); await upload('second');
   });
@@ -42,7 +43,7 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env
   });
 
   const day = (n: number) => utcDay(new Date(Date.now() + n * 86_400_000)), digest = (pool = db.sealer) => new AuditDigest(pool, new S3DigestStore(storage.s3, 'sealed', 1));
-  const upload = (text: string) => new EvidenceFiles(new UnitOfWork(db.app), new S3FileStore(storage.s3, 'evidence'), new FileIntake(new UnitOfWork(db.app), 'off')).upload(ada, meta, Buffer.from(text));
+  const upload = (text: string) => new EvidenceFiles(new UnitOfWork(db.app), new S3FileStore(storage.s3, 'evidence'), new FileIntake(new UnitOfWork(db.app), 'off', workPermissions)).upload(ada, meta, Buffer.from(text));
   const command = (args: string[], more: Record<string, string> = {}) => new Promise<{ code: number; output: string }>((resolve) => {
     const of = (use: string, name: string) => ({ [`${use}_S3_ENDPOINT`]: endpoint, [`${use}_S3_REGION`]: 'us-east-1', [`${use}_S3_BUCKET`]: name, [`${use}_S3_KEY`]: 'root', [`${use}_S3_SECRET`]: 'rootsecret' });
     execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/main.ts'), ...args], {

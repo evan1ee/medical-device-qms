@@ -82,21 +82,24 @@ export class Documents {
 
   /** Takes the actor instead of a transaction, because pictures are read from file storage before one starts. */
   async create(actor: Actor, input: DocumentInput) {
+    await this.#uow.read((db) => this.#items.ensureContributor({ db, actor }));
     await this.#checkPictures(allPictures(input));
     return this.#uow.run(actor, (tx) => this.createIn(tx, input, true));
   }
   async edit(actor: Actor, revisionId: string, input: DocumentInput, basedOn: string, reason?: string): Promise<void> {
-    const known = new Set(allPictures(await this.#uow.read((db) => this.documents.load(db, revisionId))));
+    const known = new Set(allPictures(await this.#uow.read(async (db) => { await this.#items.ensureContributor({ db, actor }); return this.documents.load(db, revisionId); })));
     await this.#checkPictures(allPictures(input).filter((id) => !known.has(id))); // A stored file never changes, so one check is enough.
     await this.#uow.run(actor, (tx) => this.editIn(tx, revisionId, input, basedOn, reason, true));
   }
   /** Transactional variant used when accepting prepared documents; checks pictures unless already checked before the transaction. */
   async createIn(tx: Tx, input: DocumentInput, picturesChecked = false) {
+    await this.#items.ensureContributor(tx);
     if (!picturesChecked) await this.#checkPictures(allPictures(input));
     ensure((await this.#templateOf(tx.db, input.templateRevisionId)).newest?.id === input.templateRevisionId, 'a new document needs the released revision of a template');
     return this.documents.create(tx, await this.#content(tx.db, input, []));
   }
   async editIn(tx: Tx, revisionId: string, input: DocumentInput, basedOn: string, reason?: string, picturesChecked = false): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const before = await this.documents.load(tx.db, revisionId);
     if (!picturesChecked) {
       const known = new Set(allPictures(before));
@@ -201,6 +204,7 @@ export class Documents {
   }
   /** Any author can decide this, as for a changed link. It covers only the data the person saw; a later change marks the document again (DOC-6). */
   async noUpdateNeeded(tx: Tx, revisionId: string, { basedOn, reason }: { basedOn: string; reason: string }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const decidedBy = userId(tx), revision = await this.#items.revision(tx.db, revisionId);
     ensure(reason.trim(), 'a reason is required', 'DOC-6');
     ensure(revision.status === 'released', 'only a released document can be outdated');

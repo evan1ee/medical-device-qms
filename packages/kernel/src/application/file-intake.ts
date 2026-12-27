@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { DomainError, ensure } from '../domain/errors.ts';
 import type { Actor, UnitOfWork } from '../infrastructure/unit-of-work.ts';
+import type { WorkPermissions } from './ports.ts';
 
 /** `signatures` names the scanner and its signature version. */
 export type ScanResult =
@@ -30,10 +31,12 @@ export const sha256Of = (bytes: Uint8Array): string => createHash('sha256').upda
 export class FileIntake {
   readonly #uow: UnitOfWork;
   readonly #scanner: Scanning | undefined;
-  constructor(uow: UnitOfWork, scanner: Scanning | undefined) { this.#uow = uow; this.#scanner = scanner; }
+  readonly #permissions: WorkPermissions;
+  constructor(uow: UnitOfWork, scanner: Scanning | undefined, permissions: WorkPermissions) { this.#uow = uow; this.#scanner = scanner; this.#permissions = permissions; }
 
   /** FIL-1: only a clear, clean result lets a file in, unless scanning is off. FIL-2: malware is refused and recorded, but never stored. */
   async check(actor: Actor, use: 'evidence' | 'import', name: string, bytes: Uint8Array): Promise<AcceptedFile> {
+    await this.#uow.read((db) => this.#permissions.ensure({ db, actor }, 'contributor', ...(use === 'evidence' ? (['tester'] as const) : [])));
     ensure(bytes.length > 0, 'the file is empty');
     if (this.#scanner === 'off') return { name, bytes, sha256: sha256Of(bytes), malwareChecked: false } as AcceptedFile;
     ensure(this.#scanner, 'malware scanning is not set up on this system, so no file can be accepted', 'FIL-1');

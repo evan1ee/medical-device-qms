@@ -9,7 +9,7 @@ The work that remains before the QMS can hold official records, ordered by what 
 | ✓ | ID | Do | Who | Needs |
 |---|---|---|---|---|
 | ☐ | A1 | [OD-1](open-decisions.md): risk class, and the rules that applied to the tolerance change ([open questions](open-decisions.md#open-questions-for-od-1)). The MDR certificate is stated, not yet checked | Regulatory lead | |
-| ☐ | A2 | [OD-4](open-decisions.md): confirm approval matrix, independence, delegation and remaining roles; name approvers and delegates ([proposal](domain/approval-and-roles-proposal.md)) | Quality lead | |
+| ☐ | A2 | [OD-4](open-decisions.md): confirm the [approval matrix, independence, delegation and permissions](domain/roles-and-permissions.md); name approvers, delegates, contributors and testers | Quality lead | |
 | ☐ | A3 | Approve the [intended use statement](product.md). Validation can't begin without it | Quality lead | |
 | ☐ | A4 | [OD-9](open-decisions.md#regulatory-points-to-confirm): confirm the regulatory points against current texts (already overdue: needed by Step 2) | Regulatory lead | |
 | ☐ | A5 | [OD-6](open-decisions.md): retention periods (already overdue: needed by Step 5). Nothing is deleted until then ([proposal](domain/retention-proposal.md)) | Quality and regulatory leads | |

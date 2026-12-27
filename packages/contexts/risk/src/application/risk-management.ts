@@ -76,11 +76,13 @@ export class RiskManagement {
   }
   /** An FMEA has one mapping. It is always made for the Risk Plan revision in force, and that must be the one the person saw. */
   async createMapping(tx: Tx, m: MappingInput) {
+    await this.#items.ensureContributor(tx);
     const existing = (await this.mappings.list(tx.db)).find((x) => ((x.open ?? x.released)!.content as RatingMapping).fmeaItemId === m.fmeaItemId);
     ensure(!existing, `this FMEA already has a rating mapping, ${existing?.item.key}`);
     return this.mappings.create(tx, await this.#forPlanInForce(tx.db, m));
   }
   async editMapping(tx: Tx, revisionId: string, m: MappingInput, basedOn: string, reason?: string) {
+    await this.#items.ensureContributor(tx);
     const { itemId } = await this.#items.revision(tx.db, revisionId), item = await this.#items.item(tx.db, itemId);
     ensure(item.type === this.mappings.type, `${item.key} is not a rating mapping`);
     ensure((await this.mappings.load(tx.db, revisionId)).fmeaItemId === m.fmeaItemId, 'a rating mapping stays with its FMEA');
@@ -100,6 +102,7 @@ export class RiskManagement {
 
   /** A person states that they considered every current risk. Each one becomes a link, so a later change makes the evaluation suspect. */
   async consider(tx: Tx, revisionId: string, rationale: string): Promise<number> {
+    await this.#items.ensureContributor(tx);
     const { itemId } = await this.#items.revision(tx.db, revisionId), item = await this.#items.item(tx.db, itemId);
     ensure(item.type === this.evaluations.type, `${item.key} is not an overall evaluation`);
     const overview = await this.#overview(tx.db, (await this.evaluations.load(tx.db, revisionId)).productItemId, revisionId);

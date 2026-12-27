@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { workPermissions } from '@qms/access';
 import { Design, designTables } from '@qms/design';
 import { ChromePrinter, Documents, frozenFiles, type DocumentInput, type Page, type TemplateInput, type TextBlock } from '@qms/documents';
 import { EvidenceFiles, FileChecks, FileIntake, type Actor, type Tx } from '@qms/kernel';
@@ -15,7 +16,7 @@ const stored = new Map<string, Uint8Array>(), store = { put: async (k: string, b
 const chrome = new ChromePrinter({ path: chromePath, sandbox: false }), printer = { print: async (p: Page) => { printed++; await whilePrinting(); return chrome.print(p); } };
 let parts: ConstructorParameters<typeof Documents>[0];
 beforeAll(async () => {
-  w = await createWorld(); product = new ProductDefinition(w.items); risk = new RiskManagement(w.items, w.trace, w.evidence); files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner));
+  w = await createWorld(); product = new ProductDefinition(w.items); risk = new RiskManagement(w.items, w.trace, w.evidence); files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner, workPermissions));
   parts = { items: w.items, records: w.records, packages: w.packages, uow: w.uow, files, store, printer, tables: riskTables({ items: w.items, trace: w.trace, evidence: w.evidence, risk }), productName: async (db, r) => (await product.products.load(db, r)).name };
   documents = new Documents(parts);
 });
@@ -288,7 +289,7 @@ describe('REL-4, DOC-5, TRC-5: linked tables for product, design, V&V and tracea
         records: w2.records,
         packages: w2.packages,
         uow: w2.uow,
-        files: new EvidenceFiles(w2.uow, store, new FileIntake(w2.uow, scanner)),
+        files: new EvidenceFiles(w2.uow, store, new FileIntake(w2.uow, scanner, workPermissions)),
         store,
         printer,
         tables: [

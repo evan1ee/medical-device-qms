@@ -44,12 +44,13 @@ export class ChangeRequests {
   readonly #items: ItemService;
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
+  readonly #evidence: EvidenceService;
 
   constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService, catalogue: Catalogue = { rules: async () => [], kindName: (t) => t }, marketsOf?: MarketsOf) {
-    this.#items = items; this.#packages = packages; this.#policy = policy;
+    this.#items = items; this.#packages = packages; this.#policy = policy; this.#evidence = evidence;
     const ensureOpen = async (db: Db, id: string) => { const r = await this.#request(db, id); ensure(['prepared', 'submitted', 'accepted'].includes(r.status), `${r.key} was ${r.status}`); ensure(!(await this.#isReleased(db, id)), `${r.key} was already released`); };
     this.assessments = new ChangeAssessments(items, trace, catalogue, { scope: (db, id) => this.#scope(db, id), ensureOpen, noteInPlan: (tx, id, ref) => this.plans.noteAssessment(tx, id, ref) });
-    this.draftDocuments = new DraftDocuments(ensureOpen);
+    this.draftDocuments = new DraftDocuments(ensureOpen, (by) => items.ensureContributorOrAgent(by));
     this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id), (db, id) => this.assessments.forPlan(db, id), marketsOf);
     this.releases = new ChangeReleases(items, evidence, policy, this.plans, {
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
@@ -57,8 +58,9 @@ export class ChangeRequests {
       otherHolder: async (db, revisionId, id) => { const holder = await this.#holder(db, revisionId); return holder && holder.id !== id ? holder.key : null; },
     });
     const accepted = async (db: Db, id: string) => { const r = await this.#request(db, id); ensure(r.status === 'accepted', `${r.key} was not accepted at triage`, 'CHG-1'); return r.key; };
-    this.auditPackages = new AuditPackageRegister({ accepted, isReleased: (db, id) => this.#isReleased(db, id) });
-    this.closing = new ChangeClosing(policy, this.plans, {
+    this.auditPackages = new AuditPackageRegister({ accepted, isReleased: (db, id) => this.#isReleased(db, id) },
+      async (by) => { if (by.actor.kind !== 'user' || !(await policy.mayReturn(by.db, by.actor.id))) await items.ensureContributor(by); });
+    this.closing = new ChangeClosing(policy, this.plans, (tx) => items.ensureContributor(tx), {
       accepted,
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       isReleased: (db, id) => this.#isReleased(db, id),
@@ -66,6 +68,7 @@ export class ChangeRequests {
     });
     this.questions = new ControlledContent<Questions>(items, { type: 'change.questions', prefix: 'CQ', approvalClass: 'settings', table: questionSets, problems: questionsProblems });
     packages.addBlocker((db, p) => this.#packageProblems(db, p));
+    packages.setWorkers((db, p) => this.#workers(db, p));
   }
 
   /** There is one set of questions, so every request is judged by the same ones. */
@@ -102,6 +105,7 @@ export class ChangeRequests {
   }
   /** Only while no person has submitted it. */
   async editPrepared(tx: Tx, id: string, input: RequestInput, basedOn: string): Promise<void> {
+    await this.#items.ensureContributorOrAgent(tx);
     const r = await this.#request(tx.db, id);
     ensure(r.status === 'prepared', `${r.key} is no longer only prepared, so only its submitter can change it`, 'AIW-1');
     await this.#rewrite(tx, r, input, basedOn, 'prepared change request edited');
@@ -114,6 +118,7 @@ export class ChangeRequests {
   }
   /** A prepared request that nobody wants. Its number is not used again. */
   async withdraw(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     userId(tx); const r = await this.#request(tx.db, id);
     ensure(r.status === 'prepared', `${r.key} was already submitted, so it is decided at triage`); ensure(reason.trim(), 'a reason is required');
     await tx.db.update(changeRequests).set({ status: 'withdrawn' }).where(eq(changeRequests.id, id));
@@ -158,6 +163,7 @@ export class ChangeRequests {
     return [...ids].map((itemId) => ({ itemId }));
   }
   async startPlan(tx: Tx, id: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const named: Affected[] = []; for (const r of await this.#together(tx.db, await this.#request(tx.db, id))) named.push(...(await this.#affected(tx.db, r.id)).filter((a) => a.changes));
     await this.plans.start(tx, id, named);
   }
@@ -231,6 +237,7 @@ export class ChangeRequests {
 
   /** CHG-1: opens a package under an accepted request. Its kind follows from the path decided at triage. */
   async openPackage(tx: Tx, id: string, title: string): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const r = await this.#inProgress(tx.db, id), path = r.path!, active = (await this.#packagesOf(tx.db, id)).find((p) => p.status !== 'cancelled');
     ensure(!hasOnePackage(path) || !active, `${r.key} already has package ${active?.number}`);
     const kind = path === 'minor' || path === 'major' ? { kind: 'change' as const, path } : { kind: path };
@@ -238,6 +245,7 @@ export class ChangeRequests {
   }
   /** Gate 1 is the signed release of a package that holds only the plan. */
   async openGate1(tx: Tx, id: string): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const r = await this.#request(tx.db, id), plan = await this.plans.find(tx.db, id);
     ensure(plan?.draft, `${r.key} has no plan waiting for Gate 1`);
     const packageId = await this.openPackage(tx, id, `Gate 1: plan ${plan.item.key} for ${r.key}`);
@@ -246,6 +254,7 @@ export class ChangeRequests {
   }
   /** Gate 2 of a major change is the signed release of a package that holds only the Evidence Review. */
   async openGate2(tx: Tx, id: string): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const r = await this.#inProgress(tx.db, id), review = await this.releases.findReview(tx.db, id);
     ensure(r.path === 'major', `${r.key} is not a major change, so its evidence is approved together with its release`);
     ensure(review?.draft, `${r.key} has no Evidence Review waiting for Gate 2`);
@@ -255,6 +264,7 @@ export class ChangeRequests {
   }
   /** Puts everything the change releases into one package: Gate 3, or the combined gate of a minor change (CHG-4). */
   async openRelease(tx: Tx, id: string): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const r = await this.#inProgress(tx.db, id), plan = await this.plans.approved(tx.db, id), review = await this.releases.findReview(tx.db, id), decision = await this.releases.findDecision(tx.db, id);
     ensure(plan, `Gate 1 has not approved the plan of ${r.key} as it is now`, 'CHG-8');
     ensure(decision?.draft, `${r.key} has no effectivity and no decision on the authorities yet`, 'CHG-5');
@@ -271,6 +281,7 @@ export class ChangeRequests {
 
   /** CHG-11: opens a draft of a released record for one change. A draft that no change holds any more is taken over with its content. */
   async openDraft(tx: Tx, id: string, itemId: string): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const r = await this.#inProgress(tx.db, id), item = await this.#items.item(tx.db, itemId), open = await this.#items.open(tx.db, itemId), settings = this.#items.handler(item.type).approvalClass === 'settings';
     ensure(!OWN.includes(item.type), `${item.key} is revised on the page of its Change Request`);
     ensure(settings === (r.path === 'settings'), settings ? `${item.key} is a setting, so it needs a request on the settings path` : `${r.key} is a change of settings, so it cannot change ${item.key}`, 'CHG-2');
@@ -360,6 +371,18 @@ export class ChangeRequests {
     const here = new Set([...content.map((e) => e.item.id), ...p.withdrawn.map((i) => i.id)]);
     for (const x of (await this.releases.state(db, r.id)).records) if (!here.has(x.itemId)) problems.push(`the plan changes ${x.key} too, but it is not in this package; add it or revise the plan (CHG-3)`);
     return problems;
+  }
+  /**
+   * IND-9: everyone who worked on a major change, for the package that releases it: the authors of its plan, protocols,
+   * records, Evidence Review and Release Decision, and whoever wrote in its tests and their deviations.
+   */
+  async #workers(db: Db, p: Releasing): Promise<string[] | null> {
+    if (p.path !== 'major' || !p.changeRequestId || !p.entries.some((e) => e.item.type === DECISION)) return null;
+    const id = p.changeRequestId, together = (await this.#together(db, await this.#request(db, id))).map((r) => r.id), workers: string[] = [], revisions = p.entries.map((e) => e.revision.id);
+    for (const own of [await this.plans.find(db, id), await this.releases.findReview(db, id), await this.releases.findDecision(db, id)]) if (own) workers.push(...(await this.#items.authorsOf(db, own.item.id)));
+    // Protocols were released before the tests, in packages of their own.
+    for (const earlier of (await this.#packages.list(db)).filter((x) => x.status === 'released' && x.changeRequestId && together.includes(x.changeRequestId))) for (const e of await this.#packages.entries(db, earlier.id)) if (e.action === 'release') revisions.push(e.revision.id);
+    return [...workers, ...(await this.#items.authorsOfRevisions(db, revisions)), ...(await this.#evidence.workersOn(db, revisions))];
   }
   /** A request ends with its release. The plan, protocols and evidence of a design change come before it. */
   async #isReleased(db: Db, id: string): Promise<boolean> {

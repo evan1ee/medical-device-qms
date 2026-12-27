@@ -63,6 +63,9 @@ export async function giveAppKey(_: FormState, d: Data): Promise<FormState> {
   const [userId = '', name = ''] = text(d, 'person').split('|'), state = await attempt(async () => { value = (await api<{ key: string }>('POST', `users/${userId}/app-key`, { reason: text(d, 'reason') })).key; });
   return state.error ? state : { ...state, key: { name, value } };
 }
+const role = (d: Data) => { const [userId = '', name = ''] = text(d, 'place').split('|'); return { userId, body: { role: name, reason: text(d, 'reason') } }; };
+export async function giveRole(_: FormState, d: Data) { const { userId, body } = role(d); return attempt(() => api('POST', `users/${userId}/roles`, body)); }
+export async function endRole(_: FormState, d: Data) { const { userId, body } = role(d); return attempt(() => api('POST', `users/${userId}/roles/end`, body)); }
 export async function checkAccounts(_: FormState, d: Data) { return attempt(() => api('POST', 'account-checks', { hash: text(d, 'hash'), note: text(d, 'note') })); }
 const described = (d: Data) => ({ type: text(d, 'type'), description: text(d, 'description') });
 export async function assignNumber(_: FormState, d: Data) { return attempt(async () => `/part-numbers/${(await api<{ id: string }>('POST', 'part-numbers', described(d))).id}`); }

@@ -14,7 +14,7 @@ let db: Awaited<ReturnType<typeof testDatabase>>, app: INestApplication, web: Ch
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   const apiPort = await freePort(), s = new Services(db.app, undefined, undefined, undefined, undefined, randomBytes(32));
-  const person = (username: string, fullName: string, ...f: ('engineering' | 'quality' | 'risk' | 'regulatory')[]) => ({ username, fullName, temporaryPassword: 'temporary-password', setUpKey: `key-of-${username}`, systemAdministrator: username === 'ada', functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
+  const person = (username: string, fullName: string, ...f: ('engineering' | 'quality' | 'risk' | 'regulatory')[]) => ({ username, fullName, temporaryPassword: 'temporary-password', setUpKey: `key-of-${username}`, systemAdministrator: username === 'ada', workRoles: ['contributor' as const, 'tester' as const], functions: f.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: false, users: [person('ada', 'Ada Author'), person('eva', 'Eva Engineer', 'engineering', 'risk', 'regulatory'), person('quinn', 'Quinn Quality', 'quality')] });
   app = await createApp(s, false); await app.listen(apiPort, '127.0.0.1');
   ({ web, base } = await startWeb(apiPort, (text) => errors.push(text)));
@@ -46,7 +46,7 @@ test('ACC-3: people set up an app before their first sign-in, and Quality gives 
 
   expect(await ada.getByRole('link', { name: 'People', exact: true }).count()).toBe(0); await ada.goto(`${base}/accounts`); await ada.getByText('No app for sign-in codes yet').waitFor(); await shot(ada, 'accounts-official');
   await quinn.goto(`${base}/people`); await quinn.getByText('Only Quinn Quality can give keys.').waitFor(); expect(await quinn.getByLabel('Person').locator('option').allInnerTexts()).toEqual(['Choose…', 'Ada Author', 'Eva Engineer']);
-  await quinn.getByLabel('Person').selectOption({ label: 'Eva Engineer' }); await fill(quinn, { 'Reason *': 'New colleague' }, 'Make key'); const notice = quinn.locator('.notice', { hasText: 'This key is shown only once' }); await notice.waitFor(); await shot(quinn, 'people');
+  await quinn.getByLabel('Person').selectOption({ label: 'Eva Engineer' }); await quinn.locator('#key-reason').fill('New colleague'); await quinn.getByRole('button', { name: 'Make key' }).click(); const notice = quinn.locator('.notice', { hasText: 'This key is shown only once' }); await notice.waitFor(); await shot(quinn, 'people');
   await setUpApp(eva, 'eva', await notice.locator('pre').innerText());
   await fill(quinn, { Note: 'All known' }, 'Confirm the list'); await quinn.getByText('Nothing has changed since').waitFor(); await quinn.goto(`${base}/people`); await quinn.getByText('“All known”').waitFor();
   expect(errors).toEqual([]);
