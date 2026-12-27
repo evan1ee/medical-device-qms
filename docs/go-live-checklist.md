@@ -9,10 +9,10 @@ The work that remains before the QMS can hold official records, ordered by what 
 | ✓ | ID | Do | Who | Needs |
 |---|---|---|---|---|
 | ☐ | A1 | [OD-1](open-decisions.md): risk class, and the rules that applied to the tolerance change ([open questions](open-decisions.md#open-questions-for-od-1)). The MDR certificate is stated, not yet checked | Regulatory lead | |
-| ☐ | A2 | [OD-4](open-decisions.md): confirm approval matrix, independence, delegation and remaining roles; name approvers and delegates | Quality lead | |
+| ☐ | A2 | [OD-4](open-decisions.md): confirm approval matrix, independence, delegation and remaining roles; name approvers and delegates ([proposal](domain/approval-and-roles-proposal.md)) | Quality lead | |
 | ☐ | A3 | Approve the [intended use statement](product.md). Validation can't begin without it | Quality lead | |
 | ☐ | A4 | [OD-9](open-decisions.md#regulatory-points-to-confirm): confirm the regulatory points against current texts (already overdue: needed by Step 2) | Regulatory lead | |
-| ☐ | A5 | [OD-6](open-decisions.md): retention periods (already overdue: needed by Step 5). Nothing is deleted until then | Quality and regulatory leads | |
+| ☐ | A5 | [OD-6](open-decisions.md): retention periods (already overdue: needed by Step 5). Nothing is deleted until then ([proposal](domain/retention-proposal.md)) | Quality and regulatory leads | |
 | ☐ | A6 | [OD-16](open-decisions.md): compare the proposed requirements of each market the company sells in with the law in force | Regulatory lead | |
 
 ## B. Cloud trial with invented data
@@ -61,8 +61,8 @@ Criteria are the [pilot acceptance criteria](validation.md#pilot-acceptance-crit
 |---|---|---|---|---|
 | ☐ | E1 | [OD-5](open-decisions.md): hosting company, whether the trial setup is used for real records, supplier assessments | Project owner | |
 | ☐ | E2 | [OD-14](open-decisions.md): confirm data residency | Project owner and regulatory lead | |
-| ☐ | E3 | [OD-13](open-decisions.md): password only or a second barrier, network access, lockout rules. A change to the software means repeating D1 and the affected parts of D3 | Project owner and quality lead | Best settled before D1 |
-| ☐ | E4 | [OD-10](open-decisions.md): urgent safety changes. If it changes the software, the same applies as for E3 | Quality lead | Best settled before D1 |
+| ☐ | E3 | [OD-13](open-decisions.md): password only or a second barrier, network access, lockout rules ([proposal](domain/sign-in-proposal.md)). A change to the software means repeating D1 and the affected parts of D3 | Project owner and quality lead | Best settled before D1 |
+| ☐ | E4 | [OD-10](open-decisions.md): urgent safety changes ([proposal](domain/urgent-changes-proposal.md)). If it changes the software, the same applies as for E3 | Quality lead | Best settled before D1 |
 | ☐ | E5 | Install the official installation (`"testInstallation": false`, which can't be changed later) with the validated version, then restore test and installation check | Developer and company IT | A5, D5, E1 to E4 |
 | ☐ | E6 | First official record. Run the first real change on the marketed product | Team | E5 |
 
