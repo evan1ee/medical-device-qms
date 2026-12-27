@@ -28,6 +28,7 @@ export class Imports {
 
   /** Records an import in the same transaction that created its drafts, so either everything exists or nothing does (IMP-1). */
   async register(tx: Tx, input: { id: string; file: AcceptedFile; authorIds: string[]; records: ImportedRecord[] }): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const importedBy = userId(tx), authorIds = [...new Set(input.authorIds)].filter((id) => id !== importedBy), { name: fileName, bytes, sha256, malwareChecked } = input.file;
     ensure(input.records.length > 0, 'the file has no records');
     const key = await nextKey(tx, imports, 'IMP');
@@ -44,6 +45,7 @@ export class Imports {
 
   /** Discards every draft of an import, as long as nobody has built on it. The history stays. */
   async undo(tx: Tx, importId: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const imported = await this.import(tx.db, importId);
     ensure(!imported.undoneAt, `${imported.key} was already undone`);
     ensure(reason.trim(), 'a reason is required');
@@ -66,6 +68,7 @@ export class Imports {
   }
 
   async addToPackage(tx: Tx, importId: string, packageId: string): Promise<number> {
+    await this.#items.ensureContributor(tx);
     const free = (await this.#records(tx.db, importId)).filter((r) => r.revision.status === 'draft' && !r.item.heldByPackageId);
     ensure(free.length > 0, 'every draft of this import is already in a package');
     for (const r of free) await this.#packages.addDraft(tx, packageId, r.revision.id);

@@ -28,7 +28,7 @@ const plain = (html: string) => html.replace(/<style>.*?<\/style>/s, '').replace
 /** An invented minor change with a failed test, its deviation and retest, a document, AI help and a follow-up action. */
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl')); s = new Services(db.app, store, scanner, printer);
-  const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
+  const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', workRoles: ['contributor' as const, 'tester' as const], functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver'], ['regulatory', 'approver']), person('quinn', ['quality', 'approver'])] });
   const { rows } = await db.owner.query<{ id: string; full_name: string }>('select id, full_name from access.users order by username');
   [ada, eva, quinn] = rows.map((r) => ({ kind: 'user', id: r.id, name: r.full_name })) as [User, User, User]; people = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };

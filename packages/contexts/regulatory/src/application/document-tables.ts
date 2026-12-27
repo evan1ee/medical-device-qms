@@ -5,7 +5,7 @@ import type { Regulatory } from './regulatory.ts';
 
 /** One checklist for each market, for a technical file or a submission: what the law asks, and which record shows it. */
 export const marketTables = ({ items, regulatory, profiles }: { items: ItemService; regulatory: Regulatory; profiles: Profile[] }): DocumentTable[] => profiles.map((profile) => ({
-  id: `regulatory.${profile.code.toLowerCase()}`, name: `Requirements of ${profile.name}`, wide: true, approvalClass: 'standard', whenEmpty: null,
+  id: `regulatory.${profile.code.toLowerCase()}`, name: `Requirements of ${profile.name}`, wide: true, approvalClass: 'market', whenEmpty: null,
   columns: [{ title: 'Requirement', width: 34 }, { title: 'Source', width: 22 }, { title: 'Applies', width: 9 }, { title: 'Explanation', width: 17 }, { title: 'Evidence', width: 18 }],
   async rows(db, { productItemId, packageId }) {
     const rows = [];

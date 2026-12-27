@@ -24,6 +24,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           <div><dt>App for codes</dt><dd>{a.appSet ? 'Set up' : 'Not set up'}</dd></div>
           <div><dt>IT Admin</dt><dd>{a.systemAdministrator ? 'Yes' : 'No'}</dd></div>
           <div><dt>Approves for</dt><dd>{functionsOf(a)}</dd></div>
+          <div><dt>Roles</dt><dd>Given by Quality, see the history below</dd></div>
         </dl>
       </section>
       {a.id === me.id ? <section><h2>Your own account</h2><p>You can <Link href="/change-password">change your password</Link>. Another IT Admin must do everything else.</p></section> : (
@@ -51,4 +52,4 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     </>
   );
 }
-const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password reset on the server': 'Emergency unlock on the server', 'password changed': 'Own password set', 'app key given': 'Key for the app given', 'app key given on the server': 'Emergency key on the server', 'app key given at the first setup': 'Key for the app given at the first setup', 'app set up': 'App for codes set up', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated' };
+const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password reset on the server': 'Emergency unlock on the server', 'password changed': 'Own password set', 'app key given': 'Key for the app given', 'app key given on the server': 'Emergency key on the server', 'app key given at the first setup': 'Key for the app given at the first setup', 'app set up': 'App for codes set up', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated', 'contributor role given': 'Made a contributor', 'contributor role ended': 'No longer a contributor', 'tester role given': 'Made a tester', 'tester role ended': 'No longer a tester' };

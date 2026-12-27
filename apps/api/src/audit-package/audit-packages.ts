@@ -27,7 +27,7 @@ export class AuditPackages {
   }
   async #make(actor: Actor, changeRequestId: string): Promise<{ id: string }> {
     const s = this.#s, store = this.#needStore(), people = new Map((await s.accounts.list()).map((p) => [p.id, p.name]));
-    const g = await s.uow.read(async (db) => { await s.changes.auditPackages.ensureReleased(db, changeRequestId); return gather(s, db, changeRequestId, people); }), at = new Date();
+    const g = await s.uow.read(async (db) => { await s.changes.auditPackages.ensureMayMake({ db, actor }); await s.changes.auditPackages.ensureReleased(db, changeRequestId); return gather(s, db, changeRequestId, people); }), at = new Date();
     ensure(g.files.reduce((sum, f) => sum + f.size, 0) <= this.#limit, `the files of this change are larger than ${this.#limit / 1024 / 1024} MB together, which is too much for one audit package`);
 
     const inside = new Map<string, Uint8Array>(), paths: Paths = { files: new Map(), missing: new Map(), signaturePages: new Map(), pdfs: new Map(), signed: new Map() };

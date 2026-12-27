@@ -18,7 +18,8 @@ export class ChangeClosing {
   readonly #policy: ApprovalPolicy;
   readonly #plans: ChangePlans;
   readonly #requests: Requests;
-  constructor(policy: ApprovalPolicy, plans: ChangePlans, requests: Requests) { this.#policy = policy; this.#plans = plans; this.#requests = requests; }
+  readonly #ensureContributor: (tx: Tx) => Promise<void>;
+  constructor(policy: ApprovalPolicy, plans: ChangePlans, ensureContributor: (tx: Tx) => Promise<void>, requests: Requests) { this.#ensureContributor = ensureContributor; this.#policy = policy; this.#plans = plans; this.#requests = requests; }
 
   async preload(db: Db, ids: string[]): Promise<void> {
     await this.#added(db, ids);
@@ -42,17 +43,19 @@ export class ChangeClosing {
 
   /** For work that nobody foresaw in the plan, and for changes without a plan. */
   async add(tx: Tx, id: string, a: Omit<FollowUpAction, 'id'>): Promise<void> {
+    if (!(await this.#policy.eligibility(tx.db, userId(tx), 'quality'))) await this.#ensureContributor(tx);
     await this.#open(tx.db, id);
     const problems = actionProblems(a), action = { id: randomUUID(), text: a.text.trim(), ownerId: a.ownerId, dueOn: a.dueOn };
     ensure(problems.length === 0, problems.join('; '));
     await tx.db.insert(addedActions).values({ ...action, changeRequestId: id, addedBy: userId(tx) });
     await tx.audit({ action: 'follow-up action added', objectType: 'change_request', objectId: id, after: action });
   }
-  /** Anyone may record what was done. If an action is no longer needed, the outcome says why. */
+  /** By its owner, or by a contributor for them. If an action is no longer needed, the outcome says why. */
   async finish(tx: Tx, id: string, actionId: string, outcome: string): Promise<void> {
     await this.#open(tx.db, id);
     const a = (await this.actions(tx.db, id)).find((x) => x.id === actionId);
     ensure(a, 'this change has no such follow-up action');
+    if (a.ownerId !== userId(tx)) await this.#ensureContributor(tx);
     ensure(!a.finished, `"${a.text}" was already finished`);
     ensure(outcome.trim(), 'say what was done');
     await tx.db.insert(finishedActions).values({ actionId, changeRequestId: id, outcome: outcome.trim(), finishedBy: userId(tx), finishedByName: tx.actor.name });

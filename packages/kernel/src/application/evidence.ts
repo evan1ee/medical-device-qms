@@ -53,6 +53,7 @@ export class EvidenceService {
 
   /** Sends completed records for approval. The set is fixed from here on. */
   async submit(tx: Tx, input: { title: string; recordIds: string[] }): Promise<string> {
+    await this.#records.ensureWriter(tx);
     ensure(input.title.trim(), 'a title is required');
     const recordIds = [...new Set(input.recordIds)];
     ensure(recordIds.length > 0, 'choose at least one record');
@@ -162,8 +163,19 @@ export class EvidenceService {
     return result.sort((a, b) => a.key.localeCompare(b.key));
   }
 
+  /** Everyone who tested with one of these revisions, or wrote in such a test or in a record judged with it, such as a deviation (IND-9). */
+  async workersOn(db: Db, revisionIds: string[]): Promise<string[]> {
+    const workers = new Set<string>();
+    for (const { recordId } of await this.madeWith(db, revisionIds)) {
+      const { performers, related } = await this.#rules(db, recordId);
+      for (const id of [...performers, ...(await this.#records.writersOf(db, [recordId, ...related]))]) workers.add(id);
+    }
+    return [...workers];
+  }
+
   // --- Items that rely on evidence ---
   async rely(tx: Tx, input: { dependentRevisionId: string; recordId: string; evidenceHash: string; rationale: string }): Promise<string> {
+    await this.#items.ensureContributor(tx);
     const dependent = await this.#items.revision(tx.db, input.dependentRevisionId), record = await this.#records.record(tx.db, input.recordId);
     ensure(dependent.status === 'draft', 'links can be changed only on a draft', 'REL-1');
     ensure((await tx.db.select({ id: evidenceLinks.id }).from(evidenceLinks).where(and(eq(evidenceLinks.dependentRevisionId, dependent.id), eq(evidenceLinks.recordId, record.id)))).length === 0, `${record.key} is already linked`);
@@ -175,6 +187,7 @@ export class EvidenceService {
   }
   /** A person confirms that the evidence, as it is now, supports the item. */
   async assess(tx: Tx, input: { linkId: string; evidenceHash: string; rationale: string }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     ensure(input.rationale.trim(), 'a rationale is required', 'TRC-3');
     const link = found((await tx.db.select().from(evidenceLinks).where(eq(evidenceLinks.id, input.linkId)))[0], 'evidence link');
     const dependent = await this.#items.revision(tx.db, link.dependentRevisionId), record = await this.#records.record(tx.db, link.recordId);
@@ -189,6 +202,7 @@ export class EvidenceService {
     await tx.audit({ action: 'evidence assessed', objectType: 'item', objectId: dependent.itemId, after: { linkId: link.id, recordId: record.id, evidenceHash: input.evidenceHash }, reason: input.rationale });
   }
   async remove(tx: Tx, linkId: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const link = found((await tx.db.select().from(evidenceLinks).where(eq(evidenceLinks.id, linkId)))[0], 'evidence link'), dependent = await this.#items.revision(tx.db, link.dependentRevisionId);
     ensure(dependent.status === 'draft', 'links can be changed only on a draft', 'REL-1');
     ensure(reason.trim(), 'a reason is required');

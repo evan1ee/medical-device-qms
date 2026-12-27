@@ -1,10 +1,6 @@
-import { approvalFunctions, type ApprovalFunction } from './approval-policy.ts';
+import type { ApprovalFunction } from './approval-policy.ts';
 
-/** The Regulatory Lead is appointed like an approver, but records decisions and gives no approval signature (ADR-023). */
-export const rosterFunctions = [...approvalFunctions, 'regulatory'] as const;
-export type RosterFunction = (typeof rosterFunctions)[number];
-
-export type RosterEntry = { userId: string; approvalFunction: RosterFunction; capacity: 'approver' | 'delegate' };
+export type RosterEntry = { userId: string; approvalFunction: ApprovalFunction; capacity: 'approver' | 'delegate' };
 
 /** An approver roster must make every kind of approval possible. */
 export function rosterProblems(entries: RosterEntry[]): string[] {

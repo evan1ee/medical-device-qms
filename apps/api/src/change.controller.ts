@@ -57,7 +57,7 @@ export class ChangeController extends RecordRoutes {
 
   /** Draft PDFs, made from the records and never signed. */
   @Get('change-requests/:id/draft-pdfs') draftPdfs(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.changes.draftDocuments.of(db, r)); }
-  @Post('change-requests/:id/draft-pdfs') makeDraftPdf(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: draftPdf }) b: z.infer<typeof draftPdf>) { return this.s.changePdfs.make(r, b.kind, u.actor.name, (work) => this.s.uow.run(u.actor, work)); }
+  @Post('change-requests/:id/draft-pdfs') makeDraftPdf(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: draftPdf }) b: z.infer<typeof draftPdf>) { return this.s.changePdfs.make(r, b.kind, u.actor, (work) => this.s.uow.run(u.actor, work)); }
   @Get('pdfs/changes/:id') async draftPdf(@Param('id', { schema: id }) p: string) { const { name, bytes } = await this.s.changePdfs.open(p); return new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${name}"` }); }
 
   @Post('change-requests/:id/decisions') @HttpCode(204) decide(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: decision }) b: z.infer<typeof decision>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.decide(tx, r, b)); }

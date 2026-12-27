@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { ensure, setInstallation, type Actor, type UnitOfWork } from '@qms/kernel';
+import { ensure, setInstallation, type Actor, type UnitOfWork, type WorkRole } from '@qms/kernel';
 import type { RosterEntry } from '../domain/roster.ts';
 import { rosterProblems } from '../domain/roster.ts';
 import { users } from '../infrastructure/schema.ts';
 import { hashPassword } from '../infrastructure/secrets.ts';
 import { AppCodes } from './app-codes.ts';
 import type { Approvers } from './approvers.ts';
+import { keepRole } from './work-roles.ts';
 
 export type SetupInput = {
   /** Where the signed appointment of these people is kept, outside this system. */
   appointmentRecord: string;
   /** A test installation is only for trials, for good. Every page and PDF says so. */
   testInstallation?: boolean | undefined;
-  users: { username: string; fullName: string; temporaryPassword: string; /** For setting up their app for sign-in codes. */ setUpKey?: string | undefined; systemAdministrator?: boolean | undefined; functions: { approvalFunction: RosterEntry['approvalFunction']; capacity: RosterEntry['capacity'] }[] }[];
+  users: { username: string; fullName: string; temporaryPassword: string; /** For setting up their app for sign-in codes. */ setUpKey?: string | undefined; systemAdministrator?: boolean | undefined; functions: { approvalFunction: RosterEntry['approvalFunction']; capacity: RosterEntry['capacity'] }[]; /** Who prepares records and who tests from the start. */ workRoles: WorkRole[] }[];
 };
 
 /**
@@ -35,6 +36,7 @@ export async function firstSetup(uow: UnitOfWork, approvers: Approvers, input: S
       await tx.db.insert(users).values({ id: p.id, username: p.username, fullName: p.fullName, passwordHash: p.passwordHash, systemAdministrator: p.systemAdministrator ?? false });
       await tx.audit({ action: 'user created', objectType: 'user', objectId: p.id, after: { username: p.username, fullName: p.fullName, systemAdministrator: p.systemAdministrator ?? false } });
       if (p.setUpKey) { await apps.keepKey(tx, p.id, p.setUpKey); await tx.audit({ action: 'app key given at the first setup', objectType: 'user', objectId: p.id }); }
+      for (const role of new Set(p.workRoles)) await keepRole(tx, p.id, role, input.appointmentRecord, null);
     }
     const { itemId, revisionId } = await approvers.createRoster(tx, roster);
     await approvers.items.releaseInitial(tx, revisionId);

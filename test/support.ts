@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { inject } from 'vitest';
-import { Approvers, firstSetup, type RosterEntry } from '@qms/access';
+import { Approvers, firstSetup, workPermissions, type RosterEntry } from '@qms/access';
 import { EvidenceService, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type Actor, type IdentityConfirmations, type ItemTypeHandler, type Json, type PackageKind, type ChangePath } from '@qms/kernel';
 import { testDatabase } from '@qms/testing';
 
@@ -35,11 +35,11 @@ export async function createWorld({ testInstallation = false } = {}) {
     create trigger guard before insert or update or delete on sample_b.content for each row execute function kernel.guard_content('revision_id');
     grant usage on schema sample_a, sample_b to qms_app; grant select, insert, update on sample_a.content, sample_b.content to qms_app;`);
   const uow = new UnitOfWork(db.app);
-  const items = new ItemService();
+  const items = new ItemService(workPermissions);
   const trace = new TraceService(items);
   const approvers = new Approvers(items);
   const identity: IdentityConfirmations = { async consume() {} }; // Re-authentication itself is tested with the Access context.
-  const records = new RecordService(identity);
+  const records = new RecordService(identity, workPermissions);
   const evidence = new EvidenceService(items, records, approvers, identity);
   const packages = new PackageService(items, trace, approvers, identity, evidence);
   const requirement = new SampleHandler('sample.requirement', 'sample_a.content', 'standard');
@@ -48,7 +48,7 @@ export async function createWorld({ testInstallation = false } = {}) {
   requirement.wording = ['text'];
   for (const h of [requirement, risk, protocol]) items.register(h);
 
-  const person = (name: string, ...functions: [RosterEntry['approvalFunction'], RosterEntry['capacity']][]) => ({ username: name, fullName: `Full ${name}`, temporaryPassword: 'temporary-password', systemAdministrator: name === 'admin', functions: functions.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
+  const person = (name: string, ...functions: [RosterEntry['approvalFunction'], RosterEntry['capacity']][]) => ({ username: name, fullName: `Full ${name}`, temporaryPassword: 'temporary-password', systemAdministrator: name === 'admin', workRoles: ['contributor' as const, 'tester' as const], functions: functions.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
   await firstSetup(uow, approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation, users: [
     person('admin'), person('author'), person('writer'), person('eng', ['engineering', 'approver'], ['risk', 'approver']), person('qual', ['quality', 'approver']),
     person('third', ['engineering', 'delegate'], ['quality', 'delegate'], ['regulatory', 'delegate']), person('reg', ['regulatory', 'approver']),

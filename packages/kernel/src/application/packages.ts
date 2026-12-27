@@ -4,7 +4,7 @@ import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { correctionProblems } from '../domain/correction.ts';
 import { ensurePackageMove, packageContentProblems, revisionLabel, type ChangePath, type PackageMeaning, type PackageEntryFacts, type PackageKind, type PackageStatus } from '../domain/package.ts';
-import { itemRevisions, items, packageEntries, packages, revisionAuthors, signatures } from '../infrastructure/schema.ts';
+import { itemRevisions, items, packageEntries, packages, signatures } from '../infrastructure/schema.ts';
 import { once, remembering } from '../infrastructure/read-cache.ts';
 import { userId, type Actor, type Db, type Tx, type UnitOfWork } from '../infrastructure/unit-of-work.ts';
 import type { EvidenceService } from './evidence.ts';
@@ -16,8 +16,10 @@ import type { Approval, ApprovalFacts, ApprovalPolicy, IdentityConfirmations } f
 import type { TraceService } from './trace.ts';
 
 export type Package = typeof packages.$inferSelect;
-/** Returns readable problems for items about to be released. */
 export type Releasing = { kind: PackageKind; path: ChangePath | null; changeRequestId: string | null; entries: Pick<Entry, 'item' | 'revision'>[]; withdrawn: Entry['item'][] };
+/** Everyone who worked on what this package completes, or null. */
+export type WorkersOf = (db: Db, releasing: Releasing) => Promise<string[] | null>;
+/** Returns readable problems for items about to be released. */
 export type ReleaseBlocker = (db: Db, releasing: Releasing) => Promise<string[]>;
 type Entry = { entry: typeof packageEntries.$inferSelect; item: typeof items.$inferSelect; revision: typeof itemRevisions.$inferSelect };
 
@@ -35,13 +37,17 @@ export class PackageService {
   readonly #identity: IdentityConfirmations;
   readonly #evidence: EvidenceService;
   readonly #blockers: ReleaseBlocker[] = [];
+  #workersOf: WorkersOf = async () => null;
   constructor(itemService: ItemService, trace: TraceService, policy: ApprovalPolicy, identity: IdentityConfirmations, evidence: EvidenceService) {
     this.#items = itemService; this.#trace = trace; this.#policy = policy; this.#identity = identity; this.#evidence = evidence;
   }
+  /** Lets a context say who worked on the change that a package releases (IND-9). */
+  setWorkers(workers: WorkersOf): void { this.#workersOf = workers; }
   /** Lets a context stop a release for a reason outside the content itself, such as an open action from a design review. */
   addBlocker(blocker: ReleaseBlocker): void { this.#blockers.push(blocker); }
 
   async create(tx: Tx, input: { kind: PackageKind; path?: ChangePath | undefined; title: string; changeRequest?: { id: string; key: string } | undefined }): Promise<string> {
+    await this.#items.ensureContributor(tx);
     ensure((input.kind === 'change') === (input.path !== undefined), 'a change package, and only a change package, needs a minor or major path');
     ensure(input.title.trim(), 'a title is required');
     const id = randomUUID(), values = { kind: input.kind, path: input.path ?? null, title: input.title, changeRequestRef: input.changeRequest?.key ?? null, changeRequestId: input.changeRequest?.id ?? null };
@@ -51,11 +57,13 @@ export class PackageService {
   }
 
   async addDraft(tx: Tx, packageId: string, revisionId: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const revision = await this.#items.revision(tx.db, revisionId);
     ensure(revision.status === 'draft', 'only a draft can be added for release');
     await this.#add(tx, packageId, revision, 'release', null);
   }
   async addWithdrawal(tx: Tx, packageId: string, itemId: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     ensure(reason.trim(), 'a reason is required');
     const item = await this.#items.item(tx.db, itemId);
     ensure(!(await this.#items.open(tx.db, itemId)), `${item.key} has an open draft; discard it first`);
@@ -72,6 +80,7 @@ export class PackageService {
     await tx.audit({ action: `item added to ${action}`, objectType: 'package', objectId: packageId, after: { itemId: item.id, key: item.key, revisionId: revision.id }, reason: reason ?? undefined });
   }
   async remove(tx: Tx, packageId: string, itemId: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     await this.#open(tx.db, packageId);
     const removed = await tx.db.delete(packageEntries).where(and(eq(packageEntries.packageId, packageId), eq(packageEntries.itemId, itemId))).returning();
     found(removed[0], 'package entry');
@@ -82,6 +91,7 @@ export class PackageService {
   /** Prepares what must be fixed for review, such as PDFs, and then submits. Slow work stays outside the transaction. */
   async prepareAndSubmit(uow: UnitOfWork, actor: Actor, packageId: string): Promise<void> {
     const drafts = await uow.read(async (db) => {
+      await this.#items.ensureContributor({ db, actor });
       const pkg = await this.package(db, packageId);
       ensurePackageMove(pkg.status, 'in_review');
       const entries = (await this.#entries(db, packageId)).filter((e) => e.entry.action === 'release' && this.#items.handler(e.item.type).prepare);
@@ -98,6 +108,7 @@ export class PackageService {
   }
 
   async submit(tx: Tx, packageId: string, prepared: Map<string, unknown> = new Map()): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const pkg = await this.package(tx.db, packageId);
     ensurePackageMove(pkg.status, 'in_review');
     await this.#ensureReady(tx.db, pkg);
@@ -277,7 +288,7 @@ export class PackageService {
     const facts = await this.#facts(db, pkg);
     const all = await db.select().from(signatures).where(eq(signatures.packageId, packageId)).orderBy(signatures.signedAt);
     return {
-      ...details, manifest, manifestHash: hash, entries: await this.contents(db, packageId), authors: facts.authors, requiredApprovals: this.#policy.required(facts),
+      ...details, manifest, manifestHash: hash, entries: await this.contents(db, packageId), authors: facts.authors, workers: facts.workers ?? null, requiredApprovals: this.#policy.required(facts),
       signatures: all.map((s) => ({ ...s, counts: s.manifestHash === hash })),
       problems: pkg.status === 'released' || pkg.status === 'cancelled' ? [] : [...await this.releaseProblems(db, pkg), ...this.#policy.problems(facts, await this.#countingApprovals(db, packageId, hash)).map((p) => p.text)],
     };
@@ -308,7 +319,7 @@ export class PackageService {
       }
     }
     for (const l of await this.#evidence.links(db, { dependentRevisionIds: [...releasing] })) if (l.state === 'suspect') problems.push(`${l.dependentKey} relies on ${l.recordKey}, but ${l.reasons.join(' and ')} (REL-5)`);
-    for (const blocker of this.#blockers) problems.push(...(await blocker(db, { kind: pkg.kind, path: pkg.path, changeRequestId: pkg.changeRequestId, entries: entries.filter((e) => e.entry.action === 'release'), withdrawn: entries.filter((e) => e.entry.action === 'withdraw').map((e) => e.item) })));
+    for (const blocker of this.#blockers) problems.push(...(await blocker(db, this.#releasing(pkg, entries))));
     if (pkg.kind === 'administrative') problems.push(...(await this.#beyondWording(db, entries, releasing)));
     problems.push(...(await this.#blocked(db, pkg.id, false)));
     // TRC-5: links from the released items, and links to them from items that stay as they are.
@@ -351,6 +362,7 @@ export class PackageService {
     }
     return problems;
   }
+  #releasing(pkg: Package, entries: Entry[]): Releasing { return { kind: pkg.kind, path: pkg.path, changeRequestId: pkg.changeRequestId, entries: entries.filter((e) => e.entry.action === 'release'), withdrawn: entries.filter((e) => e.entry.action === 'withdraw').map((e) => e.item) }; }
   /** Reads at once what the entries are then looked at for one by one. */
   #preload(db: Db, entries: Entry[]) { return this.#items.preload(db, entries.map((e) => ({ itemId: e.item.id, revisionId: e.revision.id, type: e.item.type }))); }
   async #open(db: Db, packageId: string): Promise<Package> {
@@ -370,7 +382,7 @@ export class PackageService {
   async #facts(db: Db, pkg: Package): Promise<ApprovalFacts> {
     const entries = await this.#entries(db, pkg.id);
     const drafts = entries.filter((e) => e.entry.action === 'release').map((e) => e.revision.id);
-    const authors = drafts.length ? await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).where(inArray(revisionAuthors.revisionId, drafts)) : [];
+    const authors = await this.#items.authorsOfRevisions(db, drafts);
     const withdrawers = entries.filter((e) => e.entry.action === 'withdraw').map((e) => e.entry.addedBy);
     const classes = new Set<string>();
     for (const { entry, item, revision } of entries) {
@@ -378,7 +390,8 @@ export class PackageService {
       classes.add(handler.approvalClass);
       if (entry.action === 'release') for (const c of (await handler.shownClasses?.(db, revision.id)) ?? []) classes.add(c);
     }
-    return { kind: pkg.kind, path: pkg.path, approvalClasses: [...classes].sort(), authors: [...new Set([...authors.map((a) => a.id), ...withdrawers])].sort() };
+    const workers = await this.#workersOf(db, this.#releasing(pkg, entries)), facts = { kind: pkg.kind, path: pkg.path, approvalClasses: [...classes].sort(), authors: [...new Set([...authors, ...withdrawers])].sort() };
+    return workers ? { ...facts, workers: [...new Set([...facts.authors, ...workers])].sort() } : facts;
   }
   async #countingApprovals(db: Db, packageId: string, hash: string) {
     const rows = await db.select().from(signatures).where(and(eq(signatures.packageId, packageId), eq(signatures.manifestHash, hash), eq(signatures.meaning, 'approved')));

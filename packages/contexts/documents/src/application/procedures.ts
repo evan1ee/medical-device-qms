@@ -13,6 +13,7 @@ export class Procedures {
   }
   async create(tx: Tx, p: Procedure) { await this.#checkNumber(tx.db, p.number, null); return this.procedures.create(tx, p); }
   async edit(tx: Tx, revisionId: string, p: Procedure, basedOn: string, reason?: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     await this.#checkNumber(tx.db, p.number, (await this.#items.revision(tx.db, revisionId)).itemId);
     await this.procedures.edit(tx, revisionId, p, basedOn, reason);
   }

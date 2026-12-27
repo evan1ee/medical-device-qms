@@ -6,7 +6,8 @@ export type DraftDocument = typeof draftDocuments.$inferSelect;
 /** Draft PDFs of a change. They are copies for reading; the records themselves are what people approve. */
 export class DraftDocuments {
   readonly #ensureOpen: (db: Db, changeRequestId: string) => Promise<void>;
-  constructor(ensureOpen: (db: Db, changeRequestId: string) => Promise<void>) { this.#ensureOpen = ensureOpen; }
+  readonly ensureMayMake: (by: Pick<Tx, 'db' | 'actor'>) => Promise<void>;
+  constructor(ensureOpen: (db: Db, changeRequestId: string) => Promise<void>, ensureMayMake: (by: Pick<Tx, 'db' | 'actor'>) => Promise<void>) { this.#ensureOpen = ensureOpen; this.ensureMayMake = ensureMayMake; }
 
   async next(db: Db, changeRequestId: string, kind: DraftKind): Promise<{ number: number; last: DraftDocument | undefined }> {
     await this.#ensureOpen(db, changeRequestId);
@@ -14,6 +15,7 @@ export class DraftDocuments {
     return { number: (last?.number ?? 0) + 1, last };
   }
   async add(tx: Tx, d: Omit<DraftDocument, 'madeBy' | 'madeByName' | 'madeAt'>): Promise<DraftDocument> {
+    await this.ensureMayMake(tx);
     await this.#ensureOpen(tx.db, d.changeRequestId);
     const [row] = await tx.db.insert(draftDocuments).values({ ...d, madeBy: tx.actor.kind === 'user' ? tx.actor.id : null, madeByName: tx.actor.name }).returning();
     await tx.audit({ action: 'draft PDF made', objectType: 'change_request', objectId: d.changeRequestId, after: { fileId: d.id, kind: d.kind, number: d.number, sha256: d.sha256, sourceHash: d.sourceHash, sources: d.sources } });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { contentHash, ControlledContent, DomainError, ensure, releasesOf, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type Tx } from '@qms/kernel';
+import { asDuty, contentHash, ControlledContent, DomainError, ensure, releasesOf, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type Tx } from '@qms/kernel';
 import type { FollowUpAction } from '../domain/closing.ts';
 import { sameMarkets } from '../domain/markets.ts';
 import { decisionProblems, decisionsOf, isDate, reviewProblems, type Effectivity, type MarketDecision, type ReleaseDecision, type Review, type Reviewed, type ReviewText, type State, type TestNow } from '../domain/release.ts';
@@ -70,6 +70,7 @@ export class ChangeReleases {
 
   /** Fixes the records and tests as the person saw them, with their judgment. */
   async saveReview(tx: Tx, changeRequestId: string, input: ReviewInput, basedOn: string | null): Promise<void> {
+    await this.#items.ensureContributor(tx);
     await this.#requests.ensureInProgress(tx.db, changeRequestId);
     const state = await this.state(tx.db, changeRequestId);
     ensure(state.planRevisionId, 'Gate 1 has not approved the plan as it is now', 'CHG-8');
@@ -81,6 +82,7 @@ export class ChangeReleases {
     });
   }
   async saveEffectivity(tx: Tx, changeRequestId: string, effectivity: Effectivity, basedOn: string | null): Promise<void> {
+    await this.#items.ensureContributor(tx);
     await this.#requests.ensureInProgress(tx.db, changeRequestId);
     const found = await this.findDecision(tx.db, changeRequestId), bodyDecision = found ? (await this.decisions.load(tx.db, (found.draft ?? found.released)!.id)).bodyDecision : null;
     await this.#save(tx, this.decisions, found, basedOn, { ...effectivity, changeRequestId, bodyDecision });
@@ -103,7 +105,7 @@ export class ChangeReleases {
       ensure(isDate(m.dueOn) && m.dueOn >= today(), `say until when ${authority} must be told`, 'CHG-5');
     }
     const found = await this.findDecision(tx.db, changeRequestId), before: ReleaseDecision = found ? await this.decisions.load(tx.db, (found.draft ?? found.released)!.id) : { ...nothing, changeRequestId, bodyDecision: null };
-    await this.#save(tx, this.decisions, found, basedOn, { ...before, bodyDecision: { markets: input.markets.map(({ market, report, reason, answer, dueOn }) => ({ market, report, reason: reason.trim(), answer: answer.trim(), later: report === 'after' ? { actionId: randomUUID(), dueOn } : null })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, seenHash: input.seenHash } });
+    await this.#save(asDuty(tx), this.decisions, found, basedOn, { ...before, bodyDecision: { markets: input.markets.map(({ market, report, reason, answer, dueOn }) => ({ market, report, reason: reason.trim(), answer: answer.trim(), later: report === 'after' ? { actionId: randomUUID(), dueOn } : null })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, seenHash: input.seenHash } });
   }
   async #save<C extends Review | ReleaseDecision>(tx: Tx, kind: ControlledContent<C>, found: Awaited<ReturnType<typeof findRecord>>, basedOn: string | null, content: C): Promise<void> {
     const shown = found && (found.draft ?? found.released)!;

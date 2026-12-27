@@ -3,6 +3,7 @@ import { and, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { contentHash, DomainError, ensure, found, isTestInstallation, type Actor, type Db, type Tx, type UnitOfWork } from '@qms/kernel';
 import type { RosterEntry } from '../domain/roster.ts';
 import { accountChecks, appCodes, identityConfirmations, sessions, users } from '../infrastructure/schema.ts';
+import { allHeld } from './work-roles.ts';
 import { base32, decrypt, encrypt, newAppSecret, newToken, stepOf, temporaryPassword, tokenHash } from '../infrastructure/secrets.ts';
 
 export const appCodeRules = { setUpKeyDays: 7, checkAfterDays: 365 };
@@ -132,8 +133,8 @@ export class AppCodes {
     });
   }
   async #accounts(db: Db) {
-    const roster = (await this.#roster?.inForce(db)) ?? [];
-    return (await db.select().from(users).orderBy(users.fullName, users.id)).map((u) => ({ id: u.id, username: u.username, name: u.fullName, active: u.active, systemAdministrator: u.systemAdministrator, functions: roster.filter((e) => e.userId === u.id).map(({ approvalFunction, capacity }) => ({ approvalFunction, capacity })) }));
+    const roster = (await this.#roster?.inForce(db)) ?? [], roles = await allHeld(db);
+    return (await db.select().from(users).orderBy(users.fullName, users.id)).map((u) => ({ id: u.id, username: u.username, name: u.fullName, active: u.active, systemAdministrator: u.systemAdministrator, functions: roster.filter((e) => e.userId === u.id).map(({ approvalFunction, capacity }) => ({ approvalFunction, capacity })), workRoles: roles.filter((r) => r.userId === u.id).map((r) => r.role) }));
   }
   async checkDue(db: Db): Promise<boolean> {
     const [r] = await db.select({ since: sql<Date | null>`greatest((select max(checked_at) from ${accountChecks}), (select min(created_at) from ${users})) < now() - make_interval(days => ${appCodeRules.checkAfterDays})` }).from(sql`(select 1) as one`);

@@ -8,7 +8,7 @@ import { evidenceAssessments, evidenceLinks, itemRevisions, items, linkAssessmen
 import { once, remembers, rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { oldNumbersOf, sourcesOf } from './import-sources.ts';
-import type { Fact, ItemTypeHandler, ShownRevision } from './ports.ts';
+import type { Fact, ItemTypeHandler, ShownRevision, WorkPermissions } from './ports.ts';
 
 export type Item = typeof items.$inferSelect;
 export type Revision = typeof itemRevisions.$inferSelect;
@@ -35,6 +35,8 @@ export async function nextKey(tx: Tx, table: PgTable, prefix: string): Promise<s
 
 export class ItemService {
   readonly #handlers = new Map<string, ItemTypeHandler>();
+  readonly #permissions: WorkPermissions;
+  constructor(permissions: WorkPermissions) { this.#permissions = permissions; }
 
   readonly #preloads: ((db: Db, revisionIds: string[]) => Promise<unknown>)[] = [(db, revisionIds) => sourcesOf(db, revisionIds)];
   /** For what other services keep about a revision, such as its links. */
@@ -142,8 +144,14 @@ export class ItemService {
     return { item, revisions: full };
   }
 
+  /** ACC-6. Every change of a draft passes here; contexts call it for what they prepare outside a draft. */
+  ensureContributor(by: Pick<Tx, 'db' | 'actor' | 'duty'>): Promise<void> { return this.#permissions.ensure(by, 'contributor'); }
+  /** For the few things that an agent may prepare itself. Its key was checked against the contributor who made it. */
+  async ensureContributorOrAgent(by: Pick<Tx, 'db' | 'actor'>): Promise<void> { if (by.actor.kind !== 'agent') await this.ensureContributor(by); }
+
   /** Creates an item with its first draft. `write` stores the content in the owning context's tables. */
   async create(tx: Tx, input: { type: string; key: string }, write: (revisionId: string) => Promise<void>): Promise<{ itemId: string; revisionId: string }> {
+    await this.ensureContributor(tx);
     const handler = this.handler(input.type);
     ensure(input.key.trim() === input.key && input.key !== '', 'an item needs a key without surrounding spaces');
     ensure((await tx.db.select({ id: items.id }).from(items).where(eq(items.key, input.key))).length === 0, `${input.key} already exists`);
@@ -158,6 +166,7 @@ export class ItemService {
 
   /** Opens a new draft from the released revision, including its trace links. */
   async revise(tx: Tx, itemId: string): Promise<string> {
+    await this.ensureContributor(tx);
     const item = await this.item(tx.db, itemId);
     ensure(!(await this.open(tx.db, itemId)), `${item.key} already has an open draft`, 'REL-2');
     ensure(!item.heldByPackageId, `${item.key} is being withdrawn`, 'REL-2');
@@ -187,6 +196,7 @@ export class ItemService {
   }
 
   async edit(tx: Tx, revisionId: string, write: () => Promise<void>, reason?: string, basedOn?: string): Promise<void> {
+    await this.ensureContributor(tx);
     const revision = await this.revision(tx.db, revisionId);
     ensure(revision.status === 'draft', `a revision that is ${revision.status.replace('_', ' ')} cannot be edited`, 'REL-1');
     ensure(basedOn === undefined || basedOn === revision.contentHash, 'someone changed this draft after you opened it; reload it and try again');
@@ -198,6 +208,7 @@ export class ItemService {
   }
 
   async discard(tx: Tx, revisionId: string, reason: string): Promise<void> {
+    await this.ensureContributor(tx);
     const revision = await this.revision(tx.db, revisionId);
     const item = await this.item(tx.db, revision.itemId);
     ensure(revision.status === 'draft', 'only a draft can be discarded', 'REL-1');
@@ -222,6 +233,9 @@ export class ItemService {
   /** Everyone who wrote any revision of this item. */
   async authorsOf(db: Db, itemId: string): Promise<string[]> {
     return (await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).innerJoin(itemRevisions, eq(itemRevisions.id, revisionAuthors.revisionId)).where(eq(itemRevisions.itemId, itemId))).map((a) => a.id);
+  }
+  async authorsOfRevisions(db: Db, revisionIds: string[]): Promise<string[]> {
+    return revisionIds.length ? (await db.selectDistinct({ id: revisionAuthors.userId }).from(revisionAuthors).where(inArray(revisionAuthors.revisionId, revisionIds))).map((a) => a.id) : [];
   }
   async addAuthor(tx: Tx, revisionId: string): Promise<void> {
     ensure(tx.actor.kind !== 'agent', 'an agent cannot write a record', 'AIW-1');

@@ -92,6 +92,7 @@ export class AgentTasks {
     return this.instructions.create(tx, content);
   }
   async editInstructions(tx: Tx, revisionId: string, content: Instructions, basedOn: string, reason?: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     ensure((await this.instructions.load(tx.db, revisionId)).taskType === content.taskType, 'instructions stay with their kind of task');
     await this.instructions.edit(tx, revisionId, content, basedOn, reason);
   }
@@ -103,6 +104,7 @@ export class AgentTasks {
 
   // --- Making and issuing a task ---
   async create(tx: Tx, input: TaskInput): Promise<string> {
+    await this.#items.ensureContributor(tx);
     await ensureAgentsAllowed(tx.db);
     const type = this.#type(input.type), createdBy = userId(tx), used = await this.#inForce(tx.db, input.type);
     ensure(input.goal.trim(), 'say what the agent should do');
@@ -130,6 +132,7 @@ export class AgentTasks {
   }
   /** The person has seen everything in the snapshot and confirms that it holds no personal data. */
   async issue(tx: Tx, id: string, seen: { snapshotHash: string; noPersonalData: boolean }): Promise<void> {
+    await this.#items.ensureContributor(tx);
     await ensureAgentsAllowed(tx.db);
     const task = await this.#task(tx.db, id), issuedBy = userId(tx), records = await this.#records(tx.db, id);
     ensure(task.status === 'ready', `${task.key} was already issued or cancelled`);
@@ -146,15 +149,16 @@ export class AgentTasks {
   }
   /** What the agent gets. Every handover is recorded. */
   async handOver(tx: Tx, id: string, via: 'file' | 'direct: task' | 'direct: content'): Promise<{ key: string; snapshot: Snapshot; snapshotHash: string }> {
+    if (via === 'file') await this.ensureContributor(tx);
     await ensureAgentsAllowed(tx.db);
     const task = await this.#task(tx.db, id);
-    if (via === 'file') userId(tx);
     ensure(task.status === 'issued', task.status === 'ready' ? `issue ${task.key} first` : `${task.key} no longer waits for a proposal`, 'AIW-3');
     await this.#personal.ensureNone(tx.db, await this.#records(tx.db, id));
     await tx.audit({ action: { file: 'agent task handed over as a file', 'direct: task': 'agent read the task', 'direct: content': 'agent read the content' }[via], objectType: 'agent_task', objectId: id, after: { snapshotHash: task.snapshotHash } });
     return { key: task.key, snapshot: task.snapshot, snapshotHash: task.snapshotHash };
   }
   async cancel(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const task = await this.#task(tx.db, id); userId(tx);
     ensure(reason.trim(), 'a reason is required');
     ensure(task.status === 'ready' || task.status === 'issued', `${task.key} already has a proposal; decide on its suggestions`);
@@ -162,10 +166,12 @@ export class AgentTasks {
     await this.endKeys(tx, id);
     await tx.audit({ action: 'agent task cancelled', objectType: 'agent_task', objectId: id, reason });
   }
+  ensureContributor(tx: Tx): Promise<void> { return this.#items.ensureContributor(tx); }
   async endKeys(tx: Tx, taskId: string): Promise<void> { await tx.db.update(taskKeys).set({ endedAt: new Date() }).where(and(eq(taskKeys.taskId, taskId), isNull(taskKeys.endedAt))); }
 
   /** Stores a proposal and changes nothing else (AIW-1). */
   async submit(tx: Tx, id: string, proposal: Proposal, via: 'file' | 'mcp'): Promise<'received' | 'already received'> {
+    if (via === 'file') await this.ensureContributor(tx);
     const task = await this.#task(tx.db, id), receivedBy = via === 'file' ? userId(tx) : null, hash = contentHash(proposal), [earlier] = await tx.db.select().from(proposals).where(eq(proposals.taskId, id));
     if (earlier && earlier.submissionKey === proposal.submissionKey && earlier.contentHash === hash) return 'already received';
     ensure(!earlier, `${task.key} already has a proposal; make a new task from it for another round`);
@@ -182,6 +188,7 @@ export class AgentTasks {
 
   /** Writes one suggestion into a draft or onto the list of gaps, as the person who accepts it. There is no way to accept several at once (AIW-6). */
   async accept(tx: Tx, id: string, number: number, a: Acceptance): Promise<{ itemId: string | null }> {
+    await this.#items.ensureContributor(tx);
     const { task, type, s } = await this.#undecided(tx, id, number);
     ensure(!s.blocked, s.blocked ?? '');
     ensure(a.basis === s.basis, 'something this suggestion relies on changed after you opened it; read it again', 'AIW-4');
@@ -200,6 +207,7 @@ export class AgentTasks {
     return { itemId };
   }
   async reject(tx: Tx, id: string, number: number, reason: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const { task } = await this.#undecided(tx, id, number);
     ensure(reason.trim(), 'a reason is required');
     await this.#decide(tx, task, number, { decision: 'rejected', reason, reassessment: '', checkedUnsourced: false, content: null, itemId: null, revisionId: null });
@@ -221,6 +229,7 @@ export class AgentTasks {
 
   /** A person says how the gap was solved. This is final. If it comes back, the next check reports it again. */
   async solve(tx: Tx, id: string, number: number, note: string): Promise<void> {
+    await this.#items.ensureContributor(tx);
     const solvedBy = userId(tx), task = await this.#task(tx.db, id), [d] = await tx.db.select().from(decisions).where(and(eq(decisions.taskId, id), eq(decisions.suggestion, number)));
     ensure(!this.#type(task.type).draft && d && d.decision !== 'rejected', 'that is not a gap on the list');
     ensure(note.trim(), 'say how the gap was solved');

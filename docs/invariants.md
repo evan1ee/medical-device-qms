@@ -28,6 +28,9 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **ACC-3** | On an installation for official records, nobody signs in without a code from their own app. Each code works once. |
 | **ACC-4** | Only someone in the approver list for Quality who is not an IT Admin gives the key for setting up an app, and never for their own account. The exceptions are the first setup, and a command on the server for someone from Quality when nobody else from Quality has a working app. |
 | **ACC-5** | Five wrong attempts to prove who one is pause the account for 15 minutes. Fifty in a row lock it until its password is reset. |
+| **ACC-6** | Only a contributor prepares records, packages and agent work. Someone without the role can read, submit a Change Request, finish what was given to them by name, and approve if they are an approver. |
+| **ACC-7** | Only a tester starts, records, signs or corrects a test. |
+| **ACC-8** | Only a Quality approver or their delegate gives or ends these two roles, with a reason. A new account has none. Every role that was given stays on record. |
 
 ## Traceability
 

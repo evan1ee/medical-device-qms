@@ -18,7 +18,7 @@ export class DesignReviews {
   constructor(items: ItemService, records: RecordService, packages: PackageService, policy: ApprovalPolicy) {
     this.#items = items; this.#records = records; this.#policy = policy;
     records.register({
-      type: REVIEW, meaning: 'participated',
+      type: REVIEW, meaning: 'participated', writtenBy: ['contributor'],
       loadContent: (db, id) => this.#content.load(db, id), copyContent: (tx, from, to) => this.#content.copy(tx, from, to),
       completionProblems: async (db, id) => { const r = await this.#content.load(db, id); return reviewProblems(r, await this.#authors(db, r), new Date().toISOString().slice(0, 10)); },
       signer: async (db, id, user) => { if (!(await this.#content.load(db, id)).participants.some((p) => p.userId === user)) throw new DomainError('only a participant signs this review', { kind: 'forbidden' }); return { actingFor: null }; },
@@ -34,8 +34,9 @@ export class DesignReviews {
     packages.addBlocker((db, releasing) => this.#unreviewed(db, releasing));
   }
 
-  async create(tx: Tx, entries: ReviewEntries) { const content = await this.#from(tx.db, entries, []); return this.#records.create(tx, { type: REVIEW, prefix: 'DR' }, (id) => this.#content.insert(tx, id, content)); }
+  async create(tx: Tx, entries: ReviewEntries) { await this.#records.ensureWriter(tx, REVIEW); const content = await this.#from(tx.db, entries, []); return this.#records.create(tx, { type: REVIEW, prefix: 'DR' }, (id) => this.#content.insert(tx, id, content)); }
   async edit(tx: Tx, versionId: string, entries: ReviewEntries, basedOn: string): Promise<void> {
+    await this.#records.ensureWriter(tx, REVIEW);
     const record = await this.#records.record(tx.db, (await this.#records.version(tx.db, versionId)).recordId);
     ensure(record.type === REVIEW, 'that is a different kind of record');
     const known = (await this.#actionsOf(tx.db, record.id)).map((a) => a.id), signedVersion = await this.#records.lastComplete(tx.db, record.id);
@@ -49,6 +50,7 @@ export class DesignReviews {
     const action = (await this.actions(tx.db)).find((a) => a.reviewId === reviewId && a.id === actionId);
     ensure(action, 'this review has no such action');
     ensure(!action.closed, 'the action is already closed');
+    if (!action.blocking && action.ownerId !== userId(tx)) await this.#records.ensureWriter(tx, REVIEW);
     if (action.blocking) {
       const user = userId(tx);
       if (user === action.ownerId) throw new DomainError('the owner cannot close their own blocking action', { kind: 'forbidden' });

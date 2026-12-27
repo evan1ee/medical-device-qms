@@ -43,6 +43,7 @@ export class AssignmentsController {
   @Post('assignments/:id/prepared/:number/rejection') @HttpCode(204) reject(@CurrentSession() u: Session, @Param('id', { schema: id }) a: string, @Param('number', ParseIntPipe) n: number, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(u.actor, (tx) => this.s.assignments.reject(tx, a, n, b.reason)); }
   @Post('assignments/:id/package') async createPackage(@CurrentSession() u: Session, @Param('id', { schema: id }) a: string, @Body({ schema: baselinePackage }) b: z.infer<typeof baselinePackage>) {
     return this.s.uow.run(u.actor, async (tx) => {
+      await this.s.items.ensureContributor(tx);
       const v = await this.s.assignments.view(tx.db, a);
       ensure(!v.change, 'this assignment belongs to a Change Request; create packages on the Change Request page instead');
       const drafts = await this.#packableDrafts(tx.db, v.prepared);

@@ -12,6 +12,9 @@ export type NewBatch = { partNumberId: string; producedOn: string; quantity: num
 
 /** Gives production batches their numbers and keeps every one (BAT-1). */
 export class Batches {
+  readonly #ensureContributor: (tx: Tx) => Promise<void>;
+  constructor(ensureContributor: (tx: Tx) => Promise<void>) { this.#ensureContributor = ensureContributor; }
+
   async list(db: Db): Promise<Batch[]> {
     const { addedBy: _, ...columns } = getTableColumns(batches);
     return db.select({ ...columns, partNumber: partNumbers.number, description: partNumbers.description })
@@ -20,6 +23,7 @@ export class Batches {
 
   /** The next number of the day. Changes run one after another, so two people never get the same one. */
   async assign(tx: Tx, input: NewBatch): Promise<{ id: string; number: string }> {
+    await this.#ensureContributor(tx);
     this.#counted(input.quantity);
     await this.#usable(tx.db, input.partNumberId);
     const { rows } = await tx.db.execute<{ n: number }>(sql`select coalesce(max(split_part(number, '-', 2)::int), 0) + 1 as n from ${batches} where produced_on = ${input.producedOn}`);
@@ -31,6 +35,7 @@ export class Batches {
 
   /** Only the quantity can be wrong and stay. Another part or day needs another number. */
   async correct(tx: Tx, id: string, input: { quantity: number; reason: string }): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id);
     this.#counted(input.quantity);
     ensure(input.reason.trim(), 'give a reason');
@@ -39,6 +44,7 @@ export class Batches {
   }
 
   async withdraw(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id);
     ensure(!row.withdrawnReason, `${row.number} is already withdrawn`);
     ensure(reason.trim(), 'give a reason');
@@ -47,6 +53,7 @@ export class Batches {
   }
 
   async reinstate(tx: Tx, id: string, reason: string): Promise<void> {
+    await this.#ensureContributor(tx);
     const row = await this.#row(tx.db, id);
     ensure(row.withdrawnReason, `${row.number} is not withdrawn`);
     await this.#usable(tx.db, row.partNumberId);

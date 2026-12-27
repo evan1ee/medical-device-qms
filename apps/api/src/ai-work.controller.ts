@@ -51,7 +51,7 @@ export class AiWorkController extends RecordRoutes {
   }
   @Post('agent-tasks/:id/proposal')
   async propose(@CurrentSession() u: Session, @Param('id', { schema: id }) t: string, @Body({ schema: answer }) b: z.infer<typeof answer>) {
-    try { const { type } = await this.s.uow.read((db) => this.s.agentTasks.view(db, t)), proposal = readProposal(b.text, type as AgentTaskType); return { status: await this.s.uow.run(u.actor, (tx) => this.s.agentTasks.submit(tx, t, proposal, 'file')) }; } catch (e) {
+    try { const { type } = await this.s.uow.read(async (db) => { await this.s.items.ensureContributor({ db, actor: u.actor }); return this.s.agentTasks.view(db, t); }), proposal = readProposal(b.text, type as AgentTaskType); return { status: await this.s.uow.run(u.actor, (tx) => this.s.agentTasks.submit(tx, t, proposal, 'file')) }; } catch (e) {
       if (e instanceof ProposalRefused) throw new UnprocessableEntityException({ message: e.message, problems: e.problems });
       throw e;
     }

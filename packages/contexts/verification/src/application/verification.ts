@@ -34,7 +34,7 @@ export class Verification {
       problems: async (p, db, revisionId) => protocolProblems(p, (await this.#checkLinks(db, revisionId)).length),
     });
     services.records.register({
-      type: TEST, meaning: 'performed',
+      type: TEST, meaning: 'performed', writtenBy: ['tester'],
       loadContent: (db, id) => this.#tests.load(db, id), copyContent: (tx, from, to) => this.#tests.copy(tx, from, to), files: async (db, id) => (await this.#tests.load(db, id)).fileIds,
       mayWrite: async (db, id, user) => { if ((await this.#tests.load(db, id)).testerId !== user) throw new DomainError('only the tester records and corrects this test', { kind: 'forbidden' }); },
       mayCancel: async (db, id) => { const t = await this.#tests.load(db, id); ensure(outcome(t) !== 'failed' && t.changedFailures.length === 0, 'this test has a recorded failure, so it must be finished', 'TST-3'); },
@@ -58,7 +58,7 @@ export class Verification {
       },
     });
     services.records.register({
-      type: DEVIATION, meaning: 'closed',
+      type: DEVIATION, meaning: 'closed', writtenBy: ['contributor', 'tester'],
       loadContent: (db, id) => this.#deviations.load(db, id), copyContent: (tx, from, to) => this.#deviations.copy(tx, from, to), files: async (db, id) => (await this.#deviations.load(db, id)).fileIds,
       completionProblems: async (db, id) => {
         const d = await this.#deviations.load(db, id), t = await this.#test(db, d.testId), problems = deviationProblems(d);
@@ -80,6 +80,7 @@ export class Verification {
 
   /** TST-1, TST-2: fixes the protocol, its requirements and the tested item for good. */
   async startTest(tx: Tx, input: { protocolItemId: string; outputRevisionId: string }) {
+    await this.#records.ensureWriter(tx, TEST);
     const protocol = await this.#items.item(tx.db, input.protocolItemId), revision = await this.#items.released(tx.db, protocol.id);
     ensure(protocol.type === this.protocols.type, `${protocol.key} is not a protocol`, 'TST-1');
     ensure(revision, `${protocol.key} has no released revision, so no test can start`, 'TST-1');
@@ -102,6 +103,7 @@ export class Verification {
     }));
   }
   async recordTest(tx: Tx, versionId: string, entries: TestEntries, basedOn: string, reason?: string): Promise<void> {
+    await this.#records.ensureWriter(tx, TEST);
     const before = await this.#testContent(tx.db, versionId);
     ensure(entries.results.length === before.results.length && entries.results.every((s) => s.entries.length === before.checks.length), 'the results do not fit the protocol');
     const refused = passProblems(entries, before.checks);
@@ -118,12 +120,14 @@ export class Verification {
   }
 
   async openDeviation(tx: Tx, input: DeviationEntries & { testId: string }) {
+    await this.#records.ensureWriter(tx, DEVIATION);
     const { record, content } = await this.#test(tx.db, input.testId);
     ensure(!record.cancelledAt, `${record.key} was cancelled`);
     await checkFiles(tx.db, input.fileIds);
     return this.#records.create(tx, { type: DEVIATION, prefix: 'DV' }, (versionId) => this.#deviations.insert(tx, versionId, { ...input, covers: needs(content) }));
   }
   async editDeviation(tx: Tx, versionId: string, entries: DeviationEntries, basedOn: string): Promise<void> {
+    await this.#records.ensureWriter(tx, DEVIATION);
     await this.#ensureType(tx.db, versionId, DEVIATION);
     const { testId } = await this.#deviations.load(tx.db, versionId);
     await checkFiles(tx.db, entries.fileIds);

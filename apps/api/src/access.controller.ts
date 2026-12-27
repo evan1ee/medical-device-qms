@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nest
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { encode } from 'uqr';
 import { z } from 'zod';
-import { approvalFunctions, ROSTER_KEY, rosterFunctions, temporaryPassword } from '@qms/access';
+import { approvalFunctions, ROSTER_KEY, temporaryPassword, workRoles } from '@qms/access';
 import { auditHistory, isTestInstallation } from '@qms/kernel';
 import { CurrentSession, Public, type Session } from './http.ts';
 import { waitingFor } from './my-work.ts';
@@ -11,7 +11,7 @@ import { softwareVersion } from './version.ts';
 
 const id = z.uuid();
 const reason = z.strictObject({ reason: z.string().min(1).max(2000) });
-const approvalFunction = z.enum(approvalFunctions), rosterFunction = z.enum(rosterFunctions);
+const approvalFunction = z.enum(approvalFunctions);
 const credentials = z.strictObject({ username: z.string().max(100), password: z.string().max(200) }), code = z.string().max(20);
 const signingIn = z.strictObject({ ...credentials.shape, code: code.optional() });
 const appSetUp = z.strictObject({ ...credentials.shape, key: z.string().max(100) }), appConfirmation = z.strictObject({ token: z.string().max(100), code });
@@ -19,11 +19,12 @@ const accountCheck = z.strictObject({ hash: z.string().max(100), note: z.string(
 const passwordChange = z.strictObject({ username: z.string().max(100), currentPassword: z.string().max(200), newPassword: z.string().max(200), code: code.optional() });
 const confirmation = z.strictObject({ ...credentials.shape, subjectId: id, manifestHash: z.string().max(100), meaning: z.enum(['authored', 'reviewed', 'approved', 'performed', 'closed', 'participated']), approvalFunction: approvalFunction.nullable() });
 const newUser = z.strictObject({ username: z.string().max(100), fullName: z.string().max(200), systemAdministrator: z.boolean().optional() });
-const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction: rosterFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional(), basedOn: z.string().max(100) });
-const delegation = z.strictObject({ approvalFunction: rosterFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
+const roster = z.strictObject({ entries: z.array(z.strictObject({ userId: id, approvalFunction, capacity: z.enum(['approver', 'delegate']) })).max(200), reason: z.string().max(2000).optional(), basedOn: z.string().max(100) });
+const givenRole = z.strictObject({ role: z.enum(workRoles), ...reason.shape });
+const delegation = z.strictObject({ approvalFunction, fromUserId: id, toUserId: id, startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), ...reason.shape });
 
 /** Sign-ins and signatures stay out: this shows how an account was managed, not what its owner does. */
-const accountSteps = ['user created', 'password reset by administrator', 'password reset on the server', 'password changed', 'app key given', 'app key given on the server', 'app key given at the first setup', 'app set up', 'user deactivated', 'user reactivated'];
+const accountSteps = ['user created', 'password reset by administrator', 'password reset on the server', 'password changed', 'app key given', 'app key given on the server', 'app key given at the first setup', 'app set up', 'user deactivated', 'user reactivated', ...workRoles.flatMap((r) => [`${r} role given`, `${r} role ended`])];
 
 @ApiBearerAuth()
 @Controller()
@@ -46,7 +47,7 @@ export class AccessController {
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
   async me(@CurrentSession() session: Session) {
-    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), givesAppKeys: await this.s.appCodes.givesKeys(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), company: (await this.s.regulatory.company(db))?.name ?? null, systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), workRoles: await this.s.workRoles.of(db, session.user.id), givesAppKeys: await this.s.appCodes.givesKeys(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), company: (await this.s.regulatory.company(db))?.name ?? null, systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
   }
 
   /** What the signed-in person can sign or decide now. */
@@ -85,6 +86,11 @@ export class AccessController {
   /** Only for Quality, never for an IT Admin (ACC-4). The key is shown only once. */
   @Post('users/:id/app-key') @HttpCode(200)
   async giveAppKey(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return { key: await this.s.appCodes.giveKey(session.actor, userId, b.reason) }; }
+  /** Only for a Quality approver (ACC-8). */
+  @Post('users/:id/roles') @HttpCode(204)
+  giveRole(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: givenRole }) b: z.infer<typeof givenRole>) { return this.s.uow.run(session.actor, (tx) => this.s.workRoles.give(tx, userId, b.role, b.reason)); }
+  @Post('users/:id/roles/end') @HttpCode(204)
+  endRole(@CurrentSession() session: Session, @Param('id', { schema: id }) userId: string, @Body({ schema: givenRole }) b: z.infer<typeof givenRole>) { return this.s.uow.run(session.actor, (tx) => this.s.workRoles.end(tx, userId, b.role, b.reason)); }
   /** Who has an account and with which rights, for Quality's yearly check. */
   @Get('people')
   people(@CurrentSession() session: Session) { return this.s.appCodes.people(session.actor); }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DraftKind } from '@qms/change';
 import { recordPage, type PdfPrinter, type RecordPart } from '@qms/documents';
-import { contentHash, DomainError, ensure, isTestInstallation, sha256Of, type Db, type FileStore, type Json, type Tx } from '@qms/kernel';
+import { contentHash, DomainError, ensure, isTestInstallation, sha256Of, type Actor, type Db, type FileStore, type Json, type Tx } from '@qms/kernel';
 import { fieldName, pathNames, typeName } from './audit-package/labels.ts';
 import type { Services } from './services.ts';
 
@@ -23,13 +23,13 @@ export class ChangePdfs {
   constructor(s: Services, store: FileStore | undefined, printer: PdfPrinter | undefined) { this.#s = s; this.#store = store; this.#printer = printer; }
 
   /** `finish` registers it, in the transaction of the caller. Unchanged records give the PDF that already exists. */
-  async make(changeRequestId: string, kind: DraftKind, maker: string, finish: <T>(work: (tx: Tx) => Promise<T>) => Promise<T>): Promise<Made> {
+  async make(changeRequestId: string, kind: DraftKind, maker: Actor, finish: <T>(work: (tx: Tx) => Promise<T>) => Promise<T>): Promise<Made> {
     const { uow, changes, accounts } = this.#s, people = new Map((await accounts.list()).map((p) => [p.id, p.name]));
-    const g = await uow.read(async (db) => ({ ...(await this.#gather(db, changeRequestId, kind, people)), ...(await changes.draftDocuments.next(db, changeRequestId, kind)), test: await isTestInstallation(db), company: await this.#s.regulatory.company(db) }));
+    const g = await uow.read(async (db) => { await changes.draftDocuments.ensureMayMake({ db, actor: maker }); return { ...(await this.#gather(db, changeRequestId, kind, people)), ...(await changes.draftDocuments.next(db, changeRequestId, kind)), test: await isTestInstallation(db), company: await this.#s.regulatory.company(db) }; });
     const sourceHash = contentHash({ parts: g.parts, sources: g.sources } as unknown as Json);
     if (g.last?.sourceHash === sourceHash) { const { id, number } = g.last; return finish(async () => ({ id, number, again: true })); }
     ensure(this.#printer, 'making PDFs is not set up on this system'); ensure(this.#store, 'file storage is not set up on this system');
-    const bytes = await this.#printer.print(recordPage({ key: g.key, title: g.title, name: pdfNames[kind], version: g.number, made: `${day(new Date())}, for ${maker}`, sourceHash, company: g.company ? `${g.company.name}\n${g.company.address}` : '', test: g.test, parts: g.parts })), id = randomUUID();
+    const bytes = await this.#printer.print(recordPage({ key: g.key, title: g.title, name: pdfNames[kind], version: g.number, made: `${day(new Date())}, for ${maker.name}`, sourceHash, company: g.company ? `${g.company.name}\n${g.company.address}` : '', test: g.test, parts: g.parts })), id = randomUUID();
     await this.#store.put(id, bytes); // Stored first: if registration fails, an unused file remains, but never an entry without its file.
     return finish(async (tx) => {
       ensure((await changes.draftDocuments.next(tx.db, changeRequestId, kind)).number === g.number, 'another PDF of this change was made at the same time; try again');

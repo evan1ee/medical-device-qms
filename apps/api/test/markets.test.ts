@@ -31,7 +31,7 @@ const keyOf = async (id: string) => (await read((d) => s.items.item(d, id))).key
 
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl')); s = new Services(db.app, undefined, undefined, undefined, undefined, randomBytes(32));
-  const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
+  const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', workRoles: ['contributor' as const, 'tester' as const], functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: false, users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver'], ['regulatory', 'approver']), person('quinn', ['quality', 'approver'])] });
   const { rows } = await db.owner.query<{ id: string; full_name: string }>('select id, full_name from access.users order by username');
   [ada, eva, quinn] = rows.map((r) => ({ kind: 'user', id: r.id, name: r.full_name })) as [User, User, User]; people = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };
@@ -99,7 +99,7 @@ describe('requirements and market files', () => {
     await expect(run((tx) => s.regulatory.startFile(tx, productId, 'CN'))).rejects.toMatchObject({ rule: 'MKT-4' });
   });
 
-  test('MKT-4, MKT-5: a file is released only when a person answered every requirement with evidence in force, and evidence serves the next market', async () => {
+  test('IND-8, MKT-4, MKT-5: a file is released only when a person answered every requirement with evidence in force, and evidence serves the next market', async () => {
     const f = await run((tx) => s.regulatory.startFile(tx, productId, 'EU')), needKey = await keyOf(needId), planKey = await keyOf(planId);
     await expect(run((tx) => s.regulatory.startFile(tx, productId, 'EU'))).rejects.toThrow(/already exists/);
     const first = await view(f.itemId); expect(first.path).toMatch(/IIa/); expect(first.rows.map((r) => r.requirement.code)).toEqual(applicable(proposals.EU!, eu).map((r) => r.code)); expect(first.problems).toHaveLength(first.rows.length);
@@ -112,6 +112,8 @@ describe('requirements and market files', () => {
     expect((await view(f.itemId)).problems).toEqual([expect.stringMatching(/not released.*MKT-4/)]);
     await save(f.itemId, (a, i) => (i === 1 ? { ...a, evidence: [{ key: planKey, version: null }] } : a)); expect((await view(f.itemId)).problems).toEqual([]);
     await run((tx) => s.items.discard(tx, draft.revisionId, 'Only a test')); await pack('baseline', f.revisionId);
+    const { rows: [last] } = await db.owner.query<{ id: string }>(`select id from kernel.packages where status = 'released' order by released_at desc limit 1`), released = await read((d) => s.packages.view(d, last!.id));
+    expect(released.requiredApprovals).toEqual(['quality', 'regulatory']); expect(released.signatures.map((x) => [x.approvalFunction, x.userId]).sort()).toEqual([['quality', quinn.id], ['regulatory', eva.id]]);
 
     // The US file starts with the same evidence, but a person still has to decide.
     const second = await run((tx) => s.regulatory.startFile(tx, productId, 'US')), offered = (await view(second.itemId)).rows.find((r) => r.requirement.topic === 'description')!;

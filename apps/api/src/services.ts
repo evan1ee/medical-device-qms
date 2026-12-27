@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { Accounts, AppCodes, Approvers } from '@qms/access';
+import { Accounts, AppCodes, Approvers, workPermissions, WorkRoles } from '@qms/access';
 import { AgentKeys, AgentTasks, AiHelp, Assignments, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews, designTables } from '@qms/design';
@@ -23,9 +23,10 @@ export class Services {
   readonly uow: UnitOfWork;
   readonly accounts: Accounts;
   readonly appCodes: AppCodes;
-  readonly items = new ItemService();
+  readonly items = new ItemService(workPermissions);
   readonly trace = new TraceService(this.items);
   readonly approvers = new Approvers(this.items);
+  readonly workRoles = new WorkRoles(this.approvers);
   readonly product = new ProductDefinition(this.items);
   readonly design = new Design(this.items, this.trace);
   readonly records: RecordService;
@@ -59,10 +60,10 @@ export class Services {
     this.uow = new UnitOfWork(pool);
     this.appCodes = new AppCodes(this.uow, this.approvers, appCodeKey);
     this.accounts = new Accounts(this.uow, this.appCodes);
-    this.records = new RecordService(this.accounts);
+    this.records = new RecordService(this.accounts, workPermissions);
     this.evidence = new EvidenceService(this.items, this.records, this.approvers, this.accounts);
     this.malwareScanning = scanner !== 'off';
-    this.intake = new FileIntake(this.uow, scanner);
+    this.intake = new FileIntake(this.uow, scanner, workPermissions);
     this.files = new EvidenceFiles(this.uow, store, this.intake);
     this.fileBlocks = new FileBlocks(this.items, this.records, this.approvers);
     this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
@@ -89,9 +90,10 @@ export class Services {
         ...marketTables({ items: this.items, regulatory: this.regulatory, profiles: markets }),
       ], company: async (db) => { const c = await this.regulatory.company(db); return c ? `${c.name}\n${c.address}` : ''; }, productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
+    const mayWork = async (db: Db, userId: string) => (await this.accounts.isActive(db, userId)) && workPermissions.holds(db, userId, 'contributor');
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this), checkTraceability(this)]);
-    this.agentKeys = new AgentKeys(this.agentTasks, (db, userId) => this.accounts.isActive(db, userId)); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
-    this.assignments = new Assignments(this.items, this.personalData, (db, userId) => this.accounts.isActive(db, userId), preparedKinds(this), async (db, id) => { const r = await this.changes.preparedFor(db, id); return r && { ...r, over: ['rejected', 'merged', 'withdrawn'].includes(r.status) || (await this.changes.view(db, r.id)).released }; });
+    this.agentKeys = new AgentKeys(this.agentTasks, mayWork); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;
+    this.assignments = new Assignments(this.items, this.personalData, mayWork, preparedKinds(this), async (db, id) => { const r = await this.changes.preparedFor(db, id); return r && { ...r, over: ['rejected', 'merged', 'withdrawn'].includes(r.status) || (await this.changes.view(db, r.id)).released }; });
     this.reviews = new DesignReviews(this.items, this.records, this.packages, this.approvers);
     this.auditPackages = new AuditPackages(this, store);
     this.changePdfs = new ChangePdfs(this, store, printer);

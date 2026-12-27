@@ -37,7 +37,7 @@ export class Regulatory {
       problems: (r) => requirementProblems(r, this.#profile(r.market)),
     });
     this.files = new ControlledContent<MarketFile>(items, {
-      type: MARKET_FILE, prefix: 'MF', approvalClass: 'standard', table: marketFiles, references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], rows: { field: 'lines', table: marketFileLines, references: [] },
+      type: MARKET_FILE, prefix: 'MF', approvalClass: 'market', table: marketFiles, references: [{ field: 'productItemId', type: 'product.product', label: 'product' }], rows: { field: 'lines', table: marketFileLines, references: [] },
       problems: async (f, db, revisionId) => fileProblems(f, await this.#around(db, f, await this.#packageOf(db, revisionId))),
       // A change of a record that shows something must ask whether the file still holds.
       affectedBy: { relation: 'uses as evidence', items: (db, itemId) => this.#using(db, itemId) },
@@ -55,18 +55,21 @@ export class Regulatory {
 
   /** One list for each market. It starts with a proposal that a person must check and complete. */
   async createRequirements(tx: Tx, market: string) {
+    await this.#p.items.ensureContributor(tx);
     ensure(this.#profile(market), 'this system does not know that market');
     const existing = (await this.requirements.list(tx.db)).find((r) => ((r.released ?? r.open)?.content as MarketRequirements | undefined)?.market === market);
     ensure(!existing, `the requirements of this market already exist as ${existing?.item.key}; start a new revision of them`);
     return this.requirements.create(tx, { market, checkedAgainst: '', lines: structuredClone(proposals[market] ?? []) });
   }
   async editRequirements(tx: Tx, revisionId: string, content: Omit<MarketRequirements, 'market'>, basedOn: string, reason?: string): Promise<void> {
+    await this.#p.items.ensureContributor(tx);
     const { market } = await this.requirements.load(tx.db, revisionId);
     await this.requirements.edit(tx, revisionId, { ...content, market }, basedOn, reason);
   }
 
   /** Starts the file of a product for one market. Evidence that already answers the same topic for another market is offered at once; a person still decides on every line. */
   async startFile(tx: Tx, productItemId: string, market: string) {
+    await this.#p.items.ensureContributor(tx);
     const profile = this.#profile(market); ensure(profile, 'this system does not know that market');
     const existing = (await this.#filesOf(tx.db, productItemId)).find((f) => f.content.market === market);
     ensure(!existing, `the file already exists as ${existing?.key}`);
@@ -77,6 +80,7 @@ export class Regulatory {
   }
   /** Saves the answers, always for the newest released requirements. If the text of a requirement changed, its answer is open again. */
   async editFile(tx: Tx, revisionId: string, input: FileInput, basedOn: string): Promise<void> {
+    await this.#p.items.ensureContributor(tx);
     const db = tx.db, before = await this.files.load(db, revisionId), packageId = await this.#packageOf(db, revisionId), chosen = await this.#chosenNow(db, before.productItemId, before.market), list = await this.#requirementsNow(db, before.market, packageId);
     ensure(chosen && list, 'the product is no longer meant for this market, or its requirements are not released');
     const moved = list.revisionId !== before.requirementsRevisionId, old = moved ? (await this.requirements.load(db, before.requirementsRevisionId)).lines : list.lines, lines: Answer[] = [];

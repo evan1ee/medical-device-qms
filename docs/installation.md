@@ -97,7 +97,7 @@ Go-live needs the [checklist](go-live-checklist.md) first. Sign-in then differs 
 3. The program prints a temporary password and a key for the app for each person. Give each person only their own, in person.
 4. Each person changes the password, then chooses **Set up the app for sign-in codes** on the sign-in page. The key works for seven days.
 
-Later, a new colleague gets the password from IT and the key from someone for Quality, on the **People** page.
+Later, a new colleague gets the password from IT and the key from someone for Quality, on the **People** page. There a Quality approver also makes them a contributor or a tester if their work needs it.
 
 ### Another company
 
@@ -230,3 +230,5 @@ For an installation with official records, use only a version whose [evidence](v
 ```
 
 Delete `settings/owner.env` again.
+
+The update that brings the roles contributor and tester gives both to every active account ([ADR-036](adr/ADR-036-contributors-testers-and-independent-approval.md)). Afterwards, a Quality approver ends those that are not needed, on the **People** page.

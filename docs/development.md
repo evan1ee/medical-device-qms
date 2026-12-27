@@ -57,7 +57,7 @@ To show the system with invented data, use the [demo](demo.md).
     npm start -w @qms/web
     ```
 
-An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. People for Quality give keys for the app on the **People** page. Approvers and delegations are on the **Approvers** page. A change of approver needs an accepted Change Request on the settings path.
+An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. People for Quality give keys for the app on the **People** page. There a Quality approver also makes people contributors, who prepare records, and testers. A new account can only read, submit a Change Request and finish actions given to it. Approvers and delegations are on the **Approvers** page. A change of approver needs an accepted Change Request on the settings path.
 
 Example `setup.json`, with invented people:
 
@@ -66,13 +66,13 @@ Example `setup.json`, with invented people:
   "appointmentRecord": "Reference to the signed appointment outside the system",
   "testInstallation": true,
   "users": [
-    { "username": "ada", "fullName": "Ada Example", "systemAdministrator": true, "functions": [] },
-    { "username": "eva", "fullName": "Eva Example", "functions": [
+    { "username": "ada", "fullName": "Ada Example", "systemAdministrator": true, "functions": [], "workRoles": [] },
+    { "username": "eva", "fullName": "Eva Example", "workRoles": ["contributor", "tester"], "functions": [
       { "approvalFunction": "engineering", "capacity": "approver" },
       { "approvalFunction": "risk", "capacity": "approver" }] },
-    { "username": "quinn", "fullName": "Quinn Example", "functions": [
+    { "username": "quinn", "fullName": "Quinn Example", "workRoles": [], "functions": [
       { "approvalFunction": "quality", "capacity": "approver" }] },
-    { "username": "rosa", "fullName": "Rosa Example", "functions": [
+    { "username": "rosa", "fullName": "Rosa Example", "workRoles": ["contributor"], "functions": [
       { "approvalFunction": "regulatory", "capacity": "approver" }] }
   ]
 }

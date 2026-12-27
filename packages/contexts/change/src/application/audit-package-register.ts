@@ -8,7 +8,9 @@ type Requests = { accepted: (db: Db, id: string) => Promise<string>; isReleased:
 
 export class AuditPackageRegister {
   readonly #requests: Requests;
-  constructor(requests: Requests) { this.#requests = requests; }
+  /** Contributors and approvers. The package leaves the system with everything about a change. */
+  readonly ensureMayMake: (by: Pick<Tx, 'db' | 'actor'>) => Promise<void>;
+  constructor(requests: Requests, ensureMayMake: (by: Pick<Tx, 'db' | 'actor'>) => Promise<void>) { this.#requests = requests; this.ensureMayMake = ensureMayMake; }
 
   /** The key of a change that has an audit package or may get one. */
   async ensureReleased(db: Db, changeRequestId: string): Promise<string> {
@@ -19,6 +21,7 @@ export class AuditPackageRegister {
   /** The audit entry repeats the hash, so the sealed audit trail protects it too (AUD-4). */
   async record(tx: Tx, p: NewAuditPackage): Promise<void> {
     const madeBy = userId(tx);
+    await this.ensureMayMake(tx);
     await this.ensureReleased(tx.db, p.changeRequestId);
     await tx.db.insert(auditPackages).values({ ...p, madeBy, madeByName: tx.actor.name });
     await tx.audit({ action: 'audit package made', objectType: 'change_request', objectId: p.changeRequestId, after: { auditPackageId: p.id, sha256: p.sha256, size: p.size, files: p.files, closed: p.closed } });

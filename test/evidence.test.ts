@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { workPermissions, WorkRoles } from '@qms/access';
 import { Design, DesignReviews, type DesignInput, type ReviewEntries } from '@qms/design';
 import { EvidenceFiles, FileBlocks, FileChecks, FileIntake, type Actor, type FileStore, type Scanning, type Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
@@ -102,6 +103,21 @@ describe('tests', () => {
 });
 
 describe('TST-3: a failure stays visible until a closed deviation and a retest resolve it', () => {
+  test('IND-9: whoever wrote in a test or its deviation worked on what was tested', async () => {
+    const t = await start(w.who.third); await record(t.recordId, entries(fail), w.who.third); await sign(t.recordId, w.who.third);
+    expect(await read((db) => w.evidence.workersOn(db, [s.output.revisionId]))).toEqual([w.who.third.id]);
+    await run((tx) => verification.openDeviation(tx, { testId: t.recordId, description: 'Clip broke', assessment: 'Wrong setup', disposition: 'retest', fileIds: [] }), w.who.writer);
+    expect((await read((db) => w.evidence.workersOn(db, [s.output.revisionId]))).sort()).toEqual([w.who.third.id, w.who.writer.id].sort());
+  });
+  test('ACC-7: somebody who is no longer a tester neither signs nor corrects their test', async () => {
+    const roles = new WorkRoles(w.approvers), t = await start(w.who.third), signed = await finished(entries(), w.who.third); await record(t.recordId, entries(), w.who.third);
+    await run((tx) => roles.end(tx, w.who.third.id, 'tester', 'test'), w.who.qual);
+    try {
+      await expect(sign(t.recordId, w.who.third)).rejects.toMatchObject({ rule: 'ACC-7', kind: 'forbidden' }); await expect(record(t.recordId, entries(fail), w.who.third)).rejects.toMatchObject({ rule: 'ACC-7' }); await expect(start(w.who.third)).rejects.toMatchObject({ rule: 'ACC-7' });
+      await expect(run((tx) => w.records.correct(tx, signed.recordId, 'typo'), w.who.third)).rejects.toMatchObject({ rule: 'ACC-7' });
+    } finally { await run((tx) => roles.give(tx, w.who.third.id, 'tester', 'test'), w.who.qual); }
+    await sign(t.recordId, w.who.third);
+  });
   test('changing a recorded failure before signing needs a reason, and approvers see it', async () => {
     const t = await start();
     await record(t.recordId, entries(fail));
@@ -382,7 +398,7 @@ describe('design reviews', () => {
 
 function fileSystem() {
   const disk = new Map<string, Uint8Array>(), store: FileStore = { put: async (k, b) => { disk.set(k, b); }, get: async (k) => { const b = disk.get(k); if (!b) throw new Error('missing'); return b; } }, scanner = testScanner();
-  const files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner)), checks = new FileChecks(w.uow, store, scanner), blocks = new FileBlocks(w.items, w.records, w.approvers);
+  const files = new EvidenceFiles(w.uow, store, new FileIntake(w.uow, scanner, workPermissions)), checks = new FileChecks(w.uow, store, scanner), blocks = new FileBlocks(w.items, w.records, w.approvers);
   const meta = { name: 'report.pdf', description: 'Sterilization report', origin: 'Test laboratory' };
   let n = 0;
   return {
@@ -414,7 +430,7 @@ describe('evidence files', () => {
   });
   test('without storage, uploads are refused with a clear message', async () => {
     const { meta, scanner } = fileSystem();
-    await expect(new EvidenceFiles(w.uow, undefined, new FileIntake(w.uow, scanner)).upload(w.who.author, meta, Buffer.from('x'))).rejects.toThrow(/not set up/);
+    await expect(new EvidenceFiles(w.uow, undefined, new FileIntake(w.uow, scanner, workPermissions)).upload(w.who.author, meta, Buffer.from('x'))).rejects.toThrow(/not set up/);
   });
 });
 
@@ -424,11 +440,11 @@ describe('malware', () => {
     const f = fileSystem();
     f.scanner.down = true;
     await expect(f.upload()).rejects.toMatchObject({ rule: 'FIL-1', message: expect.stringContaining('tell IT') });
-    await expect(new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, undefined)).upload(w.who.author, f.meta, Buffer.from('x'))).rejects.toMatchObject({ rule: 'FIL-1' });
+    await expect(new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, undefined, workPermissions)).upload(w.who.author, f.meta, Buffer.from('x'))).rejects.toMatchObject({ rule: 'FIL-1' });
     expect(f.disk.size).toBe(0);
   });
   test('FIL-1: while scanning is off, files are stored with a mark that only a later check ends', async () => {
-    const f = fileSystem(), off = new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, 'off')), upload = (text: string) => off.upload(w.who.author, f.meta, Buffer.from(text));
+    const f = fileSystem(), off = new EvidenceFiles(w.uow, f.store, new FileIntake(w.uow, 'off', workPermissions)), upload = (text: string) => off.upload(w.who.author, f.meta, Buffer.from(text));
     const marks = async () => (await read((db) => f.files.list(db))).filter((x) => x.unchecked).map((x) => x.key), checked = await f.upload();
     const fine = await upload('fine'), bad = await upload(eicar.toString()), damaged = await upload('whole');
     expect(await marks()).toEqual([fine.key, bad.key, damaged.key]);

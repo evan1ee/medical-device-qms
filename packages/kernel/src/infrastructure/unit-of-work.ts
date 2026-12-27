@@ -15,7 +15,9 @@ export type AuditInput = {
 };
 
 export type Db = Pick<NodePgDatabase, 'select' | 'selectDistinct' | 'insert' | 'update' | 'delete' | 'execute'>;
-export type Tx = { db: Db; actor: Actor; audit(entry: AuditInput): Promise<void> };
+export type Tx = { db: Db; actor: Actor; /** See `asDuty`. */ duty?: true; audit(entry: AuditInput): Promise<void> };
+/** For a decision of an approver that is kept in a controlled record. It is not preparing, so it needs no contributor (ACC-6). The caller checks the approver first. */
+export const asDuty = (tx: Tx): Tx => ({ ...tx, duty: true });
 
 export function userId(tx: Tx): string {
   if (tx.actor.kind !== 'user') throw new DomainError('this action needs a named person', { kind: 'forbidden' });

@@ -1,4 +1,4 @@
-import { ControlledContent, ensure, type ItemService, type Reference } from '@qms/kernel';
+import { ControlledContent, ensure, type ItemService, type Reference, type Tx } from '@qms/kernel';
 import { refusedMarkets, tidyMarkets } from '../domain/markets.ts';
 import { bomProblems, partProblems, productProblems, tidyBom, type Bom, type Part, type Product } from '../domain/rules.ts';
 import { bomLines, boms, parts, products } from '../infrastructure/schema.ts';
@@ -13,9 +13,10 @@ export class ProductDefinition {
   readonly boms: ControlledContent<Bom>;
   /** The company-wide register that Part records take their number from. */
   readonly numbers: PartNumbers;
-  readonly batches = new Batches();
+  readonly batches: Batches;
   constructor(items: ItemService) {
-    this.numbers = new PartNumbers(() => this.parts);
+    const ensureContributor = (tx: Tx) => items.ensureContributor(tx);
+    this.numbers = new PartNumbers(() => this.parts, ensureContributor); this.batches = new Batches(ensureContributor);
     this.products = new ControlledContent(items, { type: 'product.product', prefix: 'PRD', approvalClass: 'standard', table: products, wording: ['name', 'description'], problems: productProblems, addedLater: ['markets'],
       normalize: (p) => ({ ...p, markets: tidyMarkets(p.markets) }), check: async (_, p) => { const refused = refusedMarkets(p.markets ?? []); ensure(refused.length === 0, refused.join('; '), 'MKT-1'); } });
     this.parts = new ControlledContent(items, { type: 'product.part', prefix: 'PRT', approvalClass: 'standard', table: parts, wording: ['name'], references: [product], problems: partProblems, check: (db, part, revisionId) => this.numbers.checkUse(db, part, revisionId) });

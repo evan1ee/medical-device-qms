@@ -8,7 +8,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import type { INestApplication } from '@nestjs/common';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, inject, test } from 'vitest';
-import { firstSetup } from '@qms/access';
+import { firstSetup, workPermissions } from '@qms/access';
 import { createApp, Services } from '@qms/api';
 import { EvidenceFiles, FileChecks, FileIntake, recordNightlyRun } from '@qms/kernel';
 import { holder, importFile } from '../../api/test/import-file.ts';
@@ -27,12 +27,12 @@ beforeAll(async () => {
   checkFiles = () => new FileChecks(services.uow, store, scanner).run({ kind: 'system', name: 'Nightly file check' });
   nightly = (ok) => recordNightlyRun(services.uow, [{ job: 'seal', ok: true, message: 'Sealed' }, { job: 'backup', ok, message: ok ? 'Done' : 'storage does not answer' }]);
   scanningOff = (off) => { (services as { malwareScanning: boolean }).malwareScanning = !off; };
-  storeUnchecked = async () => new EvidenceFiles(services.uow, store, new FileIntake(services.uow, 'off')).upload({ kind: 'user', name: 'Eva Engineer', id: (await services.accounts.list()).find((u) => u.name === 'Eva Engineer')!.id }, { name: 'unchecked.csv', description: 'Force curve', origin: 'Laboratory' }, Buffer.from('force;31'));
+  storeUnchecked = async () => new EvidenceFiles(services.uow, store, new FileIntake(services.uow, 'off', workPermissions)).upload({ kind: 'user', name: 'Eva Engineer', id: (await services.accounts.list()).find((u) => u.name === 'Eva Engineer')!.id }, { name: 'unchecked.csv', description: 'Force curve', origin: 'Laboratory' }, Buffer.from('force;31'));
   await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
-    { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
-    { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
-    { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
-    { username: 'rosa', fullName: 'Rosa Regulatory', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'regulatory', capacity: 'approver' }] },
+    { username: 'ada', fullName: 'Ada Author', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [] },
+    { username: 'eva', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
+    { username: 'quinn', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
+    { username: 'rosa', fullName: 'Rosa Regulatory', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'regulatory', capacity: 'approver' }] },
   ] });
   app = await createApp(services, false);
   await app.listen(apiPort, '127.0.0.1');
@@ -955,6 +955,28 @@ test('an IT Admin creates an account, resets its password, and deactivates and r
   await nav(ada, 'Accounts'); await ada.getByLabel('Full name').fill('noa newcomer'); await ada.getByLabel('Username').fill('noa2'); await ada.getByRole('button', { name: 'Create account' }).click(); await ada.getByText('already has an account').waitFor();
   await ada.getByRole('main').getByRole('link', { name: 'Ada Author' }).click(); await ada.getByText('Another IT Admin must do everything else.').waitFor(); expect(await ada.getByRole('button', { name: /password|Deactivate/ }).count()).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('Quality makes someone a contributor on screen, and what they can start follows at once', async () => {
+  await ada.goto(`${base}/accounts`); await ada.getByLabel('Full name').fill('Remy Reader'); await ada.getByLabel('Username').fill('remy'); await ada.getByRole('button', { name: 'Create account' }).click();
+  const notice = ada.locator('.notice', { hasText: 'shown only once' }); await notice.waitFor(); const temporary = await notice.locator('pre').innerText(), remy = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage(); remy.setDefaultTimeout(10_000);
+  const fill = async (labels: Record<string, string>, button: string) => { for (const [label, value] of Object.entries(labels)) await remy.getByLabel(label, { exact: true }).fill(value); await remy.getByRole('button', { name: button }).click(); };
+  await remy.goto(`${base}/change-password`); await fill({ 'Username': 'remy', 'Current or temporary password': temporary, 'New password': password('remy'), 'New password again': password('remy') }, 'Change password'); await remy.getByText('Your password was changed').waitFor(); await fill({ 'Username': 'remy', 'Password': password('remy') }, 'Sign in');
+  // Someone without a role sees what they can do, and finds only the Change Request to start.
+  await remy.getByText('ask a Quality approver to give you that role').waitFor(); await shot(remy, 'overview-without-role');
+  const starts = async (path: string) => { await remy.goto(`${base}/${path}`); await remy.getByRole('heading', { level: 1 }).waitFor(); return remy.getByRole('main').getByRole('link', { name: /^New / }).count(); };
+  expect([await starts('changes'), await starts('records/user-needs'), await starts('packages'), await starts('reviews')]).toEqual([1, 0, 0, 0]);
+  await remy.goto(`${base}/records/user-needs/new`); await remy.getByText('Only contributors prepare records.').waitFor(); await remy.getByLabel('Need').fill('Easy to clean'); await remy.getByLabel('Product').selectOption({ index: 1 }); await remy.getByRole('button', { name: 'Create draft' }).click(); await remy.getByText('only a contributor can do this').waitFor();
+  await remy.goto(`${base}/tests`); await remy.getByText('Only testers record tests.').waitFor();
+
+  await quinn.goto(`${base}/people`); await quinn.getByRole('row', { name: /Remy Reader/ }).getByRole('cell', { name: '–' }).first().waitFor();
+  await quinn.getByLabel('Role to give').selectOption({ label: 'Remy Reader, contributor' }); await quinn.locator('#give-reason').fill('Trained, see TR-12'); await quinn.getByRole('button', { name: 'Give role' }).click();
+  await quinn.getByRole('row', { name: /Remy Reader/ }).getByRole('cell', { name: 'Contributor' }).waitFor(); await shot(quinn, 'people-roles');
+  expect(await starts('records/user-needs')).toBe(1); await remy.goto(`${base}/records/user-needs/new`); await remy.getByLabel('Need').fill('Easy to clean'); await remy.getByLabel('Product').selectOption({ index: 1 }); await remy.getByRole('button', { name: 'Create draft' }).click(); await remy.waitForURL(/\/items\//);
+
+  await quinn.reload(); await quinn.getByText('End a role', { exact: true }).click(); await quinn.getByLabel('Role to end').selectOption({ label: 'Remy Reader, contributor' }); await quinn.locator('#end-reason').fill('Changed job'); await quinn.getByRole('button', { name: 'End role' }).click();
+  await quinn.getByLabel('Role to give').locator('option', { hasText: 'Remy Reader, contributor' }).waitFor({ state: 'attached' }); expect(await starts('records/user-needs')).toBe(0); await remy.context().close();
+  await ada.getByRole('main').getByRole('link', { name: 'Remy Reader' }).click(); await ada.getByRole('cell', { name: 'Made a contributor' }).waitFor(); await ada.getByRole('cell', { name: 'Trained, see TR-12' }).waitFor(); await ada.getByRole('cell', { name: 'Changed job' }).waitFor(); await shot(ada, 'account-roles');
 });
 
 test('a batch number is assigned, corrected and withdrawn', async () => {

@@ -23,7 +23,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
   const given = p.signatures.filter((s) => s.counts && s.meaning === 'approved').map((s) => s.approvalFunction);
   const mine = p.requiredApprovals.filter((f) => me.approvalFunctions.includes(f) && !given.includes(f));
   const imports = p.status === 'open' ? (await get<Import[]>('imports')).filter((i) => !i.undoneAt) : [];
-  const active = !['released', 'cancelled'].includes(p.status);
+  const active = !['released', 'cancelled'].includes(p.status), prepares = p.status === 'open' && me.workRoles.includes('contributor');
 
   const way = ['open', 'in_review', 'approved', 'released'], at = way.indexOf(p.status);
   const steps: Step[] = p.status === 'cancelled' ? [{ name: 'Cancelled', state: 'stopped' }] : way.map((s, i) => ({ name: s === 'open' ? 'In preparation' : label(s), state: i < at || p.status === 'released' ? 'done' : i === at ? 'current' : 'todo' }));
@@ -51,8 +51,9 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           {active && (
             <section>
               <h2>Next step</h2>
-              {p.status === 'open' && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
-              {p.status === 'open' && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
+              {prepares && <ActionForm action={submitPackage} submit="Submit for review" hidden={hidden} />}
+              {p.status === 'open' && !prepares && <p>A contributor submits it for review.</p>}
+              {prepares && p.entries.some((e) => e.type === 'documents.document') && <p className="soft">The PDFs are made first, which can take a few seconds.</p>}
               {p.status === 'in_review' && <p>Waiting for approvals.</p>}
               {p.status === 'approved' && <><p>All approvals are complete. A Quality approver releases the package.</p><ActionForm action={releasePackage} submit="Release" confirm={{ title: 'Release this package?', text: 'Released revisions cannot be edited or deleted. Changing them later needs a Change Request.', yes: 'Yes, release it' }} hidden={hidden} /></>}
               {p.status !== 'open' && <details><summary>Return for more work</summary><ActionForm action={returnPackage} submit="Return package" quiet hidden={hidden}><Reason id="return-reason" /></ActionForm></details>}
@@ -66,6 +67,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
             <div><dt>Change Request</dt><dd>{p.changeRequestId ? <Link href={`/changes/${p.changeRequestId}`}>{p.changeRequestRef}</Link> : p.changeRequestRef ?? 'None'}</dd></div>
             <div><dt>Prepared by</dt><dd>{person(p.createdBy)}</dd></div>
             <div><dt>Authors of the content</dt><dd>{p.authors.map(person).join(', ') || 'None yet'}</dd></div>
+            {p.workers && <div><dt>Worked on this change</dt><dd>{p.workers.map(person).join(', ')}. One approver must be someone else.</dd></div>}
             <div><dt>Approvals needed</dt><dd>{p.requiredApprovals.map(label).join(', ')}</dd></div>
           </dl>
         </section>
@@ -75,7 +77,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
           <section key={e.itemId}>
             <div className="top">
               <h3><Link href={`/items/${e.itemId}`}>{e.key}</Link> {e.action === 'withdraw' ? `withdraw revision ${e.label}` : `revision ${e.label}`}{e.previous && `, replaces ${e.previous.label}`}</h3>
-              {p.status === 'open' && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
+              {prepares && <ActionForm action={removeEntry} submit="Remove" quiet hidden={{ ...hidden, itemId: e.itemId }} />}
             </div>
             {e.reason && <p>Reason: {e.reason}</p>}
             <SourceView source={e.source} />
@@ -86,7 +88,7 @@ export default async function PackagePage({ params }: { params: Promise<{ id: st
             {e.evidence.length > 0 && <><p>Evidence</p><ul>{e.evidence.map((l) => <li key={l.id}><Link href={`/quality-records/${l.recordId}`}>{l.recordKey}</Link> <Badge code={l.state} /> {l.rationale}</li>)}</ul></>}
           </section>
         ))}
-        {p.status === 'open' && (
+        {prepares && (
           <section>
             <h2>Add to this package</h2>
             {drafts.length === 0 && !rosterDraft ? <p className="soft">There are no drafts outside a package.</p> : (

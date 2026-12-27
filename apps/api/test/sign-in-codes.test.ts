@@ -14,7 +14,7 @@ const key = randomBytes(32), names = ['ada', 'ben', 'eva', 'quinn', 'quila'] as 
 const setup = (testInstallation: boolean) => ({ appointmentRecord: 'APPOINTMENT-1', testInstallation, users: names.map((username) => ({
   username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', setUpKey: `first-key-${username}`, systemAdministrator: ['ada', 'ben'].includes(username),
   // Ben is an IT Admin whom Quality also named, which the screen warns about.
-  functions: ({ ada: [], ben: [['quality', 'delegate']], eva: [['engineering', 'approver'], ['risk', 'approver']], quinn: [['quality', 'approver']], quila: [['quality', 'delegate']] } as const)[username].map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) })) });
+  workRoles: ['contributor' as const, 'tester' as const], functions: ({ ada: [], ben: [['quality', 'delegate']], eva: [['engineering', 'approver'], ['risk', 'approver']], quinn: [['quality', 'approver']], quila: [['quality', 'delegate']] } as const)[username].map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) })) });
 
 let db: Awaited<ReturnType<typeof testDatabase>>, s: Services, app: INestApplication, base: string, people: Record<(typeof names)[number], Person>;
 const phones: Record<string, string> = {};
