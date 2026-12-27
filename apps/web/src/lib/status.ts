@@ -10,7 +10,7 @@ export const tones: Record<string, Tone> = {
   open: 'progress', accepted: 'progress', awaiting_release: 'progress',
   prepared: 'pending', submitted: 'pending', in_review: 'pending',
   released: 'success', approved: 'success', closed: 'success', complete: 'success', current: 'success', pass: 'success',
-  suspect: 'warning', outdated: 'warning', returned: 'warning', expired: 'warning',
+  suspect: 'warning', missing: 'warning', outdated: 'warning', returned: 'warning', expired: 'warning',
   rejected: 'critical', fail: 'critical', urgent: 'critical',
 };
 

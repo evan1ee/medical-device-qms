@@ -432,6 +432,11 @@ export class ChangeRequests {
   }
   async #packagesOf(db: Db, id: string) { return (await this.#packages.list(db)).filter((p) => p.changeRequestId === id); }
 
+  /** What each request says in words, for the search. */
+  async texts(db: Db) {
+    const { id, key, title, description, reason, origin } = changeRequests;
+    return db.select({ id, key, title, description, reason, origin }).from(changeRequests);
+  }
   async list(db: Db) {
     const result = [], all = await db.select().from(changeRequests).orderBy(desc(changeRequests.submittedAt), desc(changeRequests.key));
     await this.#preload(db, all.map((r) => r.id));

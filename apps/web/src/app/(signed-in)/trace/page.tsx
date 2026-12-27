@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionForm } from '../../../components/action-form.tsx';
 import { AgentsOff, TaskBadge } from '../../../components/ai-work.tsx';
+import { testState } from '../../../components/chain.tsx';
 import { Badge } from '../../../components/content.tsx';
 import { get } from '../../../lib/api.ts';
 import { time } from '../../../lib/kinds.ts';
@@ -24,7 +25,7 @@ export default async function Traceability() {
   const Input = ({ id, state }: { id: string; state?: string }) => { const r = inputs.find((i) => i.item.id === id)!; return <><Link href={`/items/${id}`}>{r.item.key}</Link> {state && <Badge code={state} />}<br />{text(r, 'statement')}</>; };
   const Tests = ({ of }: { of: Listed }) => {
     const found = coverage.filter((c) => c.itemId === of.item.id), hashes = [of.open?.contentHash, of.released?.contentHash];
-    return found.length ? found.map((c) => <div key={c.testId}><Link href={`/quality-records/${c.testId}`}>{c.key}</Link> {!c.signed ? 'not signed yet' : `${c.outcome}${c.approved ? ', approved' : ', not approved'}${c.approved && !c.usable && c.outcome === 'passed' ? ', cannot be used' : ''}`}{!hashes.includes(c.testedHash) && ', against an earlier version'}</div>) : <span className="soft">No test</span>;
+    return found.length ? found.map((c) => <div key={c.testId}><Link href={`/quality-records/${c.testId}`}>{c.key}</Link> {testState({ ...c, earlier: !hashes.includes(c.testedHash) })}</div>) : <span className="soft">No test</span>;
   };
   const tested = (id: string) => <Tests of={inputs.find((i) => i.item.id === id)!} />;
   return (

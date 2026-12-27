@@ -14,6 +14,7 @@ import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Content, EvidenceLink, History, ItemChange, Link as TraceLink, Listed, OldRating, Outline, Person, RequestSummary, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
 import { FileLink } from '../../../../components/markets.tsx';
+import { TraceChain } from '../../../../components/chain.tsx';
 import { AuditTrail, Crumbs, Split } from '../../../../components/page.tsx';
 import { RiskBadge, StatusBadge, factRows } from '../../../../components/status.tsx';
 
@@ -154,6 +155,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           </section>
         )}
         {kind?.evidence && [open, released].filter((r) => r !== undefined).map((r) => <EvidenceLinks key={r.id} revision={r} links={evidence.filter((l) => l.dependentRevisionId === r.id)} tests={tests} />)}
+        <TraceChain of={`items/${item.id}`} />
         <PersonalData itemId={item.id} />
         <section id="history">
           <h2>History</h2>

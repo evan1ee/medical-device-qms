@@ -19,7 +19,7 @@ export default async function Evidence() {
       <section className="scroll">
         {files.length === 0 ? <p className="soft">No files yet.</p> : (
           <table><thead><tr><th>Number</th><th>File</th><th>What it is</th><th>Where it comes from</th><th>Uploaded</th></tr></thead>
-            <tbody>{files.map((f) => <tr key={f.id}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{f.unchecked && <><br /><small><strong>Not checked for malware</strong></small></>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}{f.kind === 'cad' && <><br /><small>CAD file</small></>}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
+            <tbody>{files.map((f) => <tr key={f.id} id={`file-${f.id}`}><td>{f.key}</td><td>{blocked(f.id) ? <>{f.name} <strong>Blocked</strong></> : <a href={`/files/${f.id}`} download>{f.name}</a>}{f.unchecked && <><br /><small><strong>Not checked for malware</strong></small></>}{replacement(f) && <><br /><small>Replaced by {replacement(f)!.key}: {replacement(f)!.replacementReason}</small></>}</td><td>{f.description}{f.kind === 'cad' && <><br /><small>CAD file</small></>}</td><td>{f.origin}</td><td>{time(f.uploadedAt)}</td></tr>)}</tbody></table>
         )}
       </section>
       {active.map((b) => (

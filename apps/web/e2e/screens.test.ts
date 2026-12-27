@@ -102,7 +102,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByLabel('Link to').selectOption({ index: 1 });
   await ada.getByLabel('Why it is right').fill('Covers normal use');
   await ada.getByRole('button', { name: 'Add link' }).click();
-  await ada.getByText('Matches a draft').waitFor();
+  await ada.locator('.side').getByText('Matches a draft').waitFor();
   // The rail marks the area of this record, and the record is marked among those listed beside it.
   expect(await ada.getByRole('navigation', { name: 'Areas' }).locator('[aria-current]').innerText()).toBe('Design');
   await ada.getByRole('navigation', { name: 'Main' }).locator('a.row[aria-current="page"]', { hasText: input }).waitFor();
@@ -188,7 +188,7 @@ test('a first design baseline is written, reviewed, signed and released through 
   await ada.getByText('Check this link').click();
   await ada.getByLabel('Why it is right').fill('The force limit also covers tilting');
   await ada.getByRole('button', { name: 'Confirm link' }).click();
-  await ada.getByText('Matches a draft').waitFor();
+  await ada.locator('.side').getByText('Matches a draft').waitFor();
   await ada.goto(change);
   await ada.getByRole('button', { name: 'Submit for review' }).click();
   await ada.getByText('Waiting for approvals.').waitFor();
@@ -335,7 +335,7 @@ test('a Risk Plan is released first, then a risk is rated on its scales, reduced
     await select.selectOption((await select.locator('option', { hasText: key }).getAttribute('value'))!);
     await ada.locator('form', { has: select }).getByLabel('Why it is right').fill('Applies to this line');
     await ada.getByRole('button', { name: 'Add link' }).click();
-    await ada.getByRole('main').getByRole('link', { name: key, exact: true }).waitFor();
+    await ada.locator('.side').getByRole('link', { name: key, exact: true }).waitFor();
   }
   await ada.getByLabel('Hazard', { exact: true }).selectOption({ label: `${hazard} Falling device` });
   for (const [label, level] of [['Initial risk: severity of the harm', '2'], ['Initial risk: probability of the hazardous situation', '3'], ['Initial risk: probability that it leads to harm', '3'], ['Residual risk: severity of the harm', '2'], ['Residual risk: probability of the hazardous situation', '1'], ['Residual risk: probability that it leads to harm', '3']] as const) await ada.getByLabel(label).selectOption(level);
@@ -363,7 +363,7 @@ async function link(page: Page, to: string) {
   await choose(page, 'Link to', to);
   await page.locator('form', { has: page.getByLabel('Link to') }).getByLabel('Why it is right').fill('Belongs to it');
   await page.getByRole('button', { name: 'Add link' }).click();
-  await page.getByRole('main').getByRole('link', { name: to, exact: true }).first().waitFor();
+  await page.locator('.side').getByRole('link', { name: to, exact: true }).first().waitFor();
 }
 async function signRecord(page: Page, url: string, name: string) {
   await page.goto(url);
@@ -480,7 +480,7 @@ test('a failed test, its deviation and retest lead to approved evidence, control
     await choose(ada, 'Approved test', passed.key);
     await ada.getByLabel('Why it supports this').fill('Shows the holding force');
     await ada.getByRole('button', { name: 'Add test' }).click();
-    await ada.getByRole('main').getByRole('link', { name: passed.key, exact: true }).waitFor();
+    await ada.locator('section:not(#chain)').getByRole('link', { name: passed.key, exact: true }).waitFor();
     conclusions.push(key);
   }
   await shot(ada, 'conclusion');
@@ -518,6 +518,20 @@ test('a failed test, its deviation and retest lead to approved evidence, control
   await quinn.getByRole('main').getByRole('link', { name: 'Raw data.csv', exact: true }).waitFor();
   await quinn.getByText('Lifted blocks').click();
   await quinn.getByText(/Lifted by Quinn Quality/).waitFor();
+  expect(errors).toEqual([]);
+});
+
+test('one search finds records by number and by words, and every record shows its trace chain', async () => {
+  const box = ada.getByRole('textbox', { name: 'Search all records' }), look = async (words: string) => { await box.fill(words); await box.press('Enter'); };
+  await look('tr-001'); await ada.getByRole('heading', { level: 1, name: /Test TR-001/ }).waitFor();
+  const chain = ada.locator('#chain'); await chain.getByRole('heading', { name: 'Trace chain' }).waitFor(); await shot(ada, 'chain-of-test');
+  await chain.getByRole('link', { name: /^DO-/ }).first().click(); await ada.getByRole('heading', { level: 1, name: /^DO-/ }).waitFor();
+  await chain.getByRole('row', { name: /Design output.*this record/ }).waitFor(); await chain.getByRole('link', { name: 'TR-001' }).first().waitFor(); await shot(ada, 'chain-of-output');
+  await look('risk control'); await ada.getByRole('heading', { level: 1, name: 'Search' }).waitFor(); await nav(ada, 'Risk controls'); await ada.getByRole('main').getByRole('link', { name: /^RC-/ }).first().click(); await chain.waitFor(); await shot(ada, 'chain-of-control');
+  await look('gauge'); await ada.getByRole('heading', { name: /\d+ found/ }).waitFor(); await ada.locator('mark').first().waitFor(); await shot(ada, 'search');
+  await ada.getByLabel('Words or a number').fill('nothing-has-this'); await ada.getByRole('main').getByRole('button', { name: 'Search' }).click(); await ada.getByRole('heading', { name: 'Nothing found' }).waitFor();
+  await ada.setViewportSize({ width: 390, height: 844 }); await ada.goto(`${base}/search?find=gauge`); await ada.getByRole('heading', { name: /found/ }).waitFor(); await shot(ada, 'search-phone');
+  expect(await ada.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true); await ada.setViewportSize({ width: 1200, height: 900 });
   expect(errors).toEqual([]);
 });
 

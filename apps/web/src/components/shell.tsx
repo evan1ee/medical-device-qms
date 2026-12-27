@@ -9,14 +9,14 @@ export function Pending() {
   return <span className={useLinkStatus().pending ? 'hint pending' : 'hint'} aria-hidden="true" />;
 }
 
-export function GoTo() {
+export function Search() {
   const router = useRouter();
   const go = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.currentTarget, number = String(new FormData(form).get('number') ?? '').trim().toUpperCase();
-    if (number) { router.push(`/numbers/${encodeURIComponent(number)}`); form.reset(); }
+    const form = e.currentTarget, find = String(new FormData(form).get('find') ?? '').trim();
+    if (find) { router.push(`/search?jump=1&find=${encodeURIComponent(find)}`); form.reset(); }
   };
-  return <form className="goto" role="search" onSubmit={go}><input name="number" aria-label="Go to number" placeholder="Go to number, e.g. DI-012…" autoComplete="off" /></form>;
+  return <form className="goto" role="search" onSubmit={go}><input name="find" aria-label="Search all records" placeholder="Search, or go to DI-012…" maxLength={200} autoComplete="off" /></form>;
 }
 
 /** The rail's New menu, closed automatically on Escape, outside clicks, or navigation. */

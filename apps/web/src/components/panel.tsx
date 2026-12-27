@@ -5,7 +5,7 @@ import { areaOfPath, areas, type Area, type Section } from '../lib/areas.ts';
 import { kindByType, label, titleOf } from '../lib/kinds.ts';
 import type { History, Listed, Me, PackageSummary, RecordView, RequestSummary } from '../lib/types.ts';
 import { Icon } from './icons.tsx';
-import { GoTo, NewMenu, Pending } from './shell.tsx';
+import { NewMenu, Pending, Search } from './shell.tsx';
 import { StatusTile } from './status.tsx';
 
 type Row = { href: string; tile: string; title: string; note: string; state: string; finished: boolean };
@@ -54,7 +54,7 @@ export async function Panel({ path }: { path: string }) {
         </nav>
       </div>
       <div className="panel">
-        <GoTo />
+        <Search />
         <nav aria-label="Main">
           {sections.map((s) => {
             // What is still in work comes first. The record on screen is always listed.

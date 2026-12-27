@@ -123,7 +123,8 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 th, td { text-align: left; vertical-align: top; padding: .55rem .75rem; border-bottom: 1px solid var(--line); }
 th { color: var(--soft); font-weight: 500; font-size: .75rem; background: var(--subtle); white-space: nowrap; }
 tbody tr:last-child > * { border-bottom: 0; }
-tbody tr:hover { background: var(--subtle); }
+tbody tr:hover, tr[aria-current] { background: var(--subtle); }
+mark { background: light-dark(#fff1b8, #5c4a00); color: inherit; border-radius: 2px; }
 td:first-child, .nowrap { white-space: nowrap; }
 td.wrap { white-space: normal; } td.lines { white-space: pre-line; min-width: 9rem; }
 td.wrap, .plan td { white-space: normal; }
