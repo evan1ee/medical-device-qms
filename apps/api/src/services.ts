@@ -4,14 +4,16 @@ import { AgentKeys, AgentTasks, AiHelp, Assignments, PersonalData } from '@qms/a
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews, designTables } from '@qms/design';
 import { ControlledFiles, Documents, Procedures, type PdfPrinter } from '@qms/documents';
-import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type FileStore, type Scanning } from '@qms/kernel';
-import { ProductDefinition, productTables } from '@qms/product';
+import { EvidenceFiles, EvidenceService, FileBlocks, FileIntake, Imports, ItemService, PackageService, RecordService, TraceService, UnitOfWork, type Db, type FileStore, type Scanning } from '@qms/kernel';
+import { markets, ProductDefinition, productTables } from '@qms/product';
+import { marketTables, Regulatory } from '@qms/regulatory';
 import { RiskManagement, riskTables } from '@qms/risk';
 import { Verification, verificationTables } from '@qms/verification';
 import { AuditPackages } from './audit-package/audit-packages.ts';
 import { typeName } from './audit-package/labels.ts';
 import { ChangePdfs } from './change-pdfs.ts';
 import { traceTables } from './document-tables.ts';
+import { marketsFor } from './markets.ts';
 import { recordKinds } from './record-kinds.ts';
 import { preparedKinds } from './ai/prepared-kinds.ts';
 import { checkTraceability, draftDesignInputs, proposeChangeImpacts } from './ai/task-types.ts';
@@ -35,6 +37,7 @@ export class Services {
   readonly fileBlocks: FileBlocks;
   readonly risk: RiskManagement;
   readonly verification: Verification;
+  readonly regulatory: Regulatory;
   readonly reviews: DesignReviews;
   readonly documents: Documents;
   readonly controlledFiles: ControlledFiles;
@@ -61,11 +64,17 @@ export class Services {
     this.files = new EvidenceFiles(this.uow, store, this.intake);
     this.fileBlocks = new FileBlocks(this.items, this.records, this.approvers);
     this.packages = new PackageService(this.items, this.trace, this.approvers, this.accounts, this.evidence);
-    this.changes = new ChangeRequests(this.items, this.trace, this.packages, this.approvers, this.evidence, { rules: (db) => this.procedures.inForce(db), kindName: typeName });
+    this.changes = new ChangeRequests(this.items, this.trace, this.packages, this.approvers, this.evidence, { rules: (db) => this.procedures.inForce(db), kindName: typeName }, (db, itemIds) => marketsFor(this, db, itemIds));
     this.imports = new Imports(this.items, this.trace, this.packages, store);
     this.risk = new RiskManagement(this.items, this.trace, this.evidence);
     this.verification = new Verification({ items: this.items, trace: this.trace, records: this.records, evidence: this.evidence, policy: this.approvers, requirements: (db, type, id) => this.design.requirement(db, type, id), mayTest: (db, itemId, revisionId) => this.changes.testProblem(db, itemId, revisionId) });
     this.controlledFiles = new ControlledFiles(this.items);
+    const chosen = async (db: Db, revisionId: string | undefined) => (revisionId ? (await this.product.products.load(db, revisionId)).markets ?? [] : []);
+    this.regulatory = new Regulatory({
+      items: this.items, records: this.records, evidence: this.evidence, profiles: markets,
+      chosen: async (db, id, packageId) => chosen(db, (await this.items.shownWith(db, id, packageId))?.revisionId),
+      planned: async (db, id) => chosen(db, ((await this.items.open(db, id)) ?? (await this.items.released(db, id)))?.id),
+    });
     this.documents = new Documents({
       items: this.items, records: this.records, packages: this.packages, uow: this.uow, files: this.files, store, printer,
       // Risk tables stay first so existing template table ordering is preserved.
@@ -75,7 +84,8 @@ export class Services {
         ...designTables({ items: this.items, trace: this.trace, design: this.design }),
         ...verificationTables({ items: this.items, trace: this.trace, verification: this.verification }),
         ...traceTables({ items: this.items, trace: this.trace, design: this.design, verification: this.verification }),
-      ], productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
+        ...marketTables({ items: this.items, regulatory: this.regulatory, profiles: markets }),
+      ], company: async (db) => { const c = await this.regulatory.company(db); return c ? `${c.name}\n${c.address}` : ''; }, productName: async (db, revisionId) => (await this.product.products.load(db, revisionId)).name,
     });
     this.agentTasks = new AgentTasks(this.items, this.personalData, [draftDesignInputs(this), proposeChangeImpacts(this), checkTraceability(this)]);
     this.agentKeys = new AgentKeys(this.agentTasks, (db, userId) => this.accounts.isActive(db, userId)); this.agentAddress = agentAddress ? new URL(agentAddress) : undefined;

@@ -32,7 +32,7 @@ const p = (...runs: ({ text: string } | { record: string })[]): TextBlock => ({ 
 const change = { path: 'minor', changeRequestRef: 'CR-1' } as const;
 
 async function setup({ lines = 1, release = true, tables = ['risk.criteria', 'risk.hazards', 'risk.lines', 'risk.controls', 'risk.conclusions'] } = {}) {
-  const prod = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' })), productItemId = prod.itemId, plan = await run((tx) => risk.createPlan(tx, examplePlan(productItemId)));
+  const prod = await run((tx) => product.products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })), productItemId = prod.itemId, plan = await run((tx) => risk.createPlan(tx, examplePlan(productItemId)));
   await w.releaseAll(await w.pack([prod.revisionId, plan.revisionId]));
   const newHazard = (over: Partial<Hazard> = {}) => run((tx) => risk.hazards.create(tx, { productItemId, name: 'Falling device', description: '', applicability: 'applies', rationale: '', ...over }));
   const hazard = await newHazard(), spare = await newHazard({ name: 'Heat', applicability: 'not_applicable', rationale: 'No energy source' });
@@ -304,7 +304,7 @@ describe('REL-4, DOC-5, TRC-5: linked tables for product, design, V&V and tracea
       const read2: World['uow']['read'] = (work) => w2.uow.read(work);
       const link2 = (type: string, from: string, to: string) => run2((tx) => w2.trace.link(tx, { type, dependentRevisionId: from, upstreamRevisionId: to, rationale: 'checked' }));
 
-      const prod = await run2((tx) => prodDef.products.create(tx, { name: 'DHF Holder', description: '' }));
+      const prod = await run2((tx) => prodDef.products.create(tx, { name: 'DHF Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
       const productItemId = prod.itemId;
       await run2((tx) => prodDef.numbers.addIfMissing(tx, { number: '10-00100', type: 'part', description: 'Clip body' }));
       const part = await run2((tx) => prodDef.parts.create(tx, { productItemId, partNumber: '10-00100', name: 'Clip body' }));

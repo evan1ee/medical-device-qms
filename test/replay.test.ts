@@ -18,13 +18,13 @@ test('CHG-14, CHG-13: a past major change is replayed on a test installation, ma
   await run((tx) => changes.plans.start(tx, request)); let p = await plan();
   const { id: revisionId } = (await w.uow.read((db) => w.items.released(db, need.itemId)))!;
   await run((tx) => changes.plans.edit(tx, p.revision.id, { goal: 'Tighter', risk: 'None', tests: 'None', impacts: [{ itemId: need.itemId, revisionId, changes: true, note: 'New limit' }], actions: [{ id: null, text: 'Train', ownerId: w.who.eng.id, dueOn: '2026-01-31' }] }, p.revision.contentHash));
-  p = await plan(); await run((tx) => changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'Same use' }, p.revision.contentHash), w.who.reg);
+  p = await plan(); await run((tx) => changes.plans.giveFirstView(tx, p.revision.id, [{ market: 'EU', view: 'not_needed', reason: 'Same use' }], p.revision.contentHash), w.who.reg);
   await w.releaseAll(await run((tx) => changes.openGate1(tx, request)));
   await w.write(await run((tx) => changes.openDraft(tx, request, need.itemId)), 'tighter');
   const { stateHash } = await state(); await run((tx) => changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Work', residualRisk: 'Acceptable', notes: [], stateHash }, null));
   await w.releaseAll(await run((tx) => changes.openGate2(tx, request)));
   const none = { effect: 'none' as const, note: 'None' }, start: Effectivity['start'] = { from: 'release', value: '' }; await run((tx) => changes.releases.saveEffectivity(tx, request, { start, stock: none, inWork: none, inField: none }, null));
-  const s = await state(); await run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'Same use', answer: '', seenHash: s.seenHash }, s.decision!.revision.contentHash), w.who.reg);
+  const s = await state(); await run((tx) => changes.releases.decideOnMarkets(tx, request, { markets: [{ market: 'EU', report: 'none', reason: 'Same use', answer: '', dueOn: '' }], seenHash: s.seenHash }, s.decision!.revision.contentHash), w.who.reg);
   await w.releaseAll(await run((tx) => changes.openRelease(tx, request)));
   const r = await view(); await run((tx) => changes.closing.finish(tx, request, r.actions[0]!.id, 'Trained'), w.who.eng);
   const { actionsHash } = await view(); await run((tx) => changes.closing.close(tx, request, { note: '', basedOn: actionsHash }), w.who.qual);

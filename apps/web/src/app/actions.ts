@@ -90,6 +90,7 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
       case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
       case 'texts': { const bodies = d.getAll('textBody').map(String); return [f.name, d.getAll('textPlace').map((blockId, i) => ({ blockId: String(blockId), content: typedText(bodies[i]!, pictures) }))]; }
       case 'bom lines': return [f.name, rows(d, 'part', 'quantity', 'unit', 'lineNote').map(([partItemId, quantity, unit, note]) => ({ partItemId: partItemId!, quantity: quantity!.replace(',', '.'), unit: unit!, note: note! }))];
+      case 'markets': return [f.name, d.getAll('marketPath').map(String).filter(Boolean).map((v) => { const [market, deviceClass, route] = v.split('|'); return { market: market!, deviceClass: deviceClass!, route: route! }; })];
       case 'procedure': case 'with the procedure': return [f.name, JSON.parse(value || '[]') as Procedure['sections']]; // The API checks it.
       case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
@@ -162,7 +163,7 @@ export async function addFollowUp(_: FormState, d: Data) { return attempt(() => 
 export async function finishFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, `actions/${text(d, 'actionId')}/outcome`), { outcome: text(d, 'outcome') })); }
 export async function closeChange(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'closure'), { note: text(d, 'note'), basedOn: text(d, 'basedOn') })); }
 export async function makeAuditPackage(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'audit-packages')); }); }
-export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
+export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { views: d.getAll('market').map(String).map((m) => ({ market: m, view: text(d, `view-${m}`), reason: text(d, `reason-${m}`) })), basedOn: text(d, 'basedOn') })); }
 export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
 const basedOn = (d: Data) => text(d, 'basedOn') || null;
 export async function saveEvidenceReview(_: FormState, d: Data) {
@@ -173,7 +174,10 @@ export async function saveEffectivity(_: FormState, d: Data) {
   const part = (name: string) => ({ effect: text(d, `${name}-effect`), note: text(d, `${name}-note`) }), from = text(d, 'from');
   return attempt(() => api('PUT', step(d, 'effectivity'), { content: { start: { from, value: from === 'release' ? '' : text(d, 'value') }, stock: part('stock'), inWork: part('inWork'), inField: part('inField') }, basedOn: basedOn(d) }));
 }
-export async function decideOnBody(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'notified-body-decision'), { needed: text(d, 'needed') === 'yes', reason: text(d, 'reason'), answer: text(d, 'answer'), seenHash: text(d, 'seenHash'), basedOn: basedOn(d) })); }
+export async function decideOnMarkets(_: FormState, d: Data) {
+  const markets = d.getAll('market').map(String).map((m) => ({ market: m, report: text(d, `report-${m}`), reason: text(d, `reason-${m}`), answer: text(d, `answer-${m}`), dueOn: text(d, `due-${m}`) }));
+  return attempt(() => api('POST', step(d, 'regulatory-decision'), { markets, seenHash: text(d, 'seenHash'), basedOn: basedOn(d) }));
+}
 export async function openGate2(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-2'))).id}`); }
 export async function openRelease(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'release-package'))).id}`); }
 export async function openPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'packages'), { title: text(d, 'title') })).id}`); }

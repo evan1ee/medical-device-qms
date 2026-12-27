@@ -11,7 +11,7 @@ const stored = new Map<string, Uint8Array>(), scanner = testScanner();
 beforeAll(async () => {
   w = await createWorld(); design = new Design(w.items, w.trace); controlled = new ControlledFiles(w.items);
   files = new EvidenceFiles(w.uow, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, new FileIntake(w.uow, { scan: (b) => { scans++; return scanner.scan(b); } }));
-  const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '' })); productItemId = p.itemId;
+  const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })); productItemId = p.itemId;
   await w.releaseAll(await w.pack([p.revisionId]));
 });
 afterAll(() => w?.db.close());

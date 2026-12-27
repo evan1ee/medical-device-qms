@@ -379,6 +379,27 @@
       "when": 1798094073683,
       "tag": "0053_batches_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798334360877,
+      "tag": "0054_product_markets",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798334824535,
+      "tag": "0055_regulatory",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798334825535,
+      "tag": "0056_regulatory_rules",
+      "breakpoints": true
     }
   ]
 }

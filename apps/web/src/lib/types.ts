@@ -1,4 +1,4 @@
-export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[] | BomLine[] | Procedure['sections'] | Procedure['questions'] | Procedure['activities'];
+export type Value = string | number | boolean | null | string[] | number[] | MappingEntry[] | TemplateBlock[] | DocumentText[] | BomLine[] | ProductMarket[] | Procedure['sections'] | Procedure['questions'] | Procedure['activities'];
 /** What one old FMEA rating corresponds to on the current scales. */
 export type MappingEntry = { rating: string; old: string; scale: string; level: number };
 export type BomLine = { partItemId: string; quantity: string; unit: string; note: string };
@@ -54,19 +54,28 @@ export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'
 };
 export type AuditPackage = { id: string; sha256: string; size: number; files: number; closed: boolean; madeByName: string; madeAt: string };
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; note: string };
-export type Plan = { changeRequestId: string; goal: string; risk: string; tests: string; basis: { decisionId: number; requests: string[] }; impacts: Impact[]; actions: FollowUpAction[]; firstView: { view: string; reason: string; name: string; actingForName: string | null } | null };
+/** A market with the ways to it, and the part of it that a change needs. */
+export type Market = { code: string; name: string; authority: string; laterReport: boolean };
+export type MarketProfile = Market & { law: string; paths: { deviceClass: string; route: string; name: string }[] };
+export type ProductMarket = { market: string; deviceClass: string; route: string };
+export type MarketView = { market: string; view: string; reason: string };
+export type MarketDecision = { market: string; report: 'none' | 'before' | 'after'; reason: string; answer: string; later: { dueOn: string } | null };
+/** Before several markets, a plan and a decision held one answer about the EU notified body. */
+export const viewsOf = (f: NonNullable<Plan['firstView']>): MarketView[] => f.views ?? [{ market: 'EU', view: f.view!, reason: f.reason! }];
+export const decisionsOf = (b: NonNullable<ReleaseDecision['bodyDecision']>): MarketDecision[] => b.markets ?? [{ market: 'EU', report: b.needed ? 'before' : 'none', reason: b.reason!, answer: b.answer!, later: null }];
+export type Plan = { changeRequestId: string; goal: string; risk: string; tests: string; basis: { decisionId: number; requests: string[] }; impacts: Impact[]; actions: FollowUpAction[]; firstView: { views?: MarketView[]; view?: string; reason?: string; name: string; actingForName: string | null } | null };
 export type EvidenceReview = { results: string; controls: string; residualRisk: string; records: { itemId: string; revisionId: string; key: string; label: string; action: 'release' | 'withdraw' }[]; tests: { recordId: string; key: string; note: string }[] };
 export type OldPart = { effect: '' | 'none' | 'affected'; note: string };
 export type Effectivity = { start: { from: '' | 'release' | 'date' | 'lot' | 'condition'; value: string }; stock: OldPart; inWork: OldPart; inField: OldPart };
-export type ReleaseDecision = Effectivity & { bodyDecision: { needed: boolean; reason: string; answer: string; name: string; actingForName: string | null; seenHash: string } | null };
+export type ReleaseDecision = Effectivity & { bodyDecision: { markets?: MarketDecision[]; needed?: boolean; reason?: string; answer?: string; name: string; actingForName: string | null; seenHash: string } | null };
 type OfChange<C> = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: C; problems: string[] };
 export type ReleaseView = {
   state: { planRevisionId: string | null; records: EvidenceReview['records']; missing: string[]; tests: { recordId: string; key: string; problems: string[]; edited: string[] }[] };
-  stateHash: string; seenHash: string; review: OfChange<EvidenceReview> | null; decision: OfChange<ReleaseDecision> | null; released: boolean; gate2Problems: string[];
+  stateHash: string; seenHash: string; markets: Market[]; review: OfChange<EvidenceReview> | null; decision: OfChange<ReleaseDecision> | null; released: boolean; gate2Problems: string[];
 };
 export type ItemChange = { holder: { id: string; key: string; title: string } | null; effectivity: (Effectivity & { changeRequestId: string; changeRequestRef: string }) | null };
 export type PlanRow = { itemId: string; key: string; type: string; decided: Impact | null; current: { revisionId: string; label: string } | null; because: string[] };
-export type PlanView = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: Plan; rows: PlanRow[]; firstViewCurrent: boolean; approved: boolean; problems: string[] };
+export type PlanView = { item: Listed['item']; revision: { id: string; label: string; status: string; contentHash: string }; content: Plan; rows: PlanRow[]; markets: Market[]; firstViewCurrent: boolean; approved: boolean; problems: string[] };
 export type Drawing = { fileId: string | null; cadFileIds: string[]; madeFromCad: boolean };
 export type ExpiredFile = { itemId: string; key: string; label: string; title: string; validUntil: string; openLabel: string | null };
 export type FileKind = 'cad' | 'pdf' | 'other';

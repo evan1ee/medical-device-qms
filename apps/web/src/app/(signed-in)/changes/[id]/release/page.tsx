@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
 import { AiHelp } from '../../../../../components/ai-work.tsx';
-import { DecisionContent, effectNames, oldPartNames, ReviewContent, reviewTexts, startNames } from '../../../../../components/change-release.tsx';
-import { Badge, Reason } from '../../../../../components/content.tsx';
+import { marketTitle, personText } from '../../../../../components/change-plan.tsx';
+import { DecisionContent, decisionText, effectNames, oldPartNames, reportNames, ReviewContent, reviewTexts, startNames } from '../../../../../components/change-release.tsx';
+import { Badge } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
-import type { Me, ReleaseView, RequestView } from '../../../../../lib/types.ts';
-import { decideOnBody, openGate2, openRelease, saveEffectivity, saveEvidenceReview } from '../../../../actions.ts';
+import { decisionsOf, type Me, type ReleaseView, type RequestView } from '../../../../../lib/types.ts';
+import { decideOnMarkets, openGate2, openRelease, saveEffectivity, saveEvidenceReview } from '../../../../actions.ts';
 import { Crumbs } from '../../../../../components/page.tsx';
 
 const Problems = ({ title, list }: { title: string; list: string[] }) => (list.length > 0 ? <div className="error"><p>{title}</p><ul>{list.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul></div> : null);
@@ -65,13 +66,17 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
                 <div className="field"><label htmlFor={`${name}-note`}>Why, or what happens to them</label><textarea id={`${name}-note`} name={`${name}-note`} rows={2} defaultValue={decision?.content[name].note} /></div>
               </fieldset>)}
             </ActionForm>
-            <h3 className="after">Notified body</h3>
-            {body && <p>{body.needed ? 'Must be told' : 'Need not be told'}. {body.reason}{body.answer && ` Its answer: ${body.answer}`} <span className="soft">({body.name}{body.actingForName && ` for ${body.actingForName}`})</span></p>}
+            <h3 className="after">Authorities</h3>
+            {body && decisionsOf(body).map((m) => <p key={m.market}><strong>{marketTitle(v.markets, m.market)}:</strong> {decisionText(m)} <span className="soft">({personText(body)})</span></p>)}
             {me.regulatoryLead ? (
-              <ActionForm key={`body ${decision?.revision.contentHash} ${v.seenHash}`} action={decideOnBody} submit="Record decision" hidden={{ ...hidden, seenHash: v.seenHash, basedOn: decision?.revision.contentHash ?? '' }}>
-                <div className="field"><label htmlFor="needed">Decision</label><select id="needed" name="needed" defaultValue={body ? (body.needed ? 'yes' : 'no') : ''} required><option value="">Choose…</option><option value="no">The notified body need not be told</option><option value="yes">The notified body must be told</option></select></div>
-                <Reason id="body-reason" text="Why" />
-                <div className="field"><label htmlFor="answer">Answer of the notified body</label><input id="answer" name="answer" defaultValue={body?.answer} aria-describedby="answer-help" /><small id="answer-help">If it must be told, the release waits until its answer is recorded here.</small></div>
+              <ActionForm key={`markets ${decision?.revision.contentHash} ${v.seenHash}`} action={decideOnMarkets} submit="Record decision" hidden={{ ...hidden, seenHash: v.seenHash, basedOn: decision?.revision.contentHash ?? '' }}>
+                {v.markets.map((m) => { const made = body && decisionsOf(body).find((x) => x.market === m.code); return (
+                  <fieldset key={m.code}><legend>{m.name}</legend><input type="hidden" name="market" value={m.code} />
+                    <div className="field"><label htmlFor={`report-${m.code}`}>Must {m.authority} be told?</label><select id={`report-${m.code}`} name={`report-${m.code}`} defaultValue={made?.report ?? ''} required><option value="">Choose…</option>{(['none', 'before', 'after'] as const).filter((x) => x !== 'after' || m.laterReport).map((x) => <option key={x} value={x}>{reportNames[x]}</option>)}</select></div>
+                    <div className="field"><label htmlFor={`reason-${m.code}`}>Why *</label><input id={`reason-${m.code}`} name={`reason-${m.code}`} defaultValue={made?.reason} required /></div>
+                    <div className="field"><label htmlFor={`answer-${m.code}`}>Answer of {m.authority}</label><input id={`answer-${m.code}`} name={`answer-${m.code}`} defaultValue={made?.answer} aria-describedby={`answer-${m.code}-help`} /><small id={`answer-${m.code}-help`}>If it must be told before the release, the release waits until its answer is recorded here.</small></div>
+                    {m.laterReport && <div className="field"><label htmlFor={`due-${m.code}`}>Tell it by</label><input id={`due-${m.code}`} name={`due-${m.code}`} type="date" defaultValue={made?.later?.dueOn} aria-describedby={`due-${m.code}-help`} /><small id={`due-${m.code}-help`}>Only for a report after the release. It becomes your follow-up action, and the change stays open until it is done.</small></div>}
+                  </fieldset>); })}
               </ActionForm>
             ) : <p className="soft">The Regulatory Lead decides once the drafts are final. A later edit needs a new decision.</p>}
           </>

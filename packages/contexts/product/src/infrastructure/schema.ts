@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { date, index, integer, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { ProductMarket } from '../domain/markets.ts';
 
 export const product = pgSchema('product');
 
@@ -7,6 +8,8 @@ export const products = product.table('products', {
   revisionId: uuid('revision_id').primaryKey(),
   name: text().notNull(),
   description: text().notNull(),
+  /** Empty for revisions from before a product named its markets. */
+  markets: jsonb().$type<ProductMarket[]>(),
 });
 
 export const parts = product.table('parts', {

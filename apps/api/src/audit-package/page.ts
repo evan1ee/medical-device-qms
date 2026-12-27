@@ -1,6 +1,8 @@
 import { softwareVersion } from '../version.ts';
 import { escaped } from '@qms/documents';
+import { decisionsOf } from '@qms/change';
 import type { Json } from '@qms/kernel';
+import { marketOf } from '@qms/product';
 import type { Entry, Gathered, QualityRecord, Released, Request } from './gather.ts';
 import { fieldName, pathNames, taskNames, typeName } from './labels.ts';
 
@@ -18,9 +20,9 @@ const section = (id: string, title: string, body: string) => `<section id="${id}
 const link = (path: string, name: string) => `<a href="${escaped(path.split('/').map(encodeURIComponent).join('/'))}">${escaped(name)}</a>`;
 
 /** Ids and hashes that the exact copy under "signed" holds. Showing them here would only distract. */
-const skipped = new Set(['id', 'itemId', 'revisionId', 'recordId', 'userId', 'changeRequestId', 'planRevisionId', 'basis', 'hash', 'planHash', 'seenHash', 'outputHash', 'blockId']);
+const skipped = new Set(['id', 'itemId', 'revisionId', 'recordId', 'userId', 'changeRequestId', 'planRevisionId', 'basis', 'hash', 'planHash', 'seenHash', 'outputHash', 'blockId', 'actionId']);
 /** Fields that hold one of a fixed list of codes. Any other text is shown exactly as written. */
-const codes = new Set(['applicability', 'classification', 'triggerType', 'result', 'disposition', 'view', 'newHazards', 'effect']);
+const codes = new Set(['applicability', 'classification', 'triggerType', 'result', 'disposition', 'view', 'newHazards', 'effect', 'report']);
 const isId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function value(v: Json, names: Map<string, string>, field = ''): string {
@@ -107,7 +109,7 @@ function people(g: Gathered): string {
   for (const a of g.audit) {
     if (a.action === 'package released') add(a.at, escaped(a.actorName), `Released ${g.names.get(a.objectId) ?? 'a package'}`);
     // Both are part of a record's content, so the audit trail knows when they were made.
-    for (const [field, what] of [['firstView', 'Gave the first view on the notified body'], ['bodyDecision', 'Decided about the notified body']] as const) {
+    for (const [field, what] of [['firstView', 'Gave the first view on the authorities'], ['bodyDecision', 'Decided on the authorities']] as const) {
       const now = contentOf(a.after)?.[field] ?? null;
       if (now !== null && !same(now, contentOf(a.before)?.[field])) add(a.at, escaped(a.actorName), what);
     }
@@ -117,6 +119,7 @@ function people(g: Gathered): string {
   return table(['Time', 'Person', 'What'], rows.sort((a, b) => a.at.getTime() - b.at.getTime()).map((r) => [time(r.at), r.who, r.what]));
 }
 
+const told = { none: 'Does not have to be told', before: 'Must be told before the release', after: 'Must be told after the release' };
 function overview(g: Gathered): string {
   const [main] = g.requests, { plan, review, decision: d } = g, body = d?.bodyDecision;
   const start = d && ({ release: 'With the release', date: 'From a date: ', lot: 'From a lot: ', condition: 'When: ', '': '–' }[d.start.from] + d.start.value);
@@ -125,7 +128,7 @@ function overview(g: Gathered): string {
     ['What changed', text(plan?.goal ?? main.description)], ['Why', g.requests.map((r) => text(r.reason)).join('<br>')], ['Path', escaped(main.path ? pathNames[main.path]! : '–')],
     ...(plan ? [['Effect on risk', text(plan.risk)] as const] : []), ...(review ? [['Why the evidence is enough', text(review.results)], ['Risk controls', text(review.controls)], ['Residual risk', text(review.residualRisk)]] as const : []),
     ...(d ? [['Applies', escaped(start!)], ['Older parts', old!]] as const : []),
-    ...(body ? [['Notified body', `${body.needed ? 'Must be told' : 'Does not have to be told'}: ${text(body.reason)}${body.answer ? `<br>Answer: ${text(body.answer)}` : ''}<br>Decided by ${by(body.name, body.actingForName)}`] as const] : []),
+    ...(body ? decisionsOf(body).map((m) => [`${marketOf(m.market)?.name ?? m.market}: ${marketOf(m.market)?.authority ?? 'the authority'}`, `${told[m.report]}: ${text(m.reason)}${m.answer ? `<br>Answer: ${text(m.answer)}` : ''}${m.later ? `<br>Due ${escaped(m.later.dueOn)}` : ''}<br>Decided by ${by(body.name, body.actingForName)}`] as const) : []),
   ]) + `<h3>Released and withdrawn records</h3>${table(['Record', 'Kind', 'Before', 'Now', 'Package'], g.released.flatMap((p) => p.entries.map((e) => [escaped(e.key), escaped(typeName(e.type)), escaped(e.action === 'withdraw' ? e.label : e.previous?.label ?? '–'), escaped(e.action === 'withdraw' ? 'Withdrawn' : e.label), `<a href="#package-${p.number}">${p.number}</a>`])))}`;
 }
 

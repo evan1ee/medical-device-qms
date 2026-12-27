@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import type { PdfPrinter } from '../application/documents.ts';
 import { escaped, styles, type Page } from '../domain/layout.ts';
 
-/** The font is part of the program, so a PDF looks the same whatever is installed on the server. */
+/** The font is part of the program, so a PDF looks the same whatever is installed on the server. Only Chinese needs a font of the server (see layout.ts). */
 function fontFaces(): string {
   const folder = join(dirname(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/package.json')), 'ttf');
   return [['DejaVuSans', 'normal', 'normal'], ['DejaVuSans-Bold', 'bold', 'normal'], ['DejaVuSans-Oblique', 'normal', 'italic'], ['DejaVuSans-BoldOblique', 'bold', 'italic']]

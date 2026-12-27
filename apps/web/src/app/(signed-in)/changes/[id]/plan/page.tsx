@@ -2,12 +2,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
 import { AgentsOff, AiHelp, TaskBadge } from '../../../../../components/ai-work.tsx';
-import { firstViewNames, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
+import { firstViewNames, marketTitle, personText, PlanContent, planTexts } from '../../../../../components/change-plan.tsx';
 import { OwnerChoice, pathNames } from '../../../../../components/change-request.tsx';
 import { Badge, Reason } from '../../../../../components/content.tsx';
 import { get } from '../../../../../lib/api.ts';
 import { kindByType, kinds, settings, titleOf } from '../../../../../lib/kinds.ts';
-import type { AgentTaskSummary, Listed, Me, Person, PlanRow, PlanView, RequestView } from '../../../../../lib/types.ts';
+import { viewsOf, type AgentTaskSummary, type Listed, type Me, type Person, type PlanRow, type PlanView, type RequestView } from '../../../../../lib/types.ts';
 import { discard, giveFirstView, openGate1, savePlan, startPlan } from '../../../../actions.ts';
 import { Crumbs } from '../../../../../components/page.tsx';
 import { AiNote } from '../../../../../components/status.tsx';
@@ -82,13 +82,17 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
 
       {draft && (
         <section>
-          <h2>First view on the notified body</h2>
-          {p.content.firstView ? <p>{firstViewNames[p.content.firstView.view]}. {p.content.firstView.reason} <span className="soft">({p.content.firstView.name}{p.content.firstView.actingForName && ` for ${p.content.firstView.actingForName}`})</span></p> : <p className="soft">None yet.</p>}
+          <h2>First view on the authorities</h2>
+          <p className="soft">This change concerns {p.markets.map((m) => m.name).join(', ')}, because of the products it changes.</p>
+          {p.content.firstView ? viewsOf(p.content.firstView).map((v) => <p key={v.market}><strong>{marketTitle(p.markets, v.market)}:</strong> {firstViewNames[v.view]}. {v.reason} <span className="soft">({personText(p.content.firstView!)})</span></p>) : <p className="soft">None yet.</p>}
           {p.content.firstView && !p.firstViewCurrent && <p className="error">The plan changed after this view was given.</p>}
           {me.regulatoryLead ? (
             <ActionForm key={p.revision.contentHash} action={giveFirstView} submit="Record first view" hidden={{ revisionId: p.revision.id, basedOn: p.revision.contentHash }}>
-              <div className="field"><label htmlFor="view">First view</label><select id="view" name="view" defaultValue={p.content.firstView?.view ?? ''} required><option value="">Choose…</option>{Object.entries(firstViewNames).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></div>
-              <Reason id="view-reason" text="Why" />
+              {p.markets.map((m) => { const v = p.content.firstView && viewsOf(p.content.firstView).find((x) => x.market === m.code); return (
+                <fieldset key={m.code}><legend>{m.name}</legend><input type="hidden" name="market" value={m.code} />
+                  <div className="field"><label htmlFor={`view-${m.code}`}>Must {m.authority} be told?</label><select id={`view-${m.code}`} name={`view-${m.code}`} defaultValue={v?.view ?? ''} required><option value="">Choose…</option>{Object.entries(firstViewNames).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+                  <div className="field"><label htmlFor={`reason-${m.code}`}>Why *</label><input id={`reason-${m.code}`} name={`reason-${m.code}`} defaultValue={v?.reason} required /></div>
+                </fieldset>); })}
             </ActionForm>
           ) : <p>The Regulatory Lead records it once the plan is complete. The final decision follows before release.</p>}
         </section>

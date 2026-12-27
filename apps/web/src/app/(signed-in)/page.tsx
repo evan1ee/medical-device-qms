@@ -20,7 +20,7 @@ export default async function Overview() {
   const unsigned = [...tests, ...deviations, ...reviews].filter((r) => r.latest.status === 'open' && !r.record.cancelledAt), waiting = sets.filter((s) => s.status === 'in_review'), open = actions.filter((a) => !a.closed);
   const blocked = files.blocks.filter((b) => !b.lifted), unchecked = files.lastCheck?.problems.length ?? 0;
   const failed = nightly.lastRun?.jobs.filter((j) => !j.ok) ?? [];
-  const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'notified_body'].includes(r.plan ?? ''));
+  const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'authorities'].includes(r.plan ?? ''));
   const followUps = requests.flatMap((r) => r.openActions.map((a) => ({ ...a, request: r }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn)), toClose = requests.filter((r) => r.released && !r.closed && r.openActions.length === 0);
   const proposed = tasks.filter((t) => t.status === 'proposed');
   const forPeople = assignments.flatMap((a) => { const steps = [a.openQuestions > 0 && 'the agent asks something', a.change?.status === 'prepared' && `${a.change.key} waits to be checked and submitted`, a.status === 'ready_for_review' && 'ready for review'].filter(Boolean); return steps.length && !['rejected', 'completed'].includes(a.status) ? [{ ...a, steps }] : []; });

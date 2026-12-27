@@ -6,7 +6,7 @@ import { ChangeAssessments, type Catalogue } from './change-assessments.ts';
 import { DraftDocuments } from './draft-documents.ts';
 import { AuditPackageRegister } from './audit-package-register.ts';
 import { ChangeClosing } from './change-closing.ts';
-import { ChangePlans, OWN, PLAN } from './change-plans.ts';
+import { ChangePlans, OWN, PLAN, type MarketsOf } from './change-plans.ts';
 import { ChangeReleases, DECISION, REVIEW } from './change-releases.ts';
 import type { Basis } from '../domain/plan.ts';
 import { isDate } from '../domain/release.ts';
@@ -45,12 +45,12 @@ export class ChangeRequests {
   readonly #packages: PackageService;
   readonly #policy: ApprovalPolicy;
 
-  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService, catalogue: Catalogue = { rules: async () => [], kindName: (t) => t }) {
+  constructor(items: ItemService, trace: TraceService, packages: PackageService, policy: ApprovalPolicy, evidence: EvidenceService, catalogue: Catalogue = { rules: async () => [], kindName: (t) => t }, marketsOf?: MarketsOf) {
     this.#items = items; this.#packages = packages; this.#policy = policy;
     const ensureOpen = async (db: Db, id: string) => { const r = await this.#request(db, id); ensure(['prepared', 'submitted', 'accepted'].includes(r.status), `${r.key} was ${r.status}`); ensure(!(await this.#isReleased(db, id)), `${r.key} was already released`); };
     this.assessments = new ChangeAssessments(items, trace, catalogue, { scope: (db, id) => this.#scope(db, id), ensureOpen, noteInPlan: (tx, id, ref) => this.plans.noteAssessment(tx, id, ref) });
     this.draftDocuments = new DraftDocuments(ensureOpen);
-    this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id), (db, id) => this.assessments.forPlan(db, id));
+    this.plans = new ChangePlans(items, trace, policy, (db, id) => this.#basis(db, id), (db, id) => this.assessments.forPlan(db, id), marketsOf);
     this.releases = new ChangeReleases(items, evidence, policy, this.plans, {
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       ensureInProgress: async (db, id) => { const r = await this.#inProgress(db, id); ensure(!hasOnePackage(r.path!), `${r.key} is not a design change`); },
@@ -62,6 +62,7 @@ export class ChangeRequests {
       accepted,
       together: async (db, id) => (await this.#together(db, await this.#request(db, id))).map((r) => r.id),
       isReleased: (db, id) => this.#isReleased(db, id),
+      laterReports: (db, id) => this.releases.laterReports(db, id),
     });
     this.questions = new ControlledContent<Questions>(items, { type: 'change.questions', prefix: 'CQ', approvalClass: 'settings', table: questionSets, problems: questionsProblems });
     packages.addBlocker((db, p) => this.#packageProblems(db, p));
@@ -256,7 +257,7 @@ export class ChangeRequests {
   async openRelease(tx: Tx, id: string): Promise<string> {
     const r = await this.#inProgress(tx.db, id), plan = await this.plans.approved(tx.db, id), review = await this.releases.findReview(tx.db, id), decision = await this.releases.findDecision(tx.db, id);
     ensure(plan, `Gate 1 has not approved the plan of ${r.key} as it is now`, 'CHG-8');
-    ensure(decision?.draft, `${r.key} has no effectivity and no decision on the notified body yet`, 'CHG-5');
+    ensure(decision?.draft, `${r.key} has no effectivity and no decision on the authorities yet`, 'CHG-5');
     ensure(r.path === 'major' || review?.draft, `${r.key} has no Evidence Review yet`, 'CHG-4');
     const packageId = await this.openPackage(tx, id, `Release of ${r.key}: ${r.title}`);
     for (const x of (await this.releases.state(tx.db, id)).records) {
@@ -352,7 +353,7 @@ export class ChangeRequests {
     if (review && major) return p.entries.length === 1 && !p.withdrawn.length ? problems : [...problems, 'the Evidence Review of a major change is approved in a package of its own (CHG-12)'];
     // Protocols are released before the tests, so before the evidence can be judged.
     if (content.length && content.length === p.entries.length && !p.withdrawn.length && content.every((e) => this.#items.handler(e.item.type).approvalClass === 'protocol')) return problems;
-    if (!decision) problems.push('the Release Decision with effectivity and the notified body is missing (CHG-5)');
+    if (!decision) problems.push('the Release Decision with effectivity and the authorities is missing (CHG-5)');
     problems.push(...(await this.assessments.releaseProblems(db, r.id, plan.assessment)));
     if (major) problems.push(...(await this.releases.gate2Problems(db, r.id)));
     else if (!review) problems.push('the Evidence Review is missing, which a minor change approves together with its release (CHG-4)');
@@ -430,11 +431,11 @@ export class ChangeRequests {
   /** What this person can decide on a request, and their own follow-up actions. */
   async waitingFor(db: Db, userId: string) {
     const quality = (await this.#policy.eligibility(db, userId, 'quality')) !== null, lead = (await this.#policy.eligibility(db, userId, 'regulatory')) !== null;
-    const result: { id: string; key: string; title: string; step: 'triage' | 'first_view' | 'notified_body' | 'close' | 'follow_up'; action?: string }[] = [];
+    const result: { id: string; key: string; title: string; step: 'triage' | 'first_view' | 'authorities' | 'close' | 'follow_up'; action?: string }[] = [];
     for (const { id, key, title, status, submittedBy, plan, released, closed, openActions } of await this.list(db)) {
       const request = { id, key, title };
       if (status === 'submitted' && quality && submittedBy !== userId) result.push({ ...request, step: 'triage' });
-      if (lead && (plan === 'first_view' || plan === 'notified_body')) result.push({ ...request, step: plan });
+      if (lead && (plan === 'first_view' || plan === 'authorities')) result.push({ ...request, step: plan });
       if (quality && released && !closed && openActions.length === 0) result.push({ ...request, step: 'close' });
       for (const a of openActions) if (a.ownerId === userId) result.push({ ...request, step: 'follow_up', action: a.text });
     }
@@ -455,7 +456,7 @@ export class ChangeRequests {
   async #progress(db: Db, id: string) {
     if (await this.releases.isReleased(db, id)) return 'released';
     const plan = await this.plans.progress(db, id);
-    return plan === 'approved' && (await this.releases.waitsForLead(db, id)) ? 'notified_body' : plan;
+    return plan === 'approved' && (await this.releases.waitsForLead(db, id)) ? 'authorities' : plan;
   }
   async view(db: Db, id: string) {
     const released = await this.#isReleased(db, id);

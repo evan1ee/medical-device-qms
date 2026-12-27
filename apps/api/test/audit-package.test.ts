@@ -34,7 +34,7 @@ beforeAll(async () => {
   [ada, eva, quinn] = rows.map((r) => ({ kind: 'user', id: r.id, name: r.full_name })) as [User, User, User]; people = { engineering: eva, risk: eva, regulatory: eva, quality: quinn };
   const pack = async (kind: 'baseline' | 'settings', ...ids: string[]) => approveAll(s, await run(async (tx) => { const p = await s.packages.create(tx, { kind, title: 'First' }); for (const r of ids) await s.packages.addDraft(tx, p, r); return p; }), people);
 
-  const { revisionId: productRevision, itemId: productItemId } = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: '' }));
+  const { revisionId: productRevision, itemId: productItemId } = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
   const control = await run((tx) => s.risk.controls.create(tx, { productItemId, description: 'A stop', type: 'design', newHazards: 'none', newHazardsAssessment: 'None found' }));
   const input = await run((tx) => s.design.inputs.create(tx, { productItemId, statement: 'Holds the tube', otherSource: 'Example standard', acceptanceCriterion: 'Holding force', lowerLimit: '25', upperLimit: null, unit: 'N' }));
   const output = await run((tx) => s.design.outputs.create(tx, { productItemId, partItemId: null, title: 'Clip', documentNumber: 'D-1', documentRevision: 'A', documentLocation: 'Folder' }));
@@ -109,7 +109,7 @@ test('AUD-4: every file in an audit package matches the listed hash, and the pac
 
 test('someone outside the change reads from the package alone what changed, why, who acted, the evidence and the use of AI', async () => {
   const { files } = await make(), html = page(files), text = plain(html);
-  for (const words of ['Audit package of CR-001: Change', 'Released, not closed yet', 'Approved for Engineering', 'Full quinn', 'Gave the first view on the notified body', 'Decided about the notified body', 'Does not have to be told: No effect', 'With the release', 'Design output, replaces A', 'Changed.', 'Checked against', 'Read both',
+  for (const words of ['Audit package of CR-001: Change', 'Released, not closed yet', 'Approved for Engineering', 'Full quinn', 'Gave the first view on the authorities', 'Decided on the authorities', 'Does not have to be told: No effect', 'With the release', 'Design output, replaces A', 'Changed.', 'Checked against', 'Read both',
     'DR-002: Design review', 'Full eva Reviewer', 'TR-001: the result is failed.', 'Wrong setup', 'Slipped', '1 follow-up action still open: Train the team.', 'RC-001: no released conclusion on its effectiveness.', 'Example assistant: Checked the wording', 'Example agent, example-1', 'Agent on PT-001', 'Reason: The method is the same', 'The stop stays as it is', 'accepted with changes']) expect(text).toContain(words);
   expect(text).toContain('1 cancelled, 1 not answered'); expect(html).not.toContain('Secret side question');
   expect(Object.keys(files).filter((f) => !f.startsWith('signed/')).sort()).toEqual(['SHA256SUMS.txt', 'audit-trail.html', 'documents/DOC-001 A.pdf', 'files/EF-001 .._Prüfung _ Kurve.csv', 'index.html', 'signatures/Package 5 signature page.pdf', 'signatures/Package 6 signature page.pdf']);

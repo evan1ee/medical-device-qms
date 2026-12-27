@@ -9,7 +9,7 @@ const named: Record<string, string> = { engineering: 'Engineering', quality: 'Qu
 const onBehalf = (actingFor: string | null) => (actingFor ? ` for ${actingFor}` : '');
 const approve = (approvals: { approvalFunction: string; actingFor: string | null }[]) => `Approve as ${approvals.map((a) => `${named[a.approvalFunction] ?? a.approvalFunction}${onBehalf(a.actingFor)}`).join(' or ')}`;
 const signRecord = { performed: 'Sign your test', closed: 'Close the deviation with your signature', participated: 'Sign the review' };
-const changeSteps = { triage: 'Decide at triage', first_view: 'Give the first view on the notified body', notified_body: 'Decide on the notified body', close: 'Close the change' };
+const changeSteps = { triage: 'Decide at triage', first_view: 'Give the first view on the authorities', authorities: 'Decide on the authorities', close: 'Close the change' };
 
 /** Each context answers for its own rules; this only puts the answers into one list. */
 export async function waitingFor(s: Services, db: Db, userId: string): Promise<Waiting[]> {
@@ -21,7 +21,7 @@ export async function waitingFor(s: Services, db: Db, userId: string): Promise<W
   for (const a of reviews.actions) result.push({ about: 'record', id: a.id, key: a.key, title: a.action, todo: a.blocking ? 'Close the blocking action once it is done' : 'Finish your action' });
   for (const c of reviews.changes) result.push({ about: 'record', id: c.id, key: c.key, title: `${c.changed} changed after the review`, todo: 'Confirm the change' });
   for (const c of await s.changes.waitingFor(db, userId)) {
-    const page = c.step === 'first_view' ? 'plan' : c.step === 'notified_body' ? 'release' : undefined;
+    const page = c.step === 'first_view' ? 'plan' : c.step === 'authorities' ? 'release' : undefined;
     result.push({ about: 'change', id: c.id, ...(page ? { page } : {}), key: c.key, title: c.title, todo: c.step === 'follow_up' ? `Finish your action: ${c.action}` : changeSteps[c.step] });
   }
   // Agent work is answered by the person who asked for it.

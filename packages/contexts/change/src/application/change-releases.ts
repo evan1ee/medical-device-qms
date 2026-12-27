@@ -1,9 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { contentHash, ControlledContent, DomainError, ensure, releasesOf, revisionLabel, userId, type ApprovalPolicy, type Db, type EvidenceService, type ItemService, type Tx } from '@qms/kernel';
-import { decisionProblems, reviewProblems, type BodyDecision, type Effectivity, type ReleaseDecision, type Review, type Reviewed, type ReviewText, type State, type TestNow } from '../domain/release.ts';
+import type { FollowUpAction } from '../domain/closing.ts';
+import { sameMarkets } from '../domain/markets.ts';
+import { decisionProblems, decisionsOf, isDate, reviewProblems, type Effectivity, type MarketDecision, type ReleaseDecision, type Review, type Reviewed, type ReviewText, type State, type TestNow } from '../domain/release.ts';
 import { releaseDecisions, reviews } from '../infrastructure/schema.ts';
 import { findRecord, preloadRecords, type ChangePlans } from './change-plans.ts';
 
 export const REVIEW = 'change.review', DECISION = 'change.release_decision';
+/** `dueOn` is only for a report after the release. */
+export type MarketDecisionInput = Omit<MarketDecision, 'later'> & { dueOn: string };
 export type ReviewInput = ReviewText & { notes: { recordId: string; note: string }[]; /** The state the person saw. */ stateHash: string };
 type Requests = {
   /** Ids of a request and everything merged into it. */
@@ -31,7 +36,7 @@ export class ChangeReleases {
   constructor(items: ItemService, evidence: EvidenceService, policy: ApprovalPolicy, plans: ChangePlans, requests: Requests) {
     this.#items = items; this.#evidence = evidence; this.#policy = policy; this.#plans = plans; this.#requests = requests;
     this.reviews = new ControlledContent<Review>(items, { type: REVIEW, prefix: 'ER', approvalClass: 'standard', table: reviews, problems: async (r, db) => reviewProblems(r, await this.state(db, r.changeRequestId)) });
-    this.decisions = new ControlledContent<ReleaseDecision>(items, { type: DECISION, prefix: 'RD', approvalClass: 'standard', table: releaseDecisions, problems: async (d, db) => decisionProblems(d, seenHashOf(await this.state(db, d.changeRequestId)), today()) });
+    this.decisions = new ControlledContent<ReleaseDecision>(items, { type: DECISION, prefix: 'RD', approvalClass: 'standard', table: releaseDecisions, problems: async (d, db) => decisionProblems(d, seenHashOf(await this.state(db, d.changeRequestId)), today(), await this.#markets(db, d.changeRequestId)) });
   }
 
   preload(db: Db, changeRequestIds: string[]) { return preloadRecords(db, this.#items, releaseDecisions, changeRequestIds); }
@@ -80,17 +85,25 @@ export class ChangeReleases {
     const found = await this.findDecision(tx.db, changeRequestId), bodyDecision = found ? (await this.decisions.load(tx.db, (found.draft ?? found.released)!.id)).bodyDecision : null;
     await this.#save(tx, this.decisions, found, basedOn, { ...effectivity, changeRequestId, bodyDecision });
   }
-  /** CHG-5: only the Regulatory Lead or their delegate, for the plan and records they saw. */
-  async decideOnBody(tx: Tx, changeRequestId: string, input: Pick<BodyDecision, 'needed' | 'reason' | 'answer'> & { seenHash: string }, basedOn: string | null): Promise<void> {
+  async #markets(db: Db, changeRequestId: string) { return this.#plans.markets(db, await this.#plans.approved(db, changeRequestId)); }
+  /** CHG-5: only the Regulatory Lead or their delegate, for every market of the change, and for the plan and records they saw. */
+  async decideOnMarkets(tx: Tx, changeRequestId: string, input: { markets: MarketDecisionInput[]; seenHash: string }, basedOn: string | null): Promise<void> {
     const lead = await this.#policy.eligibility(tx.db, userId(tx), 'regulatory');
-    if (!lead) throw new DomainError('only the Regulatory Lead decides on the notified body', { kind: 'forbidden', rule: 'CHG-5' });
+    if (!lead) throw new DomainError('only the Regulatory Lead decides on the authorities', { kind: 'forbidden', rule: 'CHG-5' });
     await this.#requests.ensureInProgress(tx.db, changeRequestId);
     const state = await this.state(tx.db, changeRequestId);
     ensure(state.planRevisionId, 'Gate 1 has not approved the plan as it is now', 'CHG-8');
     ensure(input.seenHash === seenHashOf(state), 'the plan or a record changed after you opened this page; reload it and look again', 'CHG-5');
-    ensure(input.reason.trim(), 'a reason is required');
-    const found = await this.findDecision(tx.db, changeRequestId), before = found ? await this.decisions.load(tx.db, (found.draft ?? found.released)!.id) : { ...nothing, changeRequestId };
-    await this.#save(tx, this.decisions, found, basedOn, { ...before, bodyDecision: { needed: input.needed, reason: input.reason.trim(), answer: input.answer.trim(), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, seenHash: input.seenHash } });
+    const { markets } = await this.#markets(tx.db, changeRequestId);
+    ensure(input.markets.every((m) => m.reason.trim()), 'a reason is required');
+    ensure(sameMarkets(markets, input.markets), 'a decision is needed for exactly the markets that this change concerns; reload the page', 'CHG-5');
+    for (const m of input.markets.filter((x) => x.report === 'after')) {
+      const { authority, laterReport } = markets.find((x) => x.code === m.market)!;
+      ensure(laterReport, `${authority} must be told before the release, not after it`, 'CHG-5');
+      ensure(isDate(m.dueOn) && m.dueOn >= today(), `say until when ${authority} must be told`, 'CHG-5');
+    }
+    const found = await this.findDecision(tx.db, changeRequestId), before: ReleaseDecision = found ? await this.decisions.load(tx.db, (found.draft ?? found.released)!.id) : { ...nothing, changeRequestId, bodyDecision: null };
+    await this.#save(tx, this.decisions, found, basedOn, { ...before, bodyDecision: { markets: input.markets.map(({ market, report, reason, answer, dueOn }) => ({ market, report, reason: reason.trim(), answer: answer.trim(), later: report === 'after' ? { actionId: randomUUID(), dueOn } : null })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, seenHash: input.seenHash } });
   }
   async #save<C extends Review | ReleaseDecision>(tx: Tx, kind: ControlledContent<C>, found: Awaited<ReturnType<typeof findRecord>>, basedOn: string | null, content: C): Promise<void> {
     const shown = found && (found.draft ?? found.released)!;
@@ -105,7 +118,14 @@ export class ChangeReleases {
     if (!found?.released) return ['Gate 2 has not approved the evidence of this change (CHG-12)'];
     return reviewProblems(await this.reviews.load(db, found.released.id), await this.state(db, changeRequestId)).map((p) => `${found.item.key}: ${p}`);
   }
-  /** Whether everything is ready except the decision on the notified body. */
+  /** The reports that the Regulatory Lead must still make once the change is released. */
+  async laterReports(db: Db, changeRequestId: string): Promise<FollowUpAction[]> {
+    const released = (await this.findDecision(db, changeRequestId))?.released, b = released && (await this.decisions.load(db, released.id)).bodyDecision;
+    if (!b) return [];
+    const { markets } = await this.#markets(db, changeRequestId);
+    return decisionsOf(b).flatMap((m) => (m.later ? [{ id: m.later.actionId, text: `Tell ${markets.find((x) => x.code === m.market)?.authority ?? `the authority of ${m.market}`} about this change`, ownerId: b.userId, dueOn: m.later.dueOn }] : []));
+  }
+  /** Whether everything is ready except the decision on the authorities. */
   async waitsForLead(db: Db, changeRequestId: string): Promise<boolean> {
     const draft = (await this.findDecision(db, changeRequestId))?.draft, problems = draft ? await this.decisions.releaseProblems(db, draft.id) : [];
     return problems.length > 0 && problems.every((p) => p.includes('the Regulatory Lead'));
@@ -118,7 +138,7 @@ export class ChangeReleases {
       return { item, revision: { id: shown.id, label: revisionLabel(shown.number), status: shown.status, contentHash: shown.contentHash }, content: await kind.load(db, shown.id), problems: draft ? await kind.releaseProblems(db, draft.id) : [] };
     };
     const review = await show(this.reviews, await this.findReview(db, changeRequestId)), decision = await show(this.decisions, await this.findDecision(db, changeRequestId)), released = decision?.revision.status === 'released';
-    return { state, stateHash: stateHashOf(state), seenHash: seenHashOf(state), review, decision, released, gate2Problems: released ? [] : await this.gate2Problems(db, changeRequestId) };
+    return { state, stateHash: stateHashOf(state), seenHash: seenHashOf(state), markets: (await this.#markets(db, changeRequestId)).markets, review, decision, released, gate2Problems: released ? [] : await this.gate2Problems(db, changeRequestId) };
   }
 
   /** From when the released revision of an item applies, if a design change released it. */

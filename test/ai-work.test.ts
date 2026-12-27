@@ -27,7 +27,7 @@ const confirm = async (actor: Extract<Actor, { kind: 'user' }>, subjectId: strin
 
 beforeAll(async () => {
   w = await createWorld({ testInstallation: true }); s = new Services(w.db.app); tasks = s.agentTasks; keys = s.agentKeys; personal = s.personalData; help = s.aiHelp;
-  const product = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube' })); productItemId = product.itemId;
+  const product = await run((tx) => s.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })); productItemId = product.itemId;
   need = await run((tx) => s.design.userNeeds.create(tx, { productItemId, statement: 'It must not fall off.', source: 'Interview 3' }));
   await expect(make()).rejects.toThrow(/release the instructions/);
   const instructions = await run((tx) => tasks.createInstructions(tx, { taskType: 'draft_design_inputs', text: 'One requirement per design input.' })); instructionsItemId = instructions.itemId;
@@ -83,7 +83,7 @@ describe('AIW-3: a task contains exactly what the person chose, frozen before it
     await expect(issue(id)).rejects.toThrow(new RegExp(`${i.key} changed`));
   });
   test('records of another product, of another kind or in two revisions are refused', async () => {
-    const other = await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' })), foreign = await run((tx) => s.design.userNeeds.create(tx, { productItemId: other.itemId, statement: 'x', source: 'y' }));
+    const other = await run((tx) => s.product.products.create(tx, { name: 'Other', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })), foreign = await run((tx) => s.design.userNeeds.create(tx, { productItemId: other.itemId, statement: 'x', source: 'y' }));
     await expect(make({ readRevisionIds: [foreign.revisionId] })).rejects.toThrow(/another product/);
     const hazard = await run((tx) => s.risk.hazards.create(tx, { productItemId, name: 'Falling', description: '', applicability: 'applies', rationale: '' }));
     await expect(make({ readRevisionIds: [hazard.revisionId] })).rejects.toThrow(/not used in this kind of task/);
@@ -355,7 +355,7 @@ describe('a check of traceability', () => {
 
   beforeAll(async () => { const t = await run((tx) => tasks.createInstructions(tx, { taskType: 'check_traceability', text: 'Look at needs first.' })); await release('settings', t.revisionId); });
   beforeEach(async () => {
-    holder = await run((tx) => s.product.products.create(tx, { name: 'Second holder', description: '' }));
+    holder = await run((tx) => s.product.products.create(tx, { name: 'Second holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     wish = await run((tx) => s.design.userNeeds.create(tx, { productItemId: holder.itemId, statement: 'It opens with one hand.', source: 'Interview 4' }));
     tube = await run((tx) => s.design.inputs.create(tx, { productItemId: holder.itemId, statement: 'It holds the tube.', otherSource: '', acceptanceCriterion: '', lowerLimit: null, upperLimit: null, unit: '' }));
     stop = await run((tx) => s.risk.controls.create(tx, { productItemId: holder.itemId, description: 'A stop', type: 'design', newHazards: 'none', newHazardsAssessment: 'None' }));
@@ -464,7 +464,7 @@ describe('AIW-9: agents work only on a test installation', () => {
     const real = await createWorld({ testInstallation: false });
     try {
       const o = new Services(real.db.app), as = <T>(work: (tx: Tx) => Promise<T>) => real.uow.run(real.who.author, work), none = '00000000-0000-4000-8000-000000000000', refused = /only on a test installation/;
-      const product = await as((tx) => o.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube' }));
+      const product = await as((tx) => o.product.products.create(tx, { name: 'Example holder', description: 'Holds a tube', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
       await expect(as((tx) => o.agentTasks.create(tx, { type: 'draft_design_inputs', productItemId: product.itemId, changeRequestId: null, goal: 'Draft', notes: '', readRevisionIds: [], reviseRevisionIds: [], continuesTaskId: null, answers: [] }))).rejects.toThrow(refused);
       await expect(as((tx) => o.assignments.request(tx, { productItemId: product.itemId, objective: 'Change it', firstAssessment: 'The drawing', noPersonalData: true }))).rejects.toMatchObject({ rule: 'AIW-9' });
       // Nothing that may already be there is handed out either.

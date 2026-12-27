@@ -3,6 +3,7 @@ export { assess, confirmationProblems, factAnswers, openQuestions, unfinished, t
 export { draftKinds, type DraftKind } from './infrastructure/schema.ts';
 export * from './application/change-assessments.ts';
 export * from './application/draft-documents.ts';
+export * from './domain/markets.ts';
 export * from './domain/plan.ts';
 export * from './domain/release.ts';
 export * from './domain/closing.ts';

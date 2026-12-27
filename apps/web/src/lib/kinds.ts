@@ -1,6 +1,6 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'part number' | 'procedure' | 'with the procedure' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'markets' | 'part number' | 'procedure' | 'with the procedure' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
@@ -19,7 +19,8 @@ export const taskTypes: [value: string, text: string][] = [['draft_design_inputs
 /** How each record type is shown. The rules live in the API. */
 export const kinds: Kind[] = [
   { slug: 'products', type: 'product.product', group: 'Product', one: 'Product', many: 'Products', title: 'name', fields: [
-    { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' }] },
+    { name: 'name', label: 'Name', input: 'text', required: true }, { name: 'description', label: 'Description', input: 'long' },
+    { name: 'markets', label: 'Markets', input: 'markets', help: 'The rules of every market chosen here apply to this product and to each change of it.' }] },
   { slug: 'parts', type: 'product.part', group: 'Product', one: 'Part', many: 'Parts', title: 'partNumber', fields: [
     product, { name: 'partNumber', label: 'Part number', input: 'part number', required: true, help: 'Assign or add a number on the Part numbers page first.' }, { name: 'name', label: 'Name', input: 'text' }] },
   { slug: 'boms', type: 'product.bom', group: 'Product', one: 'BOM', many: 'BOMs', title: 'name', fields: [

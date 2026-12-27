@@ -1,10 +1,14 @@
 import { actionProblems, type FollowUpAction } from './closing.ts';
+import { authorities, FIRST_MARKET, type MarketsNow } from './markets.ts';
 
 /** One record the plan decides on, as the person saw it. */
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; /** What will change, or why it is not affected. */ note: string };
 export const firstViews = ['needed', 'not_needed', 'unclear'] as const;
-/** The Regulatory Lead's first view on telling the notified body. `planHash` shows which plan it was given for. */
-export type FirstView = { view: (typeof firstViews)[number]; reason: string; userId: string; name: string; actingForName: string | null; planHash: string };
+/** The Regulatory Lead's first view on whether the authority of one market must be told. */
+export type MarketView = { market: string; view: (typeof firstViews)[number]; reason: string };
+/** `planHash` shows which plan the views were given for. A plan from before several markets has one view and reason of its own, on the notified body. */
+export type FirstView = { views?: MarketView[]; view?: MarketView['view']; reason?: string; userId: string; name: string; actingForName: string | null; planHash: string };
+export const viewsOf = (f: FirstView): MarketView[] => f.views ?? [{ market: FIRST_MARKET, view: f.view!, reason: f.reason! }];
 /** What the plan answers: one decision at triage, and every request merged into it by then. */
 export type Basis = { decisionId: number; requests: string[] };
 /** The confirmed assessment of activities behind a plan. Its hash is part of what Gate 1 signs. */
@@ -14,7 +18,7 @@ export type Plan = PlanText & { changeRequestId: string; basis: Basis; impacts: 
 
 /** A current record next to one that will change. `because` reads like "depends on DI-012". */
 export type Neighbor = { itemId: string; key: string; because: string };
-export type Surroundings = { basis: Basis | null; neighbors: Neighbor[]; /** The revision to judge now, by item. None if it was withdrawn. */ current: Map<string, string>; /** Hash of the plan without the first view. */ planHash: string; /** The current confirmed assessment, or why there is none. Null if no procedure with rules is in force. */ assessment?: AssessmentRef | string | null };
+export type Surroundings = { basis: Basis | null; neighbors: Neighbor[]; /** The revision to judge now, by item. None if it was withdrawn. */ current: Map<string, string>; /** Hash of the plan without the first view. */ planHash: string; /** The current confirmed assessment, or why there is none. Null if no procedure with rules is in force. */ assessment?: AssessmentRef | string | null; markets: MarketsNow };
 
 export const sameBasis = (a: Basis, b: Basis | null): boolean => b !== null && a.decisionId === b.decisionId && a.requests.join() === b.requests.join();
 
@@ -35,7 +39,9 @@ export function planProblems(plan: Plan, now: Surroundings): string[] {
   problems.push(...plan.actions.flatMap(actionProblems));
   if (typeof now.assessment === 'string') problems.push(`${now.assessment} (CHG-16)`);
   else if (now.assessment && plan.assessment?.hash !== now.assessment.hash) problems.push('the plan does not contain the confirmed assessment of activities; confirm it again (CHG-16)');
-  if (!plan.firstView) problems.push('the Regulatory Lead has not given a first view on the notified body (CHG-10)');
-  else if (plan.firstView.planHash !== now.planHash) problems.push('the plan changed after the Regulatory Lead gave their first view, so they must confirm it (CHG-10)');
+  problems.push(...now.markets.problems);
+  const given = plan.firstView ? viewsOf(plan.firstView).map((v) => v.market) : [], without = now.markets.markets.filter((m) => !given.includes(m.code));
+  if (without.length) problems.push(`the Regulatory Lead has not given a first view on ${authorities(without)} (CHG-10)`);
+  else if (plan.firstView && plan.firstView.planHash !== now.planHash) problems.push('the plan changed after the Regulatory Lead gave their first view, so they must confirm it (CHG-10)');
   return problems;
 }

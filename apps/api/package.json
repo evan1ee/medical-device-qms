@@ -24,6 +24,7 @@
     "@qms/documents": "0.0.0",
     "@qms/kernel": "0.0.0",
     "@qms/product": "0.0.0",
+    "@qms/regulatory": "0.0.0",
     "@qms/risk": "0.0.0",
     "@qms/verification": "0.0.0",
     "drizzle-orm": "0.45.4",

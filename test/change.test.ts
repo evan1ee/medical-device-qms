@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ChangeRequests, decisionProblems, reviewProblems, type Answer, type Effectivity, type Path, type PlanInput, type RequestInput, type TestNow } from '@qms/change';
+import { ChangeRequests, decisionProblems, onlyFirstMarket, reviewProblems, type Answer, type Effectivity, type Path, type PlanInput, type RequestInput, type TestNow } from '@qms/change';
 import { Design, type DesignInput } from '@qms/design';
 import type { Actor, Tx } from '@qms/kernel';
 import { ProductDefinition } from '@qms/product';
@@ -8,7 +8,7 @@ import { createWorld, type World } from './support.ts';
 let w: World, changes: ChangeRequests, design: Design, questionsRevisionId: string, productItemId: string;
 beforeAll(async () => {
   w = await createWorld(); changes = new ChangeRequests(w.items, w.trace, w.packages, w.approvers, w.evidence); design = new Design(w.items, w.trace);
-  const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '' })); productItemId = p.itemId;
+  const p = await run((tx) => new ProductDefinition(w.items).products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })); productItemId = p.itemId;
   await w.releaseAll(await w.pack([p.revisionId]));
 });
 afterAll(() => w?.db.close());
@@ -29,7 +29,7 @@ const savePlan = async (request: string, impacts: Decided[], over: { goal?: stri
   for (const { itemId, changes: c, note = 'judged', revisionId } of impacts) filled.push({ itemId, changes: c, note, revisionId: revisionId ?? (await current(itemId)) });
   await run((tx) => changes.plans.edit(tx, p.revision.id, { goal: 'Wider clip', risk: 'None', tests: 'Repeat the holding test', actions: p.content.actions, ...over, impacts: filled }, p.revision.contentHash));
 };
-const firstView = async (request: string, actor: Actor = w.who.reg) => { const p = await planOf(request); await run((tx) => changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'Same intended use' }, p.revision.contentHash), actor); };
+const firstView = async (request: string, actor: Actor = w.who.reg) => { const p = await planOf(request); await run((tx) => changes.plans.giveFirstView(tx, p.revision.id, [{ market: 'EU', view: 'not_needed', reason: 'Same intended use' }], p.revision.contentHash), actor); };
 const signAll = async (id: string) => { for (const f of (await w.view(id)).requiredApprovals) await w.sign(id, f === 'quality' ? w.who.qual : w.who.eng, f); };
 /** Plans a change of these records, with everything next to them unaffected, and takes it through Gate 1. */
 const passGate1 = async (request: string, ...itemIds: string[]) => {
@@ -51,7 +51,7 @@ const review = async (request: string, notes: Record<string, string> = {}, over:
 };
 const none: Effectivity = { start: { from: 'release', value: '' }, stock: { effect: 'none', note: 'No stock' }, inWork: { effect: 'none', note: 'None' }, inField: { effect: 'none', note: 'Same function' } };
 const effectivity = async (request: string, over: Partial<Effectivity> = {}) => { const v = await release(request); await run((tx) => changes.releases.saveEffectivity(tx, request, { ...none, ...over }, v.decision?.revision.contentHash ?? null)); };
-const decideBody = async (request: string, over: { needed?: boolean; answer?: string } = {}, actor: Actor = w.who.reg) => { const v = await release(request); await run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'Same intended use', answer: '', ...over, seenHash: v.seenHash }, v.decision?.revision.contentHash ?? null), actor); };
+const decideBody = async (request: string, over: { report?: 'none' | 'before' | 'after'; answer?: string } = {}, actor: Actor = w.who.reg) => { const v = await release(request); await run((tx) => changes.releases.decideOnMarkets(tx, request, { markets: [{ market: 'EU', report: 'none', reason: 'Same intended use', answer: '', dueOn: '', ...over }], seenHash: v.seenHash }, v.decision?.revision.contentHash ?? null), actor); };
 /** Everything a change needs after its drafts are finished, up to an open release package. */
 const readyToRelease = async (request: string) => {
   await review(request);
@@ -259,7 +259,7 @@ describe('Change Plan and Gate 1', () => {
     expect(await progress()).toBe('first_view');
     await firstView(request);
     expect(await progress()).toBe('in_work');
-    expect(await planOf(request)).toMatchObject({ problems: [], firstViewCurrent: true, content: { firstView: { view: 'not_needed', name: 'Full reg', actingForName: null } } });
+    expect(await planOf(request)).toMatchObject({ problems: [], firstViewCurrent: true, content: { firstView: { views: [{ market: 'EU', view: 'not_needed' }], name: 'Full reg', actingForName: null } } });
     await savePlan(request, [{ itemId: d.itemId, changes: true, note: 'more' }]);
     expect(await problems(request)).toMatch(/they must confirm it \(CHG-10\)/);
     const start = new Date(Date.now() - 1000);
@@ -424,13 +424,13 @@ describe('Evidence, effectivity and release', () => {
     await expect(decideBody(request, {}, w.who.qual)).rejects.toMatchObject({ rule: 'CHG-5', kind: 'forbidden' });
     const waits = async () => (await w.uow.read((db) => changes.list(db))).find((r) => r.id === request)!.plan;
     await effectivity(request, { inField: { effect: '', note: '' } }); expect(await waits()).toBe('approved');
-    await effectivity(request); expect(await waits()).toBe('notified_body');
-    await decideBody(request, { needed: true });
+    await effectivity(request); expect(await waits()).toBe('authorities');
+    await decideBody(request, { report: 'before' });
     const id = await run((tx) => changes.openRelease(tx, request));
     await expect(w.submit(id)).rejects.toThrow(/its answer is not recorded yet \(CHG-5\)/);
     await run(async (tx) => w.packages.remove(tx, id, (await changes.releases.findDecision(tx.db, request))!.item.id));
-    await expect(w.submit(id)).rejects.toThrow(/effectivity and the notified body is missing \(CHG-5\)/);
-    await decideBody(request, { needed: true, answer: 'Agreed, letter 7' }); await effectivity(request, { start: { from: 'lot', value: 'L-100' } });
+    await expect(w.submit(id)).rejects.toThrow(/effectivity and the authorities is missing \(CHG-5\)/);
+    await decideBody(request, { report: 'before', answer: 'Agreed, letter 7' }); await effectivity(request, { start: { from: 'lot', value: 'L-100' } });
     await run(async (tx) => w.packages.addDraft(tx, id, (await changes.releases.findDecision(tx.db, request))!.draft!.id)); await w.releaseAll(id);
     expect(await w.uow.read((db) => changes.releases.effectivityOf(db, d.itemId))).toMatchObject({ changeRequestId: request, start: { from: 'lot', value: 'L-100' } });
   });
@@ -444,7 +444,7 @@ describe('Evidence, effectivity and release', () => {
     expect(check(test({ recordId: 'new' }))).toMatch(/must be reviewed again/);
   });
   test('CHG-5: the start of a change is stated and possible', () => {
-    const at = (from: Effectivity['start']['from'], value = '') => decisionProblems({ ...none, start: { from, value }, changeRequestId: 'x', bodyDecision: { needed: false, reason: 'x', answer: '', userId: 'x', name: 'x', actingForName: null, seenHash: 'h' } }, 'h', '2026-06-15').join();
+    const at = (from: Effectivity['start']['from'], value = '') => decisionProblems({ ...none, start: { from, value }, changeRequestId: 'x', bodyDecision: { needed: false, reason: 'x', answer: '', userId: 'x', name: 'x', actingForName: null, seenHash: 'h' } }, 'h', '2026-06-15', onlyFirstMarket).join();
     expect([at('release'), at('date', '2026-06-15'), at('lot', 'L-1'), at('condition', 'After training')]).toEqual(['', '', '', '']);
     expect(at('')).toMatch(/from when/); expect(at('lot', ' ')).toMatch(/lot from which/); expect(at('date', '2026-02-31')).toMatch(/not a valid date/); expect(at('date', 'soon')).toMatch(/not a valid date/); expect(at('date', '2026-06-14')).toMatch(/in the past/);
   });
@@ -452,7 +452,7 @@ describe('Evidence, effectivity and release', () => {
     const d = await w.released(), request = await accepted('minor'), next = await draftFor(request, d.itemId); await passGate1(request, d.itemId);
     const { stateHash, seenHash } = await release(request); await w.write(next, 'edited meanwhile');
     await expect(run((tx) => changes.releases.saveReview(tx, request, { results: 'x', controls: 'x', residualRisk: 'x', notes: [], stateHash }, null))).rejects.toMatchObject({ rule: 'CHG-12' });
-    await expect(run((tx) => changes.releases.decideOnBody(tx, request, { needed: false, reason: 'x', answer: '', seenHash }, null), w.who.reg)).rejects.toMatchObject({ rule: 'CHG-5' });
+    await expect(run((tx) => changes.releases.decideOnMarkets(tx, request, { markets: [{ market: 'EU', report: 'none', reason: 'x', answer: '', dueOn: '' }], seenHash }, null), w.who.reg)).rejects.toMatchObject({ rule: 'CHG-5' });
   });
 });
 

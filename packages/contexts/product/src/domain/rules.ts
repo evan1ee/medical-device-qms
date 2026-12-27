@@ -1,4 +1,6 @@
-export type Product = { name: string; description: string };
+import { marketProblems, type ProductMarket } from './markets.ts';
+
+export type Product = { name: string; description: string; /** Left out if there is none, so that products from before keep their hash. */ markets?: ProductMarket[] | null };
 export type Part = { productItemId: string; partNumber: string; name: string };
 
 /** The number starts with the code of its type, then a counter: 10-00001 is the first part. */
@@ -9,7 +11,7 @@ export const partNumber = (type: NumberType, counter: number): string => `${numb
 /** The day of production, then a counter for that day: 20261224-001 is the first batch of 24 December 2026. */
 export const batchNumber = (producedOn: string, counter: number): string => `${producedOn.replaceAll('-', '')}-${String(counter).padStart(3, '0')}`;
 
-export const productProblems = (p: Product): string[] => (p.name.trim() ? [] : ['the name is missing']);
+export const productProblems = (p: Product): string[] => [...(p.name.trim() ? [] : ['the name is missing']), ...marketProblems(p.markets)];
 export const partProblems = (p: Part): string[] => [
   ...(p.partNumber.trim() ? [] : ['the part number is missing']),
   ...(p.name.trim() ? [] : ['the name is missing']),

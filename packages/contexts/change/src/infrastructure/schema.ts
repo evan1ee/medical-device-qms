@@ -154,7 +154,7 @@ export const reviews = change.table('reviews', {
   tests: jsonb().$type<ReviewedTest[]>().notNull(),
 }, (t) => [index('reviews_change_request').on(t.changeRequestId)]);
 
-/** Effectivity and the final decision on the notified body, released together with the change. */
+/** Effectivity and the final decision on the authorities, released together with the change. */
 export const releaseDecisions = change.table('release_decisions', {
   revisionId: uuid('revision_id').primaryKey(),
   changeRequestId: uuid('change_request_id').notNull().references(() => changeRequests.id),

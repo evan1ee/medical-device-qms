@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, OldRating, Outline, Plan, ReleaseDecision, RosterEntry, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
+import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, MarketProfile, OldRating, Outline, Plan, ProductMarket, ReleaseDecision, RosterEntry, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
 import { factRows, RiskBadge, StatusBadge } from './status.tsx';
 import { DecisionContent, ReviewContent } from './change-release.tsx';
@@ -52,6 +52,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     if (f.input === 'check') return value ? 'Yes' : 'No';
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (f.input === 'bom lines') return ((value ?? []) as BomLine[]).map((l) => `${l.quantity} ${l.unit} ${names.parts.find((p) => p.value === l.partItemId)?.text ?? l.partItemId}${l.note && ` (${l.note})`}`.replace(/  +/g, ' ')).join('\n') || <em>empty</em>;
+    if (f.input === 'markets') return ((value ?? []) as ProductMarket[]).map((m) => marketText(names.markets, m)).join('\n') || <em>none chosen</em>;
     if (type === 'risk.evaluation' && f.name === 'result' && value) return <RiskBadge verdict={results[String(value)] ?? String(value)} />;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
@@ -101,6 +102,7 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     if (f.input === 'procedure') return <ProcedureEditor key={f.name} stored={content as unknown as Procedure} kinds={names.recordKinds} />;
     if (f.input === 'with the procedure') return null;
     if (f.input === 'bom lines') return <BomLines key={f.name} lines={(stored ?? []) as BomLine[]} parts={names.parts} />;
+    if (f.input === 'markets') return <MarketFields key={f.name} help={f.help} chosen={(stored ?? []) as ProductMarket[]} markets={names.markets} />;
     if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} tables={names.tables} />;
     if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;
@@ -130,6 +132,20 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     } else control = <input {...common} defaultValue={String(stored ?? '')} inputMode={f.input === 'number' ? 'decimal' : f.input === 'count' ? 'numeric' : undefined} />;
     return <div key={f.name} className="field"><label htmlFor={f.name}>{f.label}{f.required && ' *'}</label>{control}{f.help && <small id={help}>{f.help}</small>}</div>;
   });
+}
+export const marketText = (all: MarketProfile[], { market, deviceClass, route }: ProductMarket) => { const m = all.find((x) => x.code === market); return `${m?.name ?? market}: ${m?.paths.find((p) => p.deviceClass === deviceClass && p.route === route)?.name ?? 'class and route not decided'}`; };
+/** One choice for each market, so nobody can combine a class with a route that the law does not open for it. */
+function MarketFields({ chosen, markets, help }: { chosen: ProductMarket[]; markets: MarketProfile[]; help: string | undefined }) {
+  return (
+    <fieldset>
+      <legend>Markets</legend>
+      {markets.map((m) => { const c = chosen.find((x) => x.market === m.code); return (
+        <div key={m.code} className="field"><label htmlFor={`market-${m.code}`}>{m.name}</label><select id={`market-${m.code}`} name="marketPath" defaultValue={c ? `${c.market}|${c.deviceClass}|${c.route}` : ''}>
+          <option value="">Not for this market</option><option value={`${m.code}||`}>For this market, class and route not decided</option>{m.paths.map((p) => <option key={p.name} value={`${m.code}|${p.deviceClass}|${p.route}`}>{p.name}</option>)}
+        </select><small>{m.law}</small></div>); })}
+      {help && <small>{help}</small>}
+    </fieldset>
+  );
 }
 /** The value is text, so 0.1 stays 0.1. */
 function BomLines({ lines, parts }: { lines: BomLine[]; parts: { value: string; text: string }[] }) {

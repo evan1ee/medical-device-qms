@@ -14,7 +14,7 @@ const problems = (revisionId: string, kind: 'lines' | 'plans' | 'hazards') => w.
 
 /** A product with its own plan, hazard, FMEA and control. */
 async function setup(releasePlan = true) {
-  const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' }));
+  const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
   const plan = await run((tx) => risk.createPlan(tx, examplePlan(p.itemId)));
   if (releasePlan) await w.releaseAll(await w.pack([p.revisionId, plan.revisionId]));
   const hazard = await run((tx) => risk.hazards.create(tx, { productItemId: p.itemId, name: 'Falling device', description: '', applicability: 'applies', rationale: '' }));

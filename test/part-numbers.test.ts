@@ -5,7 +5,7 @@ import { createWorld, type World } from './support.ts';
 let w: World, product: ProductDefinition, holder: string, other: string;
 beforeAll(async () => {
   w = await createWorld(); product = new ProductDefinition(w.items);
-  const make = (name: string) => w.uow.run(w.who.author, (tx) => product.products.create(tx, { name, description: '' }));
+  const make = (name: string) => w.uow.run(w.who.author, (tx) => product.products.create(tx, { name, description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
   holder = (await make('Example holder')).itemId; other = (await make('Example rail')).itemId;
 });
 afterAll(() => w?.db.close());

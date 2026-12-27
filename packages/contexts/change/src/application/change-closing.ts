@@ -9,6 +9,8 @@ type Requests = {
   accepted: (db: Db, id: string) => Promise<string>;
   together: (db: Db, id: string) => Promise<string[]>;
   isReleased: (db: Db, id: string) => Promise<boolean>;
+  /** What the authorities must be told after the release (CHG-5). */
+  laterReports: (db: Db, id: string) => Promise<FollowUpAction[]>;
 };
 
 /** Follow-up actions and the closing of a change (CHG-13, ADR-023). */
@@ -25,9 +27,9 @@ export class ChangeClosing {
   #added(db: Db, ids: string[]) { return rowsBy(db, 'added actions', ids, (of) => db.select().from(addedActions).where(inArray(addedActions.changeRequestId, of)).orderBy(addedActions.addedAt), (a) => a.changeRequestId); }
   #closures(db: Db, ids: string[]) { return rowsBy(db, 'closure', ids, (of) => db.select().from(closures).where(inArray(closures.changeRequestId, of)), (c) => c.changeRequestId); }
 
-  /** The actions of the plan that Gate 1 approved, and every one added outside it, also to a request merged into this one. */
+  /** The actions of the plan that Gate 1 approved, the reports to authorities, and every action added outside them, also to a request merged into this one. */
   async actions(db: Db, id: string): Promise<ActionState[]> {
-    const planned = (await this.#plans.approved(db, id))?.actions ?? [], added = [...(await this.#added(db, await this.#requests.together(db, id))).values()].flat().sort((a, b) => a.addedAt.getTime() - b.addedAt.getTime());
+    const planned = [...((await this.#plans.approved(db, id))?.actions ?? []), ...(await this.#requests.laterReports(db, id))], added = [...(await this.#added(db, await this.#requests.together(db, id))).values()].flat().sort((a, b) => a.addedAt.getTime() - b.addedAt.getTime());
     const all = [...planned.map((a) => ({ ...a, planned: true })), ...added.map(({ id, text, ownerId, dueOn }) => ({ id, text, ownerId, dueOn, planned: false }))];
     const finished = [...(await rowsBy(db, 'finished actions', all.map((a) => a.id), (of) => db.select().from(finishedActions).where(inArray(finishedActions.actionId, of)), (f) => f.actionId)).values()].flat();
     return all.map((a) => { const f = finished.find((x) => x.actionId === a.id); return { ...a, finished: f ? { outcome: f.outcome, byName: f.finishedByName, at: f.finishedAt } : null }; });

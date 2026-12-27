@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { Effectivity, OldPart, ReleaseDecision, EvidenceReview } from '../lib/types.ts';
+import { get } from '../lib/api.ts';
+import { decisionsOf, type Effectivity, type EvidenceReview, type Market, type MarketDecision, type OldPart, type ReleaseDecision } from '../lib/types.ts';
+import { marketTitle, personText } from './change-plan.tsx';
 
 export const reviewTexts = [['results', 'Why the evidence is enough', 'Say so too if no test was needed.'], ['controls', 'Do the risk controls still work?', ''], ['residualRisk', 'Is the residual risk acceptable?', '']] as const;
 export const startNames: Record<string, string> = { release: 'With the release', date: 'From a date', lot: 'From a lot', condition: 'From a condition' };
@@ -8,7 +10,9 @@ export const oldPartNames = [['stock', 'Parts in stock'], ['inWork', 'Work in pr
 export const effectNames: Record<string, string> = { none: 'None affected', affected: 'Affected' };
 const startText = ({ from, value }: Effectivity['start']) => (from === 'release' ? startNames.release! : from ? `${startNames[from]!}: ${value}` : '');
 const partText = (p: OldPart) => (p.effect ? `${effectNames[p.effect]}. ${p.note}` : p.note);
-const bodyText = (d: ReleaseDecision['bodyDecision']) => (d ? `${d.needed ? 'The notified body must be told' : 'The notified body need not be told'}. ${d.reason}${d.answer ? `\nIts answer: ${d.answer}` : ''}\n${d.name}${d.actingForName ? ` for ${d.actingForName}` : ''}` : '');
+export const reportNames: Record<MarketDecision['report'], string> = { none: 'Need not be told', before: 'Must be told before the release', after: 'Must be told after the release' };
+export const decisionText = (m: MarketDecision) => `${reportNames[m.report]}${m.later ? `, by ${m.later.dueOn}` : ''}. ${m.reason}${m.answer ? `\nIts answer: ${m.answer}` : ''}`;
+const marketRows = (d: ReleaseDecision | undefined) => new Map(d?.bodyDecision ? decisionsOf(d.bodyDecision).map((m) => [m.market, `${decisionText(m)}\n${personText(d.bodyDecision!)}`]) : []);
 
 function Row({ title, now, before }: { title: string; now: string; before: string | undefined }) {
   const changed = before !== undefined && before !== now;
@@ -26,6 +30,7 @@ export function ReviewContent({ review: r, previous }: { review: EvidenceReview;
   );
 }
 export const EffectivityRows = ({ of: e, previous }: { of: Effectivity; previous?: Effectivity | undefined }) => <><Row title="Applies" now={startText(e.start)} before={previous && startText(previous.start)} />{oldPartNames.map(([name, title]) => <Row key={name} title={title} now={partText(e[name])} before={previous && partText(previous[name])} />)}</>;
-export function DecisionContent({ decision: d, previous }: { decision: ReleaseDecision; previous?: ReleaseDecision | undefined }) {
-  return <dl><EffectivityRows of={d} previous={previous} /><Row title="Notified body" now={bodyText(d.bodyDecision)} before={previous && bodyText(previous.bodyDecision)} /></dl>;
+export async function DecisionContent({ decision: d, previous }: { decision: ReleaseDecision; previous?: ReleaseDecision | undefined }) {
+  const markets = await get<Market[]>('markets'), now = marketRows(d), before = marketRows(previous), codes = [...new Set([...now.keys(), ...before.keys()])];
+  return <dl><EffectivityRows of={d} previous={previous} />{codes.length ? codes.map((c) => <Row key={c} title={marketTitle(markets, c)} now={now.get(c) ?? ''} before={previous && (before.get(c) ?? '')} />) : <Row title="Authorities" now="" before={undefined} />}</dl>;
 }

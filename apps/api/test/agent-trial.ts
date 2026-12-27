@@ -24,7 +24,7 @@ export async function agentTrial(s: Services, owner: pg.Pool) {
   await run((tx) => s.packages.sign(tx, { packageId, manifestHash, meaning: 'approved', approvalFunction: 'quality', confirmation }), quinn);
   await run((tx) => s.packages.release(tx, packageId), quinn);
 
-  const { itemId: productItemId } = await run((tx) => s.product.products.create(tx, { name: 'Example tube holder', description: 'Holds an infusion tube at a bed rail' }));
+  const { itemId: productItemId } = await run((tx) => s.product.products.create(tx, { name: 'Example tube holder', description: 'Holds an infusion tube at a bed rail', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
   const need = await run((tx) => s.design.userNeeds.create(tx, { productItemId, statement: 'The tube must not slip out while the patient moves.', source: 'Interview 3' }));
   const draft = await run((tx) => s.design.inputs.create(tx, { productItemId, statement: 'The clamp holds the tube.', otherSource: '', acceptanceCriterion: '', lowerLimit: null, upperLimit: null, unit: '' }));
   const issue = async (id: string) => {
@@ -49,7 +49,7 @@ export async function agentTrial(s: Services, owner: pg.Pool) {
   };
   /** An invented product of its own: one need without an input, one input that contradicts its need, one confirmed pair, and a record that is left out. */
   const issuedCheck = async (notes = '') => {
-    const { itemId: product } = await run((tx) => s.product.products.create(tx, { name: 'Example cup holder', description: 'Holds a cup at a bed' }));
+    const { itemId: product } = await run((tx) => s.product.products.create(tx, { name: 'Example cup holder', description: 'Holds a cup at a bed', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const need = (statement: string) => run((tx) => s.design.userNeeds.create(tx, { productItemId: product, statement, source: 'Interview 7' })), add = (statement: string, acceptanceCriterion: string) => run((tx) => s.design.inputs.create(tx, { productItemId: product, statement, otherSource: '', acceptanceCriterion, lowerLimit: null, upperLimit: null, unit: '' }));
     const link = (from: { revisionId: string }, to: { revisionId: string }, rationale: string) => run((tx) => s.trace.link(tx, { type: 'derived_from', dependentRevisionId: from.revisionId, upstreamRevisionId: to.revisionId, rationale }));
     const uncovered = await need('The holder can be cleaned without tools.'), oneHand = await need('A patient can take out the cup with one hand.'), wide = await need('It takes the usual cups of the ward.');
