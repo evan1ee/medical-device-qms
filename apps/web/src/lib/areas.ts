@@ -21,7 +21,7 @@ export function areas(me: Me): Area[] {
     area('Documents', 'file', [...ofGroup('Documents'), { href: '/evidence', name: 'Stored files' }], newOf('Documents')),
     area('Markets', 'globe', [{ href: '/markets', name: 'Market readiness' }, { href: '/records/market-requirements', name: 'Market requirements', lists: kinds.find((k) => k.slug === 'market-requirements')! }], []),
     area('AI', 'ai', [{ href: '/assignments', name: 'Assignments' }, { href: '/ai-tasks', name: 'AI tasks' }, ...ofGroup('AI')], [...agents, ...newOf('AI')]),
-    area('Admin', 'sliders', [...ofGroup('Change'), { href: '/imports', name: 'Import' }, { href: '/approvers', name: 'Approvers' }, ...(me.systemAdministrator ? [{ href: '/accounts', name: 'Accounts' }] : [])], newOf('Change')),
+    area('Admin', 'sliders', [...ofGroup('Change'), { href: '/imports', name: 'Import' }, { href: '/approvers', name: 'Approvers' }, ...(me.givesAppKeys || me.approvalFunctions.includes('quality') ? [{ href: '/people', name: 'People' }] : []), ...(me.systemAdministrator ? [{ href: '/accounts', name: 'Accounts' }] : [])], newOf('Change')),
   ];
 }
 

@@ -21,7 +21,7 @@ beforeAll(async () => {
   s = new Services(db.app, { put: async (k, b) => { stored.set(k, b); }, get: async (k) => stored.get(k)! }, scanner);
   excel = new ExcelImport(s);
   const user = (username: string, ...functions: ('engineering' | 'risk' | 'quality' | 'regulatory')[]) => ({ username, fullName: `Full ${username}`, temporaryPassword: password, systemAdministrator: username === 'ada', functions: functions.map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) });
-  await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [user('ada'), user('eva', 'engineering', 'risk'), user('quinn', 'quality', 'regulatory'), user('ben')] });
+  await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [user('ada'), user('eva', 'engineering', 'risk'), user('quinn', 'quality', 'regulatory'), user('ben')] });
   who = Object.fromEntries((await db.owner.query<{ id: string; username: string; full_name: string }>('select id, username, full_name from access.users')).rows.map((r) => [r.username, { kind: 'user', id: r.id, name: r.full_name }])) as typeof who;
   app = await createApp(s, false);
   await app.listen(0, '127.0.0.1');

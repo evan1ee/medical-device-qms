@@ -33,8 +33,8 @@ export type PackageSummary = { id: string; number: number; kind: string; path: s
 export type Entry = { action: 'release' | 'withdraw'; reason: string | null; itemId: string; key: string; type: string; revisionId: string; label: string; content: Content; facts: Fact[]; previous: { label: string; content: Content } | null; links: Link[]; evidence: EvidenceLink[]; source: Source | null };
 export type Signature = { id: string; signerName: string; actingForName: string | null; meaning: string; approvalFunction: string | null; signedAt: string; counts: boolean };
 export type PackageView = PackageSummary & { round: number; manifestHash: string; entries: Entry[]; authors: string[]; requiredApprovals: string[]; signatures: Signature[]; problems: string[] };
-export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean; testInstallation: boolean; systemAdministrator: boolean; malwareScanning: boolean; company: string | null; version: string };
-export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; functions: { approvalFunction: string; capacity: string }[] };
+export type Me = { id: string; name: string; approvalFunctions: string[]; regulatoryLead: boolean; /** In the approver list for Quality and no IT Admin. */ givesAppKeys: boolean; testInstallation: boolean; systemAdministrator: boolean; malwareScanning: boolean; company: string | null; version: string };
+export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; pausedUntil: string | null; appSet: boolean; functions: { approvalFunction: string; capacity: string }[] };
 export type AccountStep = { id: string; at: string; actorName: string; action: string; reason: string | null };
 export type Person = { id: string; name: string; active: boolean };
 
@@ -176,7 +176,12 @@ export type Assessment = {
 export type DraftPdf = { id: string; kind: string; number: number; sha256: string; madeByName: string; madeAt: string };
 export type RosterEntry = { userId: string; approvalFunction: 'engineering' | 'quality' | 'risk' | 'regulatory'; capacity: 'approver' | 'delegate' };
 export type Delegation = { id: string; approvalFunction: RosterEntry['approvalFunction']; fromUserId: string; fromName: string; toUserId: string; toName: string; startsAt: string; endsAt: string; reason: string; revokedAt: string | null };
-export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
+/** What Quality sees of all accounts: who has an app for sign-in codes, and the yearly check. */
+export type People = {
+  givesKeys: boolean; mayCheck: boolean; appNeeded: boolean; hash: string; due: boolean; lastCheck: { at: string; by: string; note: string; unchanged: boolean } | null;
+  accounts: { id: string; username: string; name: string; active: boolean; systemAdministrator: boolean; app: 'set' | 'key given' | 'none'; functions: { approvalFunction: string; capacity: string }[] }[];
+};
+export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
 
 export type NumberType = 'part' | 'assembly' | 'tool' | 'packaging';
 export const numberTypeNames: Record<NumberType, string> = { part: 'Part', assembly: 'Assembly', tool: 'Tool', packaging: 'Packaging' };

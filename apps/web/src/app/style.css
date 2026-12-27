@@ -265,6 +265,7 @@ ins.line::before { content: 'Added'; font-size: .75rem; color: var(--status-succ
 .hash { overflow-wrap: anywhere; min-width: 16rem; display: block; font-family: ui-monospace, monospace; }
 .narrow .card { padding: 1.5rem; box-shadow: var(--shadow-sm); }
 .narrow form button { width: 100%; }
+.scan { display: block; width: min(100%, 15rem); margin: 0 auto 1rem; border-radius: var(--radius); }
 
 /* Fingers need larger targets. Text of 16px in a field also stops phones from zooming into it. */
 @media (pointer: coarse) {

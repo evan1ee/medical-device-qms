@@ -58,10 +58,4 @@ To choose between the two ways of getting Claude, checked on 2026-12-23:
 
 ## Retention
 
-**OPEN (OD-6).** Nothing is deleted until this is decided. Suggested starting point, not a decision:
-
-| Material | Suggestion |
-|---|---|
-| Accepted suggestions, context and decisions | Same as the released record |
-| Rejected suggestions in a released change | Decision and reason with the record; full text for a defined shorter period |
-| Abandoned tasks | Short period, then deletion with a log entry |
+**OPEN (OD-6).** Nothing is deleted until this is decided. The [retention proposal](retention-proposal.md) covers accepted suggestions. How long rejected suggestions and abandoned tasks are kept is decided with OD-7; a shorter period for their full text was suggested, with the decision and reason staying in the record.

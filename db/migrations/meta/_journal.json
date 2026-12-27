@@ -400,6 +400,20 @@
       "when": 1798334825535,
       "tag": "0056_regulatory_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798348121086,
+      "tag": "0057_sign_in_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798348144606,
+      "tag": "0058_sign_in_codes_rules",
+      "breakpoints": true
     }
   ]
 }

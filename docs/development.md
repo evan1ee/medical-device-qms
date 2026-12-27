@@ -22,7 +22,7 @@ To show the system with invented data, use the [demo](demo.md).
    ```
 
 3. Create three login accounts, one each in the roles `qms_app`, `qms_sealer` and `qms_backup`. The application never uses the owner's account.
-4. Enter the first users and approvers, and set `testInstallation` to `true` or `false`. This works only once, and a test installation can never become the official one. The program prints temporary passwords, which each person must change.
+4. Enter the first users and approvers, and set `testInstallation` to `true` or `false`. This works only once, and a test installation can never become the official one. The program prints temporary passwords, which each person must change. For an official installation it also prints a key for each person's app, so at least one person for Quality must not be an IT Admin.
 
    ```bash
    DATABASE_URL=postgres://app@localhost/qms npm run db:setup -- setup.json
@@ -39,19 +39,25 @@ To show the system with invented data, use the [demo](demo.md).
 
 6. Set up the [malware scanner](#malware-scanner), or decide to run [without it](#running-without-malware-scanning). If neither is done, no file is accepted. Tell the API where it is with `CLAMAV_HOST` and, if it is not 3310, `CLAMAV_PORT`.
 7. Install Chrome on the API's server; it makes the PDFs. Set `CHROME_PATH` to its program if the API does not find it. Run the API as a normal user, not as root. Set `CHROME_SANDBOX=off` only where Chrome's sandbox cannot run, such as in some containers, because it is an extra protection.
-8. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
+8. Make the key that protects the secrets of the apps for sign-in codes, and give it to the API as `APP_CODE_KEY`. Without it nobody can set up an app, and nobody can sign in to an official installation. Keep a copy, but not beside the backups.
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+9. Start the API. Its description is at `http://127.0.0.1:3001/docs`.
 
    ```bash
    DATABASE_URL=postgres://app@localhost/qms node apps/api/dist/main.js
    ```
 
-9. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
+10. Start the screens at `http://localhost:3000`. Set `API_URL` if the API runs elsewhere. Production needs HTTPS, because the sign-in cookie is sent only over a secure connection.
 
-   ```bash
-   npm start -w @qms/web
-   ```
+    ```bash
+    npm start -w @qms/web
+    ```
 
-An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. Approvers and delegations are on the **Approvers** page. A change of approver needs an accepted Change Request on the settings path.
+An IT Admin, called `systemAdministrator` in the setup file and the API, manages accounts on the **Accounts** page. Set up at least two, because they cannot reset their own password. People for Quality give keys for the app on the **People** page. Approvers and delegations are on the **Approvers** page. A change of approver needs an accepted Change Request on the settings path.
 
 Example `setup.json`, with invented people:
 

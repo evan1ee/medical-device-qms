@@ -25,6 +25,9 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **SIG-4** | The [IND and DEL rules](domain/roles-and-permissions.md) are checked at signing and again at release. |
 | **ACC-1** | Only an active IT Admin manages accounts, and never their own. The one exception is a command on the server that unlocks one IT Admin when all of them are locked out. |
 | **ACC-2** | One person has one account for good. It is never deleted; someone who returns gets the old one back. |
+| **ACC-3** | On an installation for official records, nobody signs in without a code from their own app. Each code works once. |
+| **ACC-4** | Only someone in the approver list for Quality who is not an IT Admin gives the key for setting up an app, and never for their own account. The exceptions are the first setup, and a command on the server for someone from Quality when nobody else from Quality has a working app. |
+| **ACC-5** | Five wrong attempts to prove who one is pause the account for 15 minutes. Fifty in a row lock it until its password is reset. |
 
 ## Traceability
 

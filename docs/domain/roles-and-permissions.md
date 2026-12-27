@@ -74,6 +74,8 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Confirm a change made after a design review | A participant who wrote none of the reviewed records |
 | Return tests sent for approval, with a reason | Whoever sent them or any approver |
 | Create, deactivate and reactivate accounts, and reset passwords | An IT Admin, but not for their own account |
+| Give the key for setting up the app that makes sign-in codes | Anyone in the approver list for Quality who is not an IT Admin, but not for their own account ([ADR-035](../adr/ADR-035-sign-in-with-an-app-code.md)) |
+| Confirm once a year who has an account and with which rights | A Quality approver or their delegate |
 | Prepare drafts and packages | Any signed-in user, until OD-4 settles the roles below |
 | Assign, add, correct, withdraw and reinstate part numbers | Any signed-in user, until OD-4 settles the roles below |
 | Assign, correct, withdraw and reinstate batch numbers | Any signed-in user, until OD-4 settles the roles below |

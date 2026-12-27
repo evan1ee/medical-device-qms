@@ -1,28 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { DomainError, ensure, found, type Actor, type Db, type IdentityConfirmations, type SigningIntent, type Tx, type UnitOfWork } from '@qms/kernel';
 import { identityConfirmations, sessions, users } from '../infrastructure/schema.ts';
+import { isCommonPassword } from '../infrastructure/common-passwords.ts';
 import { decoyHash, hashPassword, newToken, passwordMatches, tokenHash } from '../infrastructure/secrets.ts';
+import { AppCodes, endAccess, type AppSetUp } from './app-codes.ts';
 
-/** Placeholder values for development. Production sign-in rules are open (OD-13). */
-export const signInRules = { minPasswordLength: 12, maxFailedAttempts: 5, sessionHours: 8, confirmationMinutes: 2 };
+/** Accepted by the project owner; the Quality Lead's confirmation is open (OD-13, ADR-035). */
+export const signInRules = { minPasswordLength: 12, attemptsBeforePause: 5, pauseMinutes: 15, maxFailedAttempts: 50, sessionHours: 8, confirmationMinutes: 2 };
 
 export type SignedInUser = { id: string; username: string; name: string; systemAdministrator: boolean; mustChangePassword: boolean };
-export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; createdAt: Date };
+export type Account = { id: string; username: string; name: string; systemAdministrator: boolean; active: boolean; mustChangePassword: boolean; locked: boolean; /** Until then no attempt counts or works. */ pausedUntil: Date | null; appSet: boolean; createdAt: Date };
 const system: Actor = { kind: 'system', name: 'sign-in' };
-const refused = () => new DomainError('the username or password was not accepted', { kind: 'forbidden' });
+/** The same words for everyone, so that they say nothing about an account. */
+const refused = (what = 'the username, password or code') => new DomainError(`${what} was not accepted. After ${signInRules.attemptsBeforePause} wrong attempts in a row, an account pauses for ${signInRules.pauseMinutes} minutes`, { kind: 'forbidden' });
 const publicUser = (u: typeof users.$inferSelect): SignedInUser => ({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, mustChangePassword: u.mustChangePassword });
 const actorOf = (u: { id: string; fullName: string }): Actor => ({ kind: 'user', id: u.id, name: u.fullName });
 
 /** Local accounts (ADR-011). An OIDC sign-in would replace this class behind the same operations. */
 export class Accounts implements IdentityConfirmations {
   readonly #uow: UnitOfWork;
-  constructor(uow: UnitOfWork) { this.#uow = uow; }
+  readonly #apps: AppCodes;
+  constructor(uow: UnitOfWork, apps = new AppCodes(uow)) { this.#uow = uow; this.#apps = apps; }
 
   async overview(actor: Actor): Promise<Account[]> {
     return this.#uow.read(async (db) => {
       await this.#requireAdministrator({ db, actor });
-      return (await db.select().from(users).orderBy(users.fullName)).map((u) => ({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, active: u.active, mustChangePassword: u.mustChangePassword, locked: u.failedAttempts >= signInRules.maxFailedAttempts, createdAt: u.createdAt }));
+      const result: Account[] = [];
+      for (const u of await db.select().from(users).orderBy(users.fullName)) result.push({ id: u.id, username: u.username, name: u.fullName, systemAdministrator: u.systemAdministrator, active: u.active, mustChangePassword: u.mustChangePassword, locked: u.failedAttempts >= signInRules.maxFailedAttempts, pausedUntil: u.pausedUntil && u.pausedUntil > new Date() ? u.pausedUntil : null, appSet: await this.#apps.isSet(db, u.id), createdAt: u.createdAt });
+      return result;
     });
   }
   async list() {
@@ -51,7 +57,7 @@ export class Accounts implements IdentityConfirmations {
     });
   }
 
-  /** Known gap OD-13: an administrator can use this to sign in, and therefore sign, as the user. */
+  /** Without the app of its owner, the new password opens nothing on an installation for official records (ACC-3, ACC-4). */
   async resetPassword(actor: Actor, userId: string, temporaryPassword: string, reason: string): Promise<void> {
     await this.#newPassword(actor, userId, true, temporaryPassword, reason, 'password reset by administrator');
   }
@@ -78,8 +84,8 @@ export class Accounts implements IdentityConfirmations {
     });
   }
   async #setTemporary(tx: Tx, userId: string, passwordHash: string): Promise<void> {
-    await tx.db.update(users).set({ passwordHash, active: true, mustChangePassword: true, failedAttempts: 0 }).where(eq(users.id, userId));
-    await this.#endAccess(tx, userId);
+    await tx.db.update(users).set({ passwordHash, active: true, mustChangePassword: true, failedAttempts: 0, pausedUntil: null }).where(eq(users.id, userId));
+    await endAccess(tx, userId);
   }
   async #newPassword(actor: Actor, userId: string, active: boolean, temporaryPassword: string, reason: string, action: string): Promise<void> {
     this.#checkPassword(temporaryPassword);
@@ -97,33 +103,42 @@ export class Accounts implements IdentityConfirmations {
     await this.#uow.run(actor, async (tx) => {
       await this.#toManage(tx, userId, true);
       await tx.db.update(users).set({ active: false }).where(eq(users.id, userId));
-      await this.#endAccess(tx, userId);
+      await endAccess(tx, userId);
       await tx.audit({ action: 'user deactivated', objectType: 'user', objectId: userId, reason });
     });
   }
 
-  async changePassword(username: string, current: string, next: string): Promise<void> {
+  async changePassword(username: string, current: string, next: string, code = ''): Promise<void> {
     this.#checkPassword(next);
     ensure(next !== current, 'the new password must be different');
-    const user = await this.#verify(username, current);
+    ensure(!isCommonPassword(next), 'this password is easy to guess, because many people use it or something close to it. Several unrelated words are better');
+    const user = await this.#verify(username, current, { code });
     const passwordHash = await hashPassword(next);
     await this.#uow.run(actorOf(user), async (tx) => {
       const changed = await tx.db.update(users).set({ passwordHash, mustChangePassword: false }).where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash))).returning({ id: users.id });
       if (!changed.length) throw refused();
-      await this.#endAccess(tx, user.id);
+      await endAccess(tx, user.id);
       await tx.audit({ action: 'password changed', objectType: 'user', objectId: user.id });
     });
   }
 
-  async signIn(username: string, password: string): Promise<{ token: string; user: SignedInUser }> {
-    const user = await this.#verify(username, password);
+  async signIn(username: string, password: string, code = ''): Promise<{ token: string; user: SignedInUser }> {
+    const user = await this.#verify(username, password, { code });
     if (user.mustChangePassword) throw new DomainError('change the temporary password first', { kind: 'forbidden' });
+    const ready = await this.#uow.read(async (db) => !(await this.#apps.needed(db)) || (await this.#apps.isSet(db, user.id)));
+    if (!ready) throw new DomainError('first set up the app that makes your sign-in codes. Someone in the approver list for Quality gives you the key for it', { kind: 'forbidden', rule: 'ACC-3' });
     const token = newToken();
     await this.#uow.run(actorOf(user), async (tx) => {
       await tx.db.insert(sessions).values({ tokenHash: tokenHash(token), userId: user.id, expiresAt: new Date(Date.now() + signInRules.sessionHours * 3_600_000) });
       await tx.audit({ action: 'signed in', objectType: 'user', objectId: user.id });
     });
     return { token, user: publicUser(user) };
+  }
+  /** Step 1 of setting up an app. It needs the password, which IT can reset, and the key, which only Quality gives (ACC-4). */
+  async beginApp(username: string, password: string, key: string): Promise<AppSetUp> {
+    const user = await this.#verify(username, password, { code: '' });
+    if (user.mustChangePassword) throw new DomainError('change the temporary password first', { kind: 'forbidden' });
+    return this.#apps.begin({ id: user.id, username: user.username, actor: actorOf(user) }, key);
   }
   async signOut(actor: Actor, token: string): Promise<void> {
     await this.#uow.run(actor, async (tx) => {
@@ -139,7 +154,7 @@ export class Accounts implements IdentityConfirmations {
 
   /** Re-authentication for exactly one signature. An OIDC version would return the same kind of token. */
   async confirmIdentity(sessionUser: { id: string }, credentials: { username: string; password: string }, intent: SigningIntent): Promise<string> {
-    const user = await this.#verify(credentials.username, credentials.password);
+    const user = await this.#verify(credentials.username, credentials.password); // The code was given at the sign-in (ADR-035).
     if (user.id !== sessionUser.id) throw new DomainError('sign with your own account', { kind: 'forbidden', rule: 'SIG-3' });
     if (user.mustChangePassword) throw new DomainError('a temporary password cannot be used to sign', { kind: 'forbidden', rule: 'SIG-3' });
     const token = newToken();
@@ -157,26 +172,27 @@ export class Accounts implements IdentityConfirmations {
     if (!valid) throw new DomainError('confirm your identity again for this signature', { kind: 'forbidden', rule: 'SIG-3' });
   }
 
-  async #verify(username: string, password: string): Promise<typeof users.$inferSelect> {
+  /** With `app`, a person who has set one up must also give its code. */
+  async #verify(username: string, password: string, app?: { code: string }): Promise<typeof users.$inferSelect> {
     const name = username.trim().toLowerCase();
     // Count the attempt before checking it, so that parallel guesses cannot pass the limit.
     const user = await this.#uow.run(system, async (tx) => {
-      const [u] = await tx.db.update(users).set({ failedAttempts: sql`${users.failedAttempts} + 1` })
-        .where(and(eq(users.username, name), eq(users.active, true), lt(users.failedAttempts, signInRules.maxFailedAttempts))).returning();
+      const next = sql`${users.failedAttempts} + 1`;
+      const [u] = await tx.db.update(users).set({ failedAttempts: next, pausedUntil: sql`case when (${next}) % ${signInRules.attemptsBeforePause} = 0 then now() + make_interval(mins => ${signInRules.pauseMinutes}) end` })
+        .where(and(eq(users.username, name), eq(users.active, true), lt(users.failedAttempts, signInRules.maxFailedAttempts), or(isNull(users.pausedUntil), lte(users.pausedUntil, sql`now()`)))).returning();
       return u;
     });
-    if (!(await passwordMatches(password, user?.passwordHash ?? decoyHash)) || !user) {
-      await this.#uow.run(system, (tx) => tx.audit({ action: 'sign-in refused', objectType: 'user', objectId: user?.id ?? 'unknown or locked', ...(user ? { after: { failedAttempts: user.failedAttempts } } : {}) }));
-      throw refused();
+    const right = await passwordMatches(password, user?.passwordHash ?? decoyHash);
+    const accepted = right && user && (!app || (await this.#uow.run(system, async (tx) => !(await this.#apps.isSet(tx.db, user.id)) || this.#apps.use(tx, user.id, app.code))));
+    if (!accepted) {
+      // A right password with a wrong code can mean that the password was stolen, so the trail tells the two apart.
+      await this.#uow.run(system, (tx) => tx.audit({ action: 'sign-in refused', objectType: 'user', objectId: user?.id ?? 'unknown or locked', ...(user ? { after: { failedAttempts: user.failedAttempts, wrong: right ? 'code' : 'password' } } : {}) }));
+      throw app ? refused() : refused('the username or password');
     }
-    await this.#uow.run(system, async (tx) => { await tx.db.update(users).set({ failedAttempts: 0 }).where(eq(users.id, user.id)); });
+    await this.#uow.run(system, async (tx) => { await tx.db.update(users).set({ failedAttempts: 0, pausedUntil: null }).where(eq(users.id, user.id)); });
     return user;
   }
 
-  async #endAccess(tx: Tx, userId: string) {
-    await tx.db.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
-    await tx.db.update(identityConfirmations).set({ usedAt: new Date() }).where(and(eq(identityConfirmations.userId, userId), isNull(identityConfirmations.usedAt)));
-  }
   /** ACC-1. Nobody manages their own account, so an IT Admin always remains, and a stolen session cannot set a new password. */
   async #toManage(tx: Tx, id: string, active: boolean) {
     await this.#requireAdministrator(tx);

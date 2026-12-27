@@ -38,6 +38,7 @@ export async function checkInstallation(addresses: { app: string; sealer: string
   });
   await check('Making a PDF', async () => { const pdf = await new ChromePrinter({ path: env.CHROME_PATH, sandbox: env.CHROME_SANDBOX !== 'off' }).print({ title: 'Check', body: '<h1>Check</h1>', header: '<span></span>', footer: '<span></span>' }); return ['works', Buffer.from(pdf.slice(0, 5)).toString() === '%PDF-']; });
   await check('Kind of installation', () => app(async (pool) => [(await new UnitOfWork(pool).read(isTestInstallation)) ? 'test installation, nothing is an official record' : 'for official records']));
+  await check('Key for app codes', () => app(async (pool) => { const set = Boolean(env.APP_CODE_KEY); return [set ? 'set' : 'not set, so nobody can set up an app for sign-in codes', set || (await new UnitOfWork(pool).read(isTestInstallation))]; }));
   await check('Malware scanning', () => { const s = scanning(); return s === 'off' ? ['off: files are stored unchecked and marked'] : s ? ['on'] : ['no scanner is set up, so no file is accepted', false]; });
   await check('Seal, checks and backup', () => app(async (pool) => {
     const { lastRun, overdue } = await new UnitOfWork(pool).read(lastNightlyRun), failed = lastRun?.jobs.filter((j) => !j.ok).map((j) => j.job) ?? [];

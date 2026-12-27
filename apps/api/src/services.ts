@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { Accounts, Approvers } from '@qms/access';
+import { Accounts, AppCodes, Approvers } from '@qms/access';
 import { AgentKeys, AgentTasks, AiHelp, Assignments, PersonalData } from '@qms/ai-work';
 import { ChangeRequests } from '@qms/change';
 import { Design, DesignReviews, designTables } from '@qms/design';
@@ -22,6 +22,7 @@ import { checkTraceability, draftDesignInputs, proposeChangeImpacts } from './ai
 export class Services {
   readonly uow: UnitOfWork;
   readonly accounts: Accounts;
+  readonly appCodes: AppCodes;
   readonly items = new ItemService();
   readonly trace = new TraceService(this.items);
   readonly approvers = new Approvers(this.items);
@@ -54,9 +55,10 @@ export class Services {
   readonly assignments: Assignments;
   /** Where agents connect directly. Without it only the file handoff works. */
   readonly agentAddress: URL | undefined;
-  constructor(pool: pg.Pool, store?: FileStore, scanner?: Scanning, printer?: PdfPrinter, agentAddress?: string) {
+  constructor(pool: pg.Pool, store?: FileStore, scanner?: Scanning, printer?: PdfPrinter, agentAddress?: string, appCodeKey?: Buffer) {
     this.uow = new UnitOfWork(pool);
-    this.accounts = new Accounts(this.uow);
+    this.appCodes = new AppCodes(this.uow, this.approvers, appCodeKey);
+    this.accounts = new Accounts(this.uow, this.appCodes);
     this.records = new RecordService(this.accounts);
     this.evidence = new EvidenceService(this.items, this.records, this.approvers, this.accounts);
     this.malwareScanning = scanner !== 'off';

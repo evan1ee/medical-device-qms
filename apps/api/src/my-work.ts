@@ -3,7 +3,7 @@ import { typeNames } from './audit-package/labels.ts';
 import type { Services } from './services.ts';
 
 /** One thing that the signed-in person can do now. `page` names a part of a Change Request. */
-export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
+export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
 
 const named: Record<string, string> = { engineering: 'Engineering', quality: 'Quality', risk: 'Risk' };
 const onBehalf = (actingFor: string | null) => (actingFor ? ` for ${actingFor}` : '');
@@ -31,5 +31,6 @@ export async function waitingFor(s: Services, db: Db, userId: string): Promise<W
     if (todo.length) result.push({ about: 'assignment', id: a.id, key: a.key, title: a.objective, todo: todo.join('; ') });
   }
   for (const t of await s.agentTasks.list(db)) if (t.createdBy === userId && t.status === 'proposed') result.push({ about: 'ai-task', id: t.id, key: t.key, title: t.goal, todo: `Decide on ${t.suggestions - t.decided} suggestions` });
+  if ((await s.approvers.mayRelease(db, userId)) && (await s.appCodes.checkDue(db))) result.push({ about: 'people', id: 'people', key: 'People', title: 'Who has an account, and with which rights', todo: 'Do the yearly check' });
   return result;
 }
