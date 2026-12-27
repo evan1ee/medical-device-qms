@@ -1,6 +1,6 @@
 # Demo
 
-The demo shows two things with an invented product, in about 15 minutes: an agent prepares a change under a released procedure, and people sign and release another change. It runs on one computer and only that computer can reach it.
+The demo shows three things with an invented product, in about 20 minutes: an agent prepares a change under a released procedure, people sign and release another change, and one product collects its evidence for three markets. It runs on one computer and only that computer can reach it.
 
 ## Start
 
@@ -53,10 +53,18 @@ CR-001, a thicker clip on Part B, was prepared by people up to its last signatur
 3. **Quinn** signs for Quality and presses **Release**. Before the last signature, the page says what is missing and offers no release.
 4. **Quinn** opens CR-001, presses **Make audit package** and downloads it. Unpack it and open `index.html`: it reads without this system.
 
-If the agent or the network fails, show Part 2 first. It needs neither.
+## Part 3: one product, three markets
+
+1. **Ada** opens **Markets** in the bar on the left. The tube holder is meant for the EU, the United States and China, and the page shows how far each is.
+2. She opens the file of the EU. Some requirements are answered, each with the exact revision that shows it.
+3. She goes back and presses **Start the file** for the United States. The evidence of the EU is already offered for the same topics, but she still has to decide on each.
+4. Open the Release Decision of CR-001: the Regulatory Lead answered for each authority.
+
+If the agent or the network fails, show Parts 2 and 3 first. They need neither.
 
 ## Say openly
 
+- The requirements of the markets are a proposal. Nobody has compared them with the law.
 - This is a test installation with invented data. Every page says so. Never enter real records.
 - The system is not validated yet, and the demo doesn't prove compliance with any standard.
 - Files are not scanned for malware here, and there is no backup. The overview says that no backup has run.

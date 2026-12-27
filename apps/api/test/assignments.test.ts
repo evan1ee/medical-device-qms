@@ -89,7 +89,7 @@ describe('the assessment', () => {
   const evaluate = (ids: string[], answers: Parameters<typeof s.changes.assessments.evaluate>[2] = []) => t.read((d) => s.changes.assessments.evaluate(d, ids, answers));
   test('CHG-15: the same facts give the same result, and missing information is never "not applicable"', async () => {
     const one = await evaluate([t.drawingA.itemId, t.input.itemId]), two = await evaluate([t.input.itemId, t.drawingA.itemId]); expect(two.activities).toEqual(one.activities);
-    const state = Object.fromEntries(one.activities.map((a) => [a.title, a.state])); expect(state).toMatchObject({ 'Name the affected records': 'required', 'Assess and repeat verification': 'required', 'Assess validation': 'pending', 'Assess risk': 'required', 'Decide on the notified body': 'person', 'Transfer to manufacturing': 'required', 'Check the parts that fit together': 'pending' });
+    const state = Object.fromEntries(one.activities.map((a) => [a.title, a.state])); expect(state).toMatchObject({ 'Name the affected records': 'required', 'Assess and repeat verification': 'required', 'Assess validation': 'pending', 'Assess risk': 'required', 'Decide on the authorities': 'person', 'Transfer to manufacturing': 'required', 'Check the parts that fit together': 'pending' });
     expect(one.activities.every((a) => a.justification && a.source.revision === 'A' && a.source.section)).toBe(true); expect(one.questions).toHaveLength(3); expect((await evaluate([])).activities.filter((a) => a.state === 'not_applicable')).toEqual([]);
   });
   test('CHG-15: a no from an agent waits for a person, and several parts are assessed together', async () => {
@@ -406,10 +406,10 @@ describe('controlled documents over MCP', () => {
 
 describe('full record and trace-link preparation over MCP', () => {
   test('PNR-2, RSK-2, RSK-5, RSK-6, TRC-3, AIW-1, AIW-3, AIW-7: prepares records and trace links while keeping human decisions untouched', async () => {
-    // Verify table registration order: 6 risk tables first, then 9 new tables.
+    // Verify table registration order: 6 risk tables first, then the tables of the other areas and of each market.
     const tables = s.documents.tables().map((x) => x.id);
     expect(tables.slice(0, 6)).toEqual(['risk.criteria', 'risk.hazards', 'risk.lines', 'risk.controls', 'risk.conclusions', 'risk.evaluation']);
-    expect(tables.slice(6)).toEqual(['product.parts', 'product.boms', 'design.user_needs', 'design.inputs', 'design.outputs', 'design.transfers', 'verification.protocols', 'verification.tests', 'trace.matrix']);
+    expect(tables.slice(6)).toEqual(['product.parts', 'product.boms', 'design.user_needs', 'design.inputs', 'design.outputs', 'design.transfers', 'verification.protocols', 'verification.tests', 'trace.matrix', 'regulatory.eu', 'regulatory.us', 'regulatory.cn']);
 
     const prod = await t.run((tx) => s.product.products.create(tx, { name: 'New valve', description: 'Baseline product', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const activeNum = await t.run((tx) => s.product.numbers.assign(tx, { type: 'part', description: 'Valve body' }));

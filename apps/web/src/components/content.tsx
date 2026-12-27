@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { kindByType, label, type Field, type Kind } from '../lib/kinds.ts';
 import type { Lookups } from '../lib/lookup.ts';
 import { pictureFiles } from '../lib/text.ts';
-import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, MarketProfile, OldRating, Outline, Plan, ProductMarket, ReleaseDecision, RosterEntry, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
+import type { BomLine, Content, Procedure, DocumentText, Drawing, Fact, MappingEntry, MarketFile, MarketProfile, MarketRequirements, OldRating, Outline, Plan, ProductMarket, ReleaseDecision, RosterEntry, EvidenceReview, TemplateBlock, Value } from '../lib/types.ts';
 import { PlanContent } from './change-plan.tsx';
 import { factRows, RiskBadge, StatusBadge } from './status.tsx';
 import { DecisionContent, ReviewContent } from './change-release.tsx';
+import { MarketFileView, RequirementsFields, RequirementsView } from './markets.tsx';
 import { DrawingFields } from './drawing.tsx';
 import { ProcedureEditor } from './procedure-editor.tsx';
 import { ProcedureView } from './procedure.tsx';
@@ -42,6 +43,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
   if (type === 'change.review') return <ReviewContent review={content as unknown as EvidenceReview} previous={previous as unknown as EvidenceReview | undefined} />;
   if (type === 'change.release_decision') return <DecisionContent decision={content as unknown as ReleaseDecision} previous={previous as unknown as ReleaseDecision | undefined} />;
   if (type === 'access.approver_roster') return <RosterView entries={content as unknown as RosterEntry[]} previous={previous as unknown as RosterEntry[] | undefined} />;
+  if (type === 'regulatory.market_file') return <MarketFileView file={content as unknown as MarketFile} previous={previous as unknown as MarketFile | undefined} />;
   if (!kind) return <pre>{JSON.stringify(content, null, 2)}</pre>;
   const show = (f: Field, c: Content): ReactNode => {
     const value = c[f.name];
@@ -53,6 +55,7 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     if (f.input === 'levels') return list(value).length ? list(value).map((l, i) => `${i + 1}. ${l}`).join('\n') : <em>empty</em>;
     if (f.input === 'bom lines') return ((value ?? []) as BomLine[]).map((l) => `${l.quantity} ${l.unit} ${names.parts.find((p) => p.value === l.partItemId)?.text ?? l.partItemId}${l.note && ` (${l.note})`}`.replace(/  +/g, ' ')).join('\n') || <em>empty</em>;
     if (f.input === 'markets') return ((value ?? []) as ProductMarket[]).map((m) => marketText(names.markets, m)).join('\n') || <em>none chosen</em>;
+    if (f.input === 'market') return names.markets.find((m) => m.code === value)?.name ?? String(value);
     if (type === 'risk.evaluation' && f.name === 'result' && value) return <RiskBadge verdict={results[String(value)] ?? String(value)} />;
     if (value === null || value === undefined || value === '') return f.input === 'choice' ? f.options.find(([v]) => v === '')?.[1] : <em>empty</em>;
     if (f.input === 'record') return names[f.from].find((o) => o.value === value)?.text ?? String(value);
@@ -64,13 +67,13 @@ export function ContentView({ type, content, facts = [], previous, names }: { ty
     const text = (v: string | undefined): ReactNode => (f.input === 'probabilities' ? (v === '0' || !v ? 'Not decided' : v) : v ? <RiskBadge verdict={results[v]!} /> : results['']);
     return <Grid field={f} content={content} cell={(i) => (same && before[i] !== now[i] ? <span className="changed"><del>{text(before[i])}</del> → {text(now[i])}</span> : text(now[i]))} />;
   };
-  const written = (f: Field) => (f.input === 'procedure' ? <ProcedureView now={content as unknown as Procedure} before={previous as unknown as Procedure | undefined} kinds={names.recordKinds} /> : f.input === 'texts'
+  const written = (f: Field) => (f.input === 'requirements' ? <RequirementsView content={content as unknown as MarketRequirements} previous={previous as unknown as MarketRequirements | undefined} /> : f.input === 'procedure' ? <ProcedureView now={content as unknown as Procedure} before={previous as unknown as Procedure | undefined} kinds={names.recordKinds} /> : f.input === 'texts'
     ? <TextChanges now={content[f.name] as DocumentText[]} before={previous?.[f.name] as DocumentText[] | undefined} files={pictureFiles(names.files)} />
     : <TemplateChanges now={content[f.name] as TemplateBlock[]} before={previous?.[f.name] as TemplateBlock[] | undefined} tables={names.tables} />);
   return (
     <dl>
       {kind.fields.filter((f) => f.input !== 'plan revision' && f.input !== 'template' && f.input !== 'with the procedure').map((f) => { // The facts name the revision.
-        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability', isWritten = f.input === 'texts' || f.input === 'template parts' || f.input === 'procedure';
+        const changed = previous && JSON.stringify(previous[f.name]) !== JSON.stringify(content[f.name]), isTable = f.input === 'probabilities' || f.input === 'acceptability', isWritten = f.input === 'requirements' || f.input === 'texts' || f.input === 'template parts' || f.input === 'procedure';
         return (
           <div key={f.name} className={`${changed ? 'changed' : ''} ${isTable || isWritten ? 'wide' : ''}`}>
             <dt>{f.input === 'procedure' ? 'Sections, questions and activities' : f.label}{changed && ' (changed)'}</dt>
@@ -103,6 +106,9 @@ export function Fields({ kind, content, names, scales, mapping, outline }: { kin
     if (f.input === 'with the procedure') return null;
     if (f.input === 'bom lines') return <BomLines key={f.name} lines={(stored ?? []) as BomLine[]} parts={names.parts} />;
     if (f.input === 'markets') return <MarketFields key={f.name} help={f.help} chosen={(stored ?? []) as ProductMarket[]} markets={names.markets} />;
+    if (f.input === 'market') return <div key={f.name} className="field"><span>{f.label}: {names.markets.find((m) => m.code === stored)?.name ?? String(stored ?? '')}</span></div>;
+    if (f.input === 'requirements') return <RequirementsFields key={f.name} content={content as unknown as MarketRequirements} />;
+    if (f.input === 'market answers') return null;
     if (f.input === 'template parts') return <TemplateParts key={f.name} name={f.name} parts={(stored ?? []) as TemplateBlock[]} tables={names.tables} />;
     if (f.input === 'texts') return outline && <Texts key={f.name} outline={outline} names={names} />;
     if (f.input === 'mapping') return mapping && <Mapping key={f.name} field={f} choices={mapping} entries={content!.riskPlanRevisionId === mapping.plan?.id ? entriesOf(stored) : []} />;

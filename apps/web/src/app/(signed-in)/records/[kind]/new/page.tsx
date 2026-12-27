@@ -1,7 +1,7 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { ActionForm } from '../../../../../components/action-form.tsx';
 import { Fields } from '../../../../../components/content.tsx';
-import { kindBySlug, lower } from '../../../../../lib/kinds.ts';
+import { kindBySlug, lower, startedElsewhere } from '../../../../../lib/kinds.ts';
 import { lookups } from '../../../../../lib/lookup.ts';
 import { createRecord } from '../../../../actions.ts';
 import { Crumbs } from '../../../../../components/page.tsx';
@@ -9,6 +9,7 @@ import { Crumbs } from '../../../../../components/page.tsx';
 export default async function NewRecord({ params }: { params: Promise<{ kind: string }> }) {
   const kind = kindBySlug((await params).kind);
   if (!kind) notFound();
+  if (startedElsewhere[kind.slug]) redirect(startedElsewhere[kind.slug]!);
   return (
     <>
       <Crumbs trail={[[`/records/${kind.slug}`, kind.many]]} />

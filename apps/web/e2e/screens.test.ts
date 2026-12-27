@@ -91,7 +91,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 
 test('a first design baseline is written, reviewed, signed and released through the screens', async () => {
   ada = await signIn('ada'); await ada.getByText('Test installation. Nothing here is an official record.').waitFor(); // CHG-14
-  product = await create(ada, 'Products', 'product', { 'Name': 'Example holder' });
+  product = await create(ada, 'Products', 'product', { 'Name': 'Example holder' }, { 'European Union': 'Class I, own declaration', 'United States': 'Class II, 510(k)' });
   const need = await create(ada, 'User needs', 'user need', { 'Need': 'The holder must not fall off.', 'Source': 'Interview 3' }, { 'Product': `${product} Example holder` });
   const input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'The holder stays attached.', 'Acceptance criterion': 'Holding force', 'Lower limit': '25,0' }, { 'Product': `${product} Example holder` });
   // Finish the draft, then link it to its need.
@@ -227,6 +227,13 @@ async function signAndRelease(pack: string, major: boolean) {
   await sign(eva, pack, 'eva', 'Approved for Engineering'); if (major) await sign(eva, pack, 'eva', 'Approved for Risk'); await sign(quinn, pack, 'quinn', 'Approved for Quality');
   await quinn.getByRole('button', { name: 'Release' }).click(); await quinn.getByRole('button', { name: 'Yes, release it' }).click(); await quinn.locator('h1 .badge.released').waitFor();
 }
+/** The Regulatory Lead answers for each market of the product. */
+async function forEveryMarket(page: Page, answer: string) {
+  for (const authority of ['the notified body', 'the FDA']) {
+    const market = page.locator('fieldset', { has: page.getByLabel(`Must ${authority} be told?`) });
+    await market.getByLabel(`Must ${authority} be told?`).selectOption(answer); await market.getByLabel('Why *').fill('Same intended use');
+  }
+}
 async function passGate1(url: string, record: string, major = false) {
   await ada.goto(url); await ada.getByRole('button', { name: 'Write the Change Plan' }).click(); await ada.waitForURL(/\/plan$/);
   const plan = ada.url(), first = !rosa;
@@ -239,11 +246,11 @@ async function passGate1(url: string, record: string, major = false) {
   for (const row of await ada.locator('tr.undecided').all()) { await row.getByRole('combobox').selectOption('stays'); await row.getByRole('textbox').fill('Its content stays right'); }
   await ada.getByRole('button', { name: 'Save plan' }).click();
   await ada.getByRole('heading', { name: 'Affected records', exact: true }).waitFor();
-  expect(await ada.getByLabel('First view').count()).toBe(0); // Ada is not the Regulatory Lead.
+  expect(await ada.getByLabel(/^Must .* be told/).count()).toBe(0); // Ada is not the Regulatory Lead.
   await nav(ada, 'Overview'); await ada.locator('section', { hasText: 'Changes waiting for the Regulatory Lead' }).getByRole('link').waitFor();
   rosa ??= await signIn('rosa');
-  await rosa.goto(plan); await rosa.getByLabel('First view').selectOption('not_needed'); await rosa.getByLabel('Why *').fill('Same intended use'); await rosa.getByRole('button', { name: 'Record first view' }).click();
-  await rosa.getByText('(Rosa Regulatory)').waitFor();
+  await rosa.goto(plan); await forEveryMarket(rosa, 'not_needed'); await rosa.getByRole('button', { name: 'Record first view' }).click();
+  await rosa.getByText('(Rosa Regulatory)').first().waitFor();
   if (first) await shot(rosa, 'plan-first-view');
   await ada.goto(plan); await ada.getByRole('button', { name: 'Prepare Gate 1' }).click(); await ada.waitForURL(/\/packages\//);
   await ada.getByRole('button', { name: 'Submit for review' }).click(); await ada.getByText('Waiting for approvals.').waitFor();
@@ -268,11 +275,11 @@ async function prepareRelease(url: string, major = false) {
   }
   await ada.getByLabel('Applies', { exact: true }).selectOption('lot'); await ada.getByLabel('Date, lot or condition').fill('L-100');
   for (const part of ['Parts in stock', 'Work in progress', 'Devices in the field']) { const group = ada.getByRole('group', { name: part }); await group.getByLabel('Effect').selectOption('none'); await group.getByLabel('Why, or what happens to them').fill('Same function'); }
-  await ada.getByRole('button', { name: 'Save effectivity' }).click(); await ada.getByText('The Regulatory Lead has not decided on the notified body (CHG-5)').waitFor();
+  await ada.getByRole('button', { name: 'Save effectivity' }).click(); await ada.getByText('The Regulatory Lead has not decided on the notified body and the FDA (CHG-5)').waitFor();
   await shot(ada, 'release-open');
   await nav(rosa!, 'Overview'); await rosa!.getByRole('main').getByRole('link', { name: /^Final decision for/ }).click();
-  await rosa!.getByLabel('Decision').selectOption('no'); await rosa!.getByLabel('Why *').fill('Same intended use'); await rosa!.getByRole('button', { name: 'Record decision' }).click();
-  await rosa!.getByText('(Rosa Regulatory)').waitFor(); await shot(rosa!, 'release-ready');
+  await forEveryMarket(rosa!, 'none'); await rosa!.getByRole('button', { name: 'Record decision' }).click();
+  await rosa!.getByText('(Rosa Regulatory)').first().waitFor(); await shot(rosa!, 'release-ready');
   await ada.reload(); await ada.getByRole('button', { name: 'Prepare the release package' }).click(); await ada.waitForURL(/\/packages\//);
 }
 async function packageFor(url: string) {
@@ -904,7 +911,7 @@ test('a person assesses a change first, then an AI assistant names further recor
 
 test('an AI assistant looks for gaps, and a person puts the real ones on a list until they are solved', async () => {
   await releaseSetting('Check instructions', await create(ada, 'Task instructions', 'task instructions', { 'Instructions': 'Look at needs first.' }, { 'Kind of task': 'Check traceability' }));
-  const cup = `${await create(ada, 'Products', 'product', { 'Name': 'Cup holder' })} Cup holder`, need = await create(ada, 'User needs', 'user need', { 'Need': 'It can be cleaned.', 'Source': 'Interview 7' }, { 'Product': cup }), input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'It takes cups of 60 mm.' }, { 'Product': cup });
+  const cup = `${await create(ada, 'Products', 'product', { 'Name': 'Cup holder' }, { 'European Union': 'Class I, own declaration' })} Cup holder`, need = await create(ada, 'User needs', 'user need', { 'Need': 'It can be cleaned.', 'Source': 'Interview 7' }, { 'Product': cup }), input = await create(ada, 'Design inputs', 'design input', { 'Requirement': 'It takes cups of 60 mm.' }, { 'Product': cup });
   await nav(ada, 'Traceability'); await ada.getByRole('heading', { name: 'Traceability', exact: true }).waitFor(); await ada.getByLabel('Product').selectOption({ label: cup }); await ada.getByRole('button', { name: 'Ask an AI assistant' }).click(); await ada.getByRole('heading', { name: 'New AI task: check traceability' }).waitFor();
   const chosen = ada.getByRole('group', { name: 'Records to check' }); expect(await chosen.getByLabel(need).isChecked()).toBe(true); expect(await chosen.getByLabel('DI-001').count()).toBe(0); await shot(ada, 'new-check');
   await ada.getByRole('button', { name: 'Prepare task' }).click(); await ada.getByText('It can change nothing.').waitFor(); await shot(ada, 'check-ready');
@@ -1094,6 +1101,29 @@ test('the overview warns until the nightly jobs have run and worked', async () =
   expect(errors).toEqual([]);
 });
 
+test('a product shows what every market still needs, and evidence of one market is offered for the next', async () => {
+  const company = await create(ada, 'Company', 'company', { 'Name': 'Example Devices', 'Address': 'Example Street 1' }); await releaseSetting('Company', company); await ada.reload(); await ada.locator('.user').getByText('Example Devices').waitFor();
+  const lists: string[] = [], start = async (market: string) => {
+    await nav(ada, 'Market readiness'); await ada.getByRole('heading', { name: 'Market readiness' }).waitFor(); await ada.getByRole('row', { name: new RegExp(`^${market}`) }).last().getByRole('button', { name: 'Start from the proposal' }).click(); await ada.waitForURL(/\/items\//);
+    if (!lists.length) { const card = ada.locator('details', { hasText: 'EU-14' }); await card.locator('summary').click(); expect(await card.getByRole('checkbox', { name: 'Class III' }).isChecked()).toBe(true); expect(await card.getByRole('checkbox', { name: 'Class IIa' }).isChecked()).toBe(false); await shot(ada, 'market-requirements'); }
+    await ada.getByLabel('Checked against').fill('Invented check for this test'); await save(ada);
+    const key = (await ada.getByRole('heading', { level: 1 }).innerText()).split(' ')[0]!; await releaseSetting(`Requirements ${market}`, key); lists.push(key);
+  };
+  await start('European Union'); await start('United States');
+  const mine = () => ada.locator('section', { has: ada.getByRole('heading', { level: 2, name: new RegExp(product) }) });
+  await nav(ada, 'Market readiness'); await mine().getByRole('row', { name: /European Union/ }).getByRole('button', { name: 'Start the file' }).click(); await ada.waitForURL(/\/market-files\//);
+  const line = (code: string) => ada.locator('details', { hasText: code }), open = (code: string) => line(code).locator('summary').click(), saveAnswers = async () => { await ada.getByRole('button', { name: 'Save answers' }).click(); await saved(ada); };
+  await open('EU-01'); await line('EU-01').getByLabel('Does it apply?').selectOption('yes'); await line('EU-01').getByRole('checkbox', { name: new RegExp(product) }).check();
+  await open('EU-10'); await line('EU-10').getByLabel('Does it apply?').selectOption('no'); await line('EU-10').getByLabel('How the evidence shows it').fill('The holder has no electrical parts');
+  await open('EU-15'); await line('EU-15').getByLabel('Does it apply?').selectOption('yes'); await line('EU-15').getByLabel('Other records').fill('DOC-999'); await ada.getByRole('button', { name: 'Save answers' }).click(); await ada.locator('p[role=alert]', { hasText: 'there is no record DOC-999' }).waitFor();
+  await line('EU-15').getByLabel('Other records').fill(''); await saveAnswers(); await ada.getByText('1 shown, 1 do not apply, 1 with a gap').waitFor(); await line('EU-15').getByText('It has no evidence (MKT-4)').waitFor(); await shot(ada, 'market-file');
+  await nav(ada, 'Market readiness'); await mine().getByText(/^2 of \d+/).waitFor(); await mine().getByRole('row', { name: /United States/ }).getByRole('button', { name: 'Start the file' }).click(); await ada.waitForURL(/\/market-files\//);
+  await open('US-01'); expect(await line('US-01').getByRole('checkbox', { name: new RegExp(product) }).isChecked()).toBe(true); expect(await line('US-01').getByLabel('Does it apply?').inputValue()).toBe('');
+  await nav(ada, 'Market readiness'); await ada.getByRole('heading', { name: 'Market readiness' }).waitFor(); await shot(ada, 'markets');
+  await mine().getByRole('link', { name: /^MF-/ }).first().click(); await ada.getByRole('link', { name: 'History and approval' }).click(); await ada.getByRole('cell', { name: 'The holder has no electrical parts' }).waitFor(); await shot(ada, 'market-file-record');
+  expect(errors).toEqual([]);
+});
+
 test('nothing is readable after signing out', async () => {
   await nav(quinn, 'Packages');
   const url = quinn.url();
@@ -1105,7 +1135,7 @@ test('nothing is readable after signing out', async () => {
 });
 
 test('existing records are imported from Excel, and approvers see where each one comes from', async () => {
-  const old = await create(ada, 'Products', 'product', { 'Name': 'Old holder' });
+  const old = await create(ada, 'Products', 'product', { 'Name': 'Old holder' }, { 'European Union': 'Class I, own declaration' });
   const fmea = await create(ada, 'FMEAs', 'FMEA', { 'Name': 'Old FMEA', 'Scope': 'All' }, { 'Product': `${old} Old holder` });
   const send = async (bytes: Uint8Array) => {
     await ada.getByLabel('Excel file').setInputFiles({ name: 'old records.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });

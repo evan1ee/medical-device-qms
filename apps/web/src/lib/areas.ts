@@ -19,13 +19,14 @@ export function areas(me: Me): Area[] {
     area('Risk', 'shield', ofGroup('Risk'), newOf('Risk')),
     area('Testing', 'flask', [...ofGroup('Testing'), { href: '/tests', name: 'Tests' }, { href: '/deviations', name: 'Deviations' }], newOf('Testing')),
     area('Documents', 'file', [...ofGroup('Documents'), { href: '/evidence', name: 'Stored files' }], newOf('Documents')),
+    area('Markets', 'globe', [{ href: '/markets', name: 'Market readiness' }, { href: '/records/market-requirements', name: 'Market requirements', lists: kinds.find((k) => k.slug === 'market-requirements')! }], []),
     area('AI', 'ai', [{ href: '/assignments', name: 'Assignments' }, { href: '/ai-tasks', name: 'AI tasks' }, ...ofGroup('AI')], [...agents, ...newOf('AI')]),
     area('Admin', 'sliders', [...ofGroup('Change'), { href: '/imports', name: 'Import' }, { href: '/approvers', name: 'Approvers' }, ...(me.systemAdministrator ? [{ href: '/accounts', name: 'Accounts' }] : [])], newOf('Change')),
   ];
 }
 
 /** Pages that belong to an area without standing below one of its sections. */
-const elsewhere: Record<string, string> = { numbers: 'Work', 'evidence-approvals': 'Testing' };
+const elsewhere: Record<string, string> = { numbers: 'Work', 'evidence-approvals': 'Testing', 'market-files': 'Markets' };
 
 export function areaOfPath(all: Area[], path: string): string {
   const first = path.split('/')[1] ?? '';

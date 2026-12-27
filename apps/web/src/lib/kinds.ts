@@ -1,12 +1,12 @@
 type Base = { name: string; label: string; help?: string; required?: boolean; /** Appears only after the draft exists, because it depends on other entries. */ later?: boolean };
 export type Field = Base & (
-  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'markets' | 'part number' | 'procedure' | 'with the procedure' }
+  | { input: 'text' | 'long' | 'number' | 'levels' | 'probabilities' | 'acceptability' | 'count' | 'files' | 'mapping' | 'plan revision' | 'template' | 'template parts' | 'texts' | 'file' | 'drawing' | 'date' | 'check' | 'bom lines' | 'markets' | 'market' | 'requirements' | 'market answers' | 'part number' | 'procedure' | 'with the procedure' }
   | { input: 'record'; from: LookupName }
   | { input: 'choice'; options: [value: string, text: string][] }
   | { input: 'rating'; scale: 'severityLevels' | 'situationLevels' | 'harmLevels' });
 export const lookupFields = { products: 'name', parts: 'partNumber', fmeas: 'name', hazards: 'name' } as const;
 export type LookupName = keyof typeof lookupFields;
-export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Change' | 'AI'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
+export type Kind = { slug: string; type: string; group: 'Product' | 'Design' | 'Risk' | 'Testing' | 'Documents' | 'Markets' | 'Change' | 'AI'; one: string; many: string; title: string; fields: Field[]; links?: { to: string; type: string; label: string }[]; /** Can rely on approved tests. */ evidence?: boolean };
 
 const product: Field = { name: 'productItemId', label: 'Product', input: 'record', from: 'products', required: true };
 const rating = (when: 'initial' | 'residual', text: string): Field[] => [
@@ -101,6 +101,10 @@ export const kinds: Kind[] = [
   { slug: 'procedures', type: 'documents.procedure', group: 'Documents', one: 'Procedure', many: 'Procedures', title: 'title', fields: [
     { name: 'kind', label: 'Kind', input: 'choice', options: [['qsp', 'QSP: quality system procedure'], ['wi', 'WI: work instruction']] }, { name: 'number', label: 'Number', input: 'text', required: true, help: 'The number people know it by, such as QSP-07.' }, { name: 'title', label: 'Title', input: 'text', required: true },
     { name: 'purpose', label: 'Purpose and scope', input: 'long' }, { name: 'sections', label: 'Sections', input: 'procedure', later: true }, { name: 'questions', label: 'Questions', input: 'with the procedure', later: true }, { name: 'activities', label: 'Activities', input: 'with the procedure', later: true }] },
+  { slug: 'market-files', type: 'regulatory.market_file', group: 'Markets', one: 'Market file', many: 'Market files', title: 'market', fields: [product, { name: 'market', label: 'Market', input: 'market' }, { name: 'lines', label: 'Answers', input: 'market answers', later: true }] },
+  { slug: 'market-requirements', type: 'regulatory.requirements', group: 'Markets', one: 'Requirements of a market', many: 'Market requirements', title: 'market', fields: [
+    { name: 'market', label: 'Market', input: 'market' }, { name: 'checkedAgainst', label: 'Checked against', input: 'long', help: 'Who compared this list with the law, which edition or consolidated text they used, and when. Without this it cannot be released.' }, { name: 'lines', label: 'Requirements', input: 'requirements', later: true }] },
+  { slug: 'companies', type: 'regulatory.company', group: 'Change', one: 'Company', many: 'Company', title: 'name', fields: [{ name: 'name', label: 'Name', input: 'text', required: true, help: 'The legal name of the manufacturer. Every new PDF shows it.' }, { name: 'address', label: 'Address', input: 'long' }] },
   { slug: 'classification-questions', type: 'change.questions', group: 'Change', one: 'Classification questions', many: 'Classification questions', title: 'administrative', fields: [
     { name: 'settings', label: 'Is it only about settings?', input: 'long', required: true, help: 'A yes means the settings path.' }, { name: 'administrative', label: 'Is it only wording?', input: 'long', required: true, help: 'A yes means the administrative path, unless a question below is answered with yes or "not sure".' },
     { name: 'major', label: 'What makes it major?', input: 'levels', help: 'One question per line, each about one possible effect. One yes or "not sure" makes the change major.' }] },
@@ -108,7 +112,9 @@ export const kinds: Kind[] = [
     { name: 'taskType', label: 'Kind of task', input: 'choice', options: taskTypes },
     { name: 'text', label: 'Instructions', input: 'long', required: true, help: 'What makes a good result in this company. The system always adds its own rules, such as never inventing a value and naming every source.' }] },
 ];
-export const settings = ['classification-questions', 'document-templates', 'procedures', 'task-instructions'];
+export const settings = ['classification-questions', 'document-templates', 'procedures', 'task-instructions', 'market-requirements', 'companies'];
+/** They start on the page that shows what every market still needs. */
+export const startedElsewhere: Record<string, string> = { 'market-files': '/markets', 'market-requirements': '/markets' };
 export const suggestedImpact: Kind = { slug: '', type: '', group: 'AI', one: 'Possible impact', many: '', title: 'note', fields: [
   { name: 'decision', label: 'Decision', input: 'choice', options: [['changes', 'Will change'], ['stays', 'Not affected']] },
   { name: 'note', label: 'What will change, or why it is not affected', input: 'long', required: true }] };

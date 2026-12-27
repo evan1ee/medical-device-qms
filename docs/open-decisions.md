@@ -9,13 +9,15 @@ Every item in this table is **OPEN**. Don't assume answers. Record the result he
 | **OD-3** | Severity scale, both probability scales and how they combine, and acceptability criteria. The Risk Owner enters them as the Risk Plan. An invented 5 × 5 example is used in tests. A [proposal](domain/risk-scales-proposal.md) is ready for the Risk Owner to confirm or change | Risk owner | Before pilot data is loaded |
 | **OD-4** | Confirm the approval matrix, independence and delegation rules; name approvers and delegates; settle remaining role permissions | Quality lead | Step 1 |
 | **OD-5** | The trial runs on a server of our own, Supabase and AWS, all in the EU, and company IT holds the sealed storage and backups ([ADR-025](adr/ADR-025-audit-package-trial-and-go-live.md), [ADR-027](adr/ADR-027-trial-server-and-backup.md)). Still open: which company hosts the server, supplier assessments, and whether the same setup is used for real records. Real pilot data stays inside the company until then | Project owner | Step 6 |
-| **OD-6** | Retention periods, including AI material. Nothing is deleted until this is settled | Quality and regulatory leads | Step 5 |
+| **OD-6** | Retention periods, including AI material. Nothing is deleted until this is settled. The US and China have periods of their own | Quality and regulatory leads | Step 5 |
 | **OD-7** | Partly settled on 2026-12-23: the MVP and demo use no real data with agents, an installation for official records blocks agent work (AIW-9), and the [policy and first rules for real data](domain/ai-work.md#real-data-and-agents-od-7) are set. Still open: who grants an authorization, how Claude gets real data (Amazon Bedrock in the EU, or a Claude Team or Enterprise plan), the contract, the supplier assessment, and the quality lead's agreement. No real data goes to an agent before this is settled | Project owner and quality lead | Before real data goes to an agent |
 | **OD-8** | Questions that classify changes as administrative, minor or major. [ADR-023](adr/ADR-023-how-changes-work.md) settles what makes a change major; a [proposal](domain/classification-questions-proposal.md) for the wording is ready to confirm or change | Quality and regulatory leads | Step 4 |
 | **OD-9** | Confirm the regulatory points below | Regulatory lead | Step 2 |
 | **OD-10** | Process for urgent safety changes | Quality lead | Before go-live |
 | **OD-13** | The MVP uses a password only, and an IT Admin resets it by procedure ([ADR-025](adr/ADR-025-audit-package-trial-and-go-live.md)). Still open for real records: whether Quality accepts this, whether the QMS is reachable only from the company network or VPN (the trial is open to the internet, [ADR-027](adr/ADR-027-trial-server-and-backup.md)), and the password and lockout rules | Project owner and quality lead | Before real signatures |
-| **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties. The trial runs in the EU; confirm this for real data | Project owner and regulatory lead | Step 6 |
+| **OD-14** | Production data residency, based on regulations, customer contracts and data protection duties. The trial runs in the EU; confirm this for real data. A company that sells in China or the US needs its own answer, because each company has its own installation | Project owner and regulatory lead | Step 6 |
+
+| **OD-16** | Confirm the proposed requirements of the EU, US and China. The proposal comes from public summaries, and nobody has compared it with the laws. A list cannot be released without this check (MKT-6) | Regulatory lead | Before the first market file is released |
 
 ## Settled
 
@@ -59,3 +61,13 @@ These came from general knowledge and were not checked against the current texts
 - Whether a change that the notified body must be told about may ever be released before its answer. The system waits for the answer until this is confirmed
 - Whether a significant change can end the transition period of a device with an MDD certificate
 - ISO 14971 acceptance of FMEA as the master record with the additions in [ADR-004](adr/ADR-004-fmea-risk-model.md)
+
+For the US and China, also not checked against the current texts:
+
+- When a change needs a new 510(k) (21 CFR 807.81) or a PMA supplement (814.39), and that every other change needs only a documented reason
+- That a report may follow the release in the US and China. The system allows it and keeps the change open until the report is made; the Regulatory Lead decides for each change
+- That corrections and removals are reported to the FDA within 10 working days (21 CFR 806.10)
+- That China asks for a change registration for substantial changes and a filing within 30 days for others (SAMR Order No. 47, Article 79), and that State Council Order No. 739 has been amended since
+- That the new good manufacturing practice of China (NMPA Announcement No. 107 of 2025) applies since 1 November 2026
+- Which parts of the QMSR ask for more than ISO 13485, such as the control of records in 21 CFR 820.35
+- Whether electronic signatures of this system meet 21 CFR Part 11 and the rules of China

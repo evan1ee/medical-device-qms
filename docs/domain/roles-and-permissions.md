@@ -18,9 +18,9 @@
 | Templates and controlled settings | | Required | |
 | Validation of the QMS software | | Required | |
 
-The Regulatory Lead records the notified body decision for every design change. This is a required record, not an approval signature. The Regulatory Lead is appointed in the approver list and can have a delegate.
+The Regulatory Lead records for every design change whether the authority of each market must be told: the notified body, the FDA or the NMPA. This is a required record, not an approval signature. The Regulatory Lead is appointed in the approver list and can have a delegate.
 
-**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix, procedures and agent task instructions. If a package matches several rows, all their approvers are required.
+**Risk items** are the Hazard List, FMEAs, FMEA Lines, Risk Controls, Control Conclusions and the Overall Residual Risk Evaluation. **Controlled settings** include classification questions, the approver matrix, procedures, agent task instructions, the requirements of each market and the company's name and address. A market file is approved like a design record. If a package matches several rows, all their approvers are required.
 
 **First appointments:** the system can't approve its own first approvers. They are appointed and signed through the company's current process, then entered during setup with a reference to that record. *This is proposed.* Later changes to the approver list go through a settings package.
 
@@ -61,7 +61,7 @@ Chosen by the project owner; the quality lead confirms them under OD-4:
 | Submit a Change Request | Anyone with an account |
 | Return an accepted Change Request to triage | Its submitter or any approver |
 | Decide on a Change Request at triage, and close a finished change | A Quality approver or their delegate; at triage not the submitter |
-| Record the first view and final decision on the notified body | The Regulatory Lead |
+| Record the first view and final decision on the authorities of each market | The Regulatory Lead |
 | Release an approved package | A Quality approver or their delegate |
 | Return or cancel a package, with a reason | Its creator or any approver |
 | Set up or end a delegation | The approver represented, or a Quality approver |

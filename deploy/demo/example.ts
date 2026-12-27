@@ -53,6 +53,17 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const questions = await run((tx) => s.changes.createQuestions(tx, { settings: 'Does it change only settings of this system?', administrative: 'Does it change only wording, with no effect on the product?', major: ['Could it affect safety or performance?', 'Does it change the intended use?'] }));
   await pack('Procedures and classification questions', 'settings', qsp, wi, questions);
 
+  const company = await run((tx) => s.regulatory.createCompany(tx, { name: 'Example Medical Devices', address: 'Example Street 1, Example City' })), lists = [];
+  for (const market of ['EU', 'US', 'CN']) {
+    const list = await run((tx) => s.regulatory.createRequirements(tx, market)), draft = await read((d) => s.items.revision(d, list.revisionId)), { lines } = await read((d) => s.regulatory.requirements.load(d, list.revisionId));
+    await run((tx) => s.regulatory.editRequirements(tx, list.revisionId, { checkedAgainst: 'Only for this demo. Nobody compared this list with the law.', lines }, draft.contentHash)); lists.push(list);
+  }
+  await pack('Company and market requirements', 'settings', company, ...lists);
+  // The file for the EU is begun, so the one for the US starts with its evidence.
+  const file = await run((tx) => s.regulatory.startFile(tx, productItemId, 'EU')), opened = await read((d) => s.regulatory.view(d, file.itemId)), numberOf = (itemId: string) => read(async (d) => (await s.items.item(d, itemId)).key), productKey = await numberOf(productItemId), protocolKey = await numberOf(slotProtocol.itemId);
+  const answers: Record<string, [note: string, evidence: string[]]> = { description: ['The product record describes it.', [productKey]], classification: ['Class I, own declaration.', [productKey]], verification: ['', [protocolKey]], electrical: ['The holder has no electrical parts.', []], software: ['The holder has no software.', []], sterility: ['It is not sterile.', []] };
+  await run((tx) => s.regulatory.editFile(tx, file.revisionId, { lines: opened.rows.map(({ requirement: { code, topic } }) => { const a = answers[topic]; return { code, applies: !a ? '' : a[1].length ? 'yes' : 'no', note: a?.[0] ?? '', evidence: (a?.[1] ?? []).map((k) => ({ key: k, version: null })) }; }) }, opened.revision.contentHash));
+
   const why = 'Two clips broke in a trial with an invented prototype';
   const id = await run((tx) => s.changes.submit(tx, {
     title: 'Thicker clip on Part B', description: 'Clip thickness of Part B from 2.00 mm to 2.40 mm, tolerance ±0.10 mm as before', reason: why, origin: '', questionsRevisionId: questions.revisionId, answers: { settings: 'no', administrative: 'no', major: ['yes', 'no'] }, answersReason: 'The clip keeps the holder on the bed rail', plannedOn: day(60), responsibleId: ada.id,
@@ -98,7 +109,7 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
 
   const keyOf = async (itemId: string) => (await read((d) => s.items.item(d, itemId))).key, shown: Record<string, [string, string[]]> = {
     [activityIds.request]: ['Both changed records are named in the request.', [key]], [activityIds.verify]: ['Three samples were measured against the new limits.', [testKey]], [activityIds.risk]: ['The control was read again. It gets stronger.', [await keyOf(holdsRail.itemId)]],
-    [activityIds.review]: ['Held and signed.', [reviewKey]], [activityIds.transfer]: ['Prepared. It is released with this change.', [await keyOf(transfer.itemId)]], [activityIds.regulatory]: ['The Release Decision holds the answer: the notified body does not have to be told.', [key]],
+    [activityIds.review]: ['Held and signed.', [reviewKey]], [activityIds.transfer]: ['Prepared. It is released with this change.', [await keyOf(transfer.itemId)]], [activityIds.regulatory]: ['The Release Decision holds the answer for the EU, the US and China: no authority has to be told.', [key]],
   };
   for (const a of (await assessment()).confirmed!.activities.filter((x) => x.state === 'required')) { const [text, evidence] = shown[a.id.split('/')[1]!]!; await run((tx) => s.changes.assessments.recordOutcome(tx, id, a.id, { text, evidence })); }
   await s.packages.prepareAndSubmit(s.uow, ada, await run((tx) => s.changes.openRelease(tx, id)));

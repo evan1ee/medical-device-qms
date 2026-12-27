@@ -4,7 +4,7 @@
 
 | ADR | Decision | Status |
 |---|---|---|
-| [001](ADR-001-scope-and-architecture.md) | Single-company modular monolith; design change slice first | Accepted |
+| [001](ADR-001-scope-and-architecture.md) | Single-company modular monolith; design change slice first | Accepted; single-company scope superseded by 034 |
 | [002](ADR-002-controlled-items-and-packages.md) | Controlled Items approved and released in Change Packages | Accepted |
 | [003](ADR-003-document-content-model.md) | Template-based documents with live linked data | Accepted |
 | [004](ADR-004-fmea-risk-model.md) | FMEA as master risk record | Accepted |
@@ -37,5 +37,6 @@
 | [031](ADR-031-agents-prepare-documents.md) | Agents read templates and documents and prepare controlled documents over MCP | Accepted, built; extends 028 |
 | [032](ADR-032-linked-tables-and-mcp-records.md) | Linked tables for product, design, V&V and traceability, and full MCP record preparation | Accepted, built; extends 021, 022, 028 |
 | [033](ADR-033-assignment-confirmation-and-packaging.md) | Bulk confirmation of sourced prepared records and one-click baseline packaging | Accepted, built; extends 028, 031, 032 |
+| [034](ADR-034-several-markets.md) | Products for the EU, US and China, a file of evidence for each market, and one installation for each company | Accepted, built; the lists are proposed; extends 023, partly supersedes 001 |
 
 Accepted ADRs are not rewritten. A new ADR supersedes an old one.

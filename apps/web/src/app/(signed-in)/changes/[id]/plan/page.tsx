@@ -83,7 +83,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       {draft && (
         <section>
           <h2>First view on the authorities</h2>
-          <p className="soft">This change concerns {p.markets.map((m) => m.name).join(', ')}, because of the products it changes.</p>
+          <p className="soft">Markets of the products it changes: {p.markets.map((m) => m.name).join(', ')}.</p>
           {p.content.firstView ? viewsOf(p.content.firstView).map((v) => <p key={v.market}><strong>{marketTitle(p.markets, v.market)}:</strong> {firstViewNames[v.view]}. {v.reason} <span className="soft">({personText(p.content.firstView!)})</span></p>) : <p className="soft">None yet.</p>}
           {p.content.firstView && !p.firstViewCurrent && <p className="error">The plan changed after this view was given.</p>}
           {me.regulatoryLead ? (

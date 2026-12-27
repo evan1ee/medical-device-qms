@@ -113,12 +113,12 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **CHG-2** | The path can be raised above the rule-based minimum, never lowered. |
 | **CHG-3** | A design change releases exactly the records that its approved plan lists as changing, new ones included. More scope, or reclassification to major, returns it to Gate 1. |
 | **CHG-4** | The combined minor gate applies every Gate 2 and Gate 3 check. |
-| **CHG-5** | A design change cannot be released without effectivity and the decision of the Regulatory Lead or their delegate on the notified body, made for the plan and records as they are released. |
+| **CHG-5** | A design change cannot be released without effectivity and the decision of the Regulatory Lead or their delegate on the authority of every market concerned, made for the plan and records as they are released. |
 | **CHG-6** | One Quality approver, who did not submit the request, decides at triage on exactly the content they were shown. |
 | **CHG-7** | An administrative change releases only corrected wording. Any other difference blocks it, including a changed number in a text, link, file or shown record. |
 | **CHG-8** | Until Gate 1 approved the Change Plan of a design change as it is now, nothing else of that change is approved, protocols included, and no draft of a released record is tested. The plan is approved in a package of its own. |
 | **CHG-9** | Gate 1 needs a decision with a reason on every record that will change and every record next to one, each made on its current revision, and a plan that covers every request merged into the change. |
-| **CHG-10** | Only the Regulatory Lead or their delegate records the view on the notified body, and it counts only for the plan they read. |
+| **CHG-10** | Only the Regulatory Lead or their delegate records the view on the authorities. It covers every market concerned, and it counts only for the plan they read. |
 | **CHG-11** | A draft of a released record belongs to one change, and only a package of that change releases it. Another change waits, is merged with it, or takes over a draft that no change holds any more. |
 | **CHG-12** | The evidence is approved for the exact drafts and tests that were reviewed. Every test made for the change is approved as evidence, and a later test took the place of each failure. A later edit or test needs a new review. |
 | **CHG-13** | A change is closed once, after its release, when every follow-up action has an outcome, by a Quality approver or their delegate. A closed change cannot change. |
@@ -126,6 +126,17 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **CHG-15** | The activities of a change follow from the rules of released procedures. Missing information never makes one "not applicable", and nobody can remove one that a rule requires. |
 | **CHG-16** | When a procedure with rules is in force, Gate 1 needs an assessment that a person confirmed and that is still current. It is signed with the plan. |
 | **CHG-17** | A change is released only when every required activity of the signed assessment has an outcome that names its evidence. |
+
+## Markets
+
+| ID | Rule |
+|---|---|
+| **MKT-1** | A product is released only if it names its markets, each with a class and route that the law of that market offers. |
+| **MKT-2** | A design change is decided for every market of the products it concerns. A product without markets blocks it. |
+| **MKT-3** | A report to an authority that may follow the release is a follow-up action of the change, with a person and a date. |
+| **MKT-4** | A market file is released only when a person decided on every requirement for the product's class and route: a reason if it does not apply, or else evidence that is in force after that release. |
+| **MKT-5** | Evidence in a market file counts only in the revision or state that a person read. A newer one shows as a gap until a person confirms it. |
+| **MKT-6** | The requirements of a market are released only if each names its source and the list says who checked it against which edition of the law. |
 
 ## AI work
 

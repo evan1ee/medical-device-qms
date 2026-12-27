@@ -9,10 +9,11 @@ import { DocumentView } from '../../../../components/text.tsx';
 import { DocumentUpdates } from '../../../../components/updates.tsx';
 import { SourceView } from '../../../../components/source.tsx';
 import { get } from '../../../../lib/api.ts';
-import { kindBySlug, kindByType, label, time, titleOf } from '../../../../lib/kinds.ts';
+import { kindBySlug, kindByType, label, startedElsewhere, time, titleOf } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Content, EvidenceLink, History, ItemChange, Link as TraceLink, Listed, OldRating, Outline, Person, RequestSummary, Updates } from '../../../../lib/types.ts';
 import { addLink, assessLink, considerRisks, discard, removeLink, revise, saveDraft } from '../../../actions.ts';
+import { FileLink } from '../../../../components/markets.tsx';
 import { AuditTrail, Crumbs, Split } from '../../../../components/page.tsx';
 import { RiskBadge, StatusBadge, factRows } from '../../../../components/status.tsx';
 
@@ -50,7 +51,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const outlines = new Map(item.type === 'documents.document' ? await Promise.all([open, released].filter((r) => r !== undefined).map(async (r) => [r.id, await get<Outline>(`documents/revisions/${r.id}/outline`)] as const)) : []);
   const [updates, people] = item.type === 'documents.document' && released ? await Promise.all([get<Updates>(`documents/revisions/${released.id}/updates`), get<Person[]>('users')]) : [];
   const saved = audit.findLast((a) => ['item created', 'draft opened', 'draft edited'].includes(a.action));
-  const setting = ['change.questions', 'documents.template', 'access.approver_roster', 'ai_work.instructions'].includes(item.type), usable = requests.filter((r) => r.status === 'accepted' && !r.released && (r.path === 'settings') === setting);
+  const setting = ['change.questions', 'documents.template', 'access.approver_roster', 'ai_work.instructions', 'regulatory.requirements', 'regulatory.company'].includes(item.type), usable = requests.filter((r) => r.status === 'accepted' && !r.released && (r.path === 'settings') === setting);
   /** A draft of something released always belongs to one change. */
   const forChange = (submit: string) => (usable.length === 0 ? <p className="soft">A change of this record starts with an accepted <Link href="/changes">Change Request</Link>.</p> : (
     <ActionForm action={revise} submit={submit} quiet hidden={{ itemId: item.id }}><div className="field"><label htmlFor="changeRequestId">For which change</label><select id="changeRequestId" name="changeRequestId" required defaultValue={usable.length === 1 ? usable[0]!.id : ''}><option value="">Choose…</option>{usable.map((r) => <option key={r.id} value={r.id}>{r.key} {r.title}</option>)}</select></div></ActionForm>
@@ -61,7 +62,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <Crumbs trail={kind ? [[`/records/${kind.slug}`, kind.many]] : []} />
+      <Crumbs trail={kind ? [[startedElsewhere[kind.slug] ?? `/records/${kind.slug}`, kind.many]] : []} />
       <div className="top">
         <h1>{item.key} {titleOf(kind, current.content)}</h1>
         {item.heldByPackageId && <Link href={`/packages/${item.heldByPackageId}`}>In a package</Link>}
@@ -115,7 +116,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {draft && released && !change.holder && !item.heldByPackageId && <div className="error"><p>No change holds this draft any more. Discard it, or take it over with its content.</p>{forChange('Take over this draft')}</div>}
             <SourceView source={open.source} />
             {draft && saved && <p className="soft" role="status">Last saved by {saved.actorName}, {time(saved.at)}</p>}
-            {draft && kind ? (
+            {draft && item.type === 'regulatory.market_file' ? <FileLink itemId={item.id} /> : null}
+            {draft && kind && item.type !== 'regulatory.market_file' ? (
               // The key reloads the form when the stored draft changes, so an old form never overwrites a colleague's edit.
               <ActionForm key={draft.contentHash} action={saveDraft} submit="Save draft" keep hidden={{ recordKind: kind.slug, revisionId: draft.id, basedOn: draft.contentHash }}><Fields kind={kind} content={draft.content} names={names} scales={scales} mapping={mapping} outline={outlines.get(draft.id)} /></ActionForm>
             ) : <ContentView type={item.type} content={open.content} facts={open.facts} previous={released?.content} names={names} />}

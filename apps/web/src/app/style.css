@@ -125,6 +125,7 @@ th { color: var(--soft); font-weight: 500; font-size: .75rem; background: var(--
 tbody tr:last-child > * { border-bottom: 0; }
 tbody tr:hover { background: var(--subtle); }
 td:first-child, .nowrap { white-space: nowrap; }
+td.wrap { white-space: normal; } td.lines { white-space: pre-line; min-width: 9rem; }
 td.wrap, .plan td { white-space: normal; }
 
 /* Facts of a record */
@@ -156,7 +157,7 @@ input[type=file]::file-selector-button:hover { background: var(--hover); border-
 input[type=checkbox], input[type=radio] { width: auto; min-height: 0; accent-color: var(--main); margin: 0 .35rem 0 0; vertical-align: -.1em; }
 fieldset { border: 0; padding: 0; margin: 0 0 1.25rem; min-width: 0; } legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
 fieldset .card { background: none; }
-.check { font-weight: 400; } .answers label { display: inline-block; font-weight: 400; margin-right: 1.25rem; }
+.check { font-weight: 400; } fieldset > label.check { display: block; padding: .1rem 0; } .answers label { display: inline-block; font-weight: 400; margin-right: 1.25rem; }
 .choices { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .75rem; }
 .choices label { display: block; font-weight: 400; padding: .1rem 0; }
 .rows input, .rows select { min-width: 8rem; }
