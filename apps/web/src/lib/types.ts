@@ -43,7 +43,7 @@ export type Answer = 'yes' | 'no' | 'not_sure';
 export type Answers = { settings: Answer; administrative: Answer; major: Answer[] };
 export type Questions = { settings: string; administrative: string; major: string[] };
 export type FollowUpAction = { id: string; text: string; ownerId: string; dueOn: string };
-export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; /** Null until a person submits what an agent prepared. */ submittedBy: string | null; preparedByName: string | null; assignmentId: string | null; plannedOn: string | null; submittedAt: string; plan: string | null; released: boolean; replayOf: string; closed: boolean; openActions: FollowUpAction[] };
+export type RequestSummary = { id: string; key: string; title: string; status: string; path: string | null; minimumPath: string; /** Null until a person submits what an agent prepared. */ submittedBy: string | null; preparedByName: string | null; assignmentId: string | null; plannedOn: string | null; submittedAt: string; plan: string | null; released: boolean; replayOf: string; closed: boolean; openActions: FollowUpAction[]; urgent: boolean };
 export type VersionChange = { itemId: string; key: string; type: string; content: Content; from: string | null; to: string | null; state: 'released' | 'draft' | 'planned'; note: string };
 export type RegisterEntry = RequestSummary & { description: string; reason: string; mergedInto: { id: string; key: string } | null; versions: VersionChange[] };
 export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'> & {
@@ -51,7 +51,8 @@ export type RequestView = Omit<RequestSummary, 'plan' | 'closed' | 'openActions'
   description: string; reason: string; origin: string; questionsRevisionId: string; answers: Answers; hash: string; questions: Questions; questionsCurrent: boolean; allowedPaths: string[]; mayOpenPackage: boolean; needsPlan: boolean; mayReturn: boolean; plan: { itemId: string; key: string; approved: boolean; open: boolean } | null; drafts: { itemId: string; key: string }[];
   answersReason: string; responsibleId: string | null; affected: { itemId: string; revisionId: string; key: string; type: string; label: string; content: Content; changes: boolean; note: string; changed: boolean; nextLabel: string | null }[];
   mergedInto: { id: string; key: string; title: string } | null; merged: { id: string; key: string; title: string }[]; packages: { id: string; number: number; title: string; status: string }[];
-  decisions: { id: number; decision: string; path: string | null; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
+  urgent: { requestKey: string; safetyCase: string; reason: string; decidedBy: string; actingForName: string | null; decidedAt: string }[];
+  decisions: { id: number; decision: string; path: string | null; reason: string; safetyCase: string | null; decidedBy: string; actingForName: string | null; decidedAt: string }[];
 };
 export type AuditPackage = { id: string; sha256: string; size: number; files: number; closed: boolean; madeByName: string; madeAt: string };
 export type Impact = { itemId: string; revisionId: string; key: string; label: string; changes: boolean; note: string };
@@ -182,7 +183,7 @@ export type People = {
   givesKeys: boolean; mayCheck: boolean; appNeeded: boolean; hash: string; due: boolean; lastCheck: { at: string; by: string; note: string; unchanged: boolean } | null;
   accounts: { id: string; username: string; name: string; active: boolean; systemAdministrator: boolean; app: 'set' | 'key given' | 'none'; workRoles: WorkRole[]; functions: { approvalFunction: string; capacity: string }[] }[];
 };
-export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string };
+export type Waiting = { about: 'package' | 'evidence' | 'record' | 'change' | 'assignment' | 'ai-task' | 'people'; id: string; page?: 'plan' | 'release'; key: string; title: string; todo: string; urgent?: true };
 
 export type NumberType = 'part' | 'assembly' | 'tool' | 'packaging';
 export const numberTypeNames: Record<NumberType, string> = { part: 'Part', assembly: 'Assembly', tool: 'Tool', packaging: 'Packaging' };

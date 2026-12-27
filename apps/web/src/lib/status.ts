@@ -11,7 +11,7 @@ export const tones: Record<string, Tone> = {
   prepared: 'pending', submitted: 'pending', in_review: 'pending',
   released: 'success', approved: 'success', closed: 'success', complete: 'success', current: 'success', pass: 'success',
   suspect: 'warning', outdated: 'warning', returned: 'warning', expired: 'warning',
-  rejected: 'critical', fail: 'critical',
+  rejected: 'critical', fail: 'critical', urgent: 'critical',
 };
 
 export const daysUntil = (date: string): number => Math.round((Date.parse(date) - Date.parse(new Date().toISOString().slice(0, 10))) / 86_400_000);

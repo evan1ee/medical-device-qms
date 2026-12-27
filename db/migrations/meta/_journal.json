@@ -428,6 +428,20 @@
       "when": 1798350341333,
       "tag": "0060_work_roles_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798366985679,
+      "tag": "0061_urgent_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798366986403,
+      "tag": "0062_urgent_changes_rules",
+      "breakpoints": true
     }
   ]
 }

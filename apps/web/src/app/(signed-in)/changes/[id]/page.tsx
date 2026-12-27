@@ -33,7 +33,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
   return (
     <>
       <Crumbs trail={[['/changes', 'Change Requests']]} />
-      <h1>{r.key} {r.title} <Badge code={r.closed ? 'closed' : r.released ? 'released' : r.status} />{r.replayOf && <> <Badge code="replay" /></>}</h1>
+      <h1>{r.key} {r.title} <Badge code={r.closed ? 'closed' : r.released ? 'released' : r.status} />{r.replayOf && <> <Badge code="replay" /></>}{r.urgent.length > 0 && <> <Badge code="urgent" /></>}</h1>
       <Steps steps={steps} next={next} />
       <Split side={<>
           {design && assessment.applies && !['rejected', 'withdrawn', 'merged'].includes(r.status) && (
@@ -51,7 +51,8 @@ export default async function Change({ params }: { params: Promise<{ id: string 
                   <option value="rejected">Reject</option>{targets.length > 0 && r.allowedPaths.length > 0 && <option value="merged">Merge into another request</option>}
                 </select></div>
                 {targets.length > 0 && <div className="field"><label htmlFor="intoId">Merge into</label><select id="intoId" name="intoId"><option value="">Only when merging</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.key} {t.title}</option>)}</select></div>}
-                <div className="field"><label htmlFor="decision-reason">Reason</label><input id="decision-reason" name="reason" aria-describedby="decision-help" /><small id="decision-help">Not needed if you accept the lowest path.</small></div>
+                <div className="field"><label htmlFor="safetyCase">Safety case number, if urgent</label><input id="safetyCase" name="safetyCase" maxLength={100} defaultValue={r.urgent[0]?.safetyCase ?? ''} aria-describedby="urgent-help" /><small id="urgent-help">Only for an urgent safety change. It then comes first in every “Waiting for me” list. No gate, test or signature is skipped.</small></div>
+                <div className="field"><label htmlFor="decision-reason">Reason</label><input id="decision-reason" name="reason" aria-describedby="decision-help" /><small id="decision-help">Not needed if you accept the lowest path and the change is not urgent.</small></div>
               </ActionForm>
             </section>
           )}
@@ -123,6 +124,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
       </>}>
         <section>
           <dl>
+            {r.urgent.map((u) => <div key={u.requestKey}><dt>Urgent safety change</dt><dd>Safety case {u.safetyCase}: {u.reason}<br /><small>Marked by {person(u.decidedBy)}{u.actingForName && ` for ${u.actingForName}`}, {time(u.decidedAt)}{u.requestKey !== r.key && `, on ${u.requestKey}`}</small></dd></div>)}
             <div><dt>What should change</dt><dd>{r.description}</dd></div>
             <div><dt>Why</dt><dd>{r.reason}</dd></div>
             {r.origin && <div><dt>NCR, CAPA or complaint</dt><dd>{r.origin}</dd></div>}
@@ -175,7 +177,7 @@ export default async function Change({ params }: { params: Promise<{ id: string 
           <section>
             <h2>Decisions</h2>
             <div className="scroll"><table><thead><tr><th>Time</th><th>Person</th><th>Decision</th><th>Reason</th></tr></thead>
-              <tbody>{r.decisions.map((d) => <tr key={d.id}><td>{time(d.decidedAt)}</td><td>{person(d.decidedBy)}{d.actingForName && ` for ${d.actingForName}`}</td><td>{d.decision === 'accepted' ? `Accepted, ${pathNames[d.path!]!.toLowerCase()} path` : d.decision === 'returned' ? 'Returned to triage' : label(d.decision)}</td><td>{d.reason}</td></tr>)}</tbody></table></div>
+              <tbody>{r.decisions.map((d) => <tr key={d.id}><td>{time(d.decidedAt)}</td><td>{person(d.decidedBy)}{d.actingForName && ` for ${d.actingForName}`}</td><td>{d.decision === 'accepted' ? `Accepted, ${pathNames[d.path!]!.toLowerCase()} path` : d.decision === 'returned' ? 'Returned to triage' : label(d.decision)}{d.safetyCase && `, urgent: safety case ${d.safetyCase}`}</td><td>{d.reason}</td></tr>)}</tbody></table></div>
           </section>
         )}
       </Split>

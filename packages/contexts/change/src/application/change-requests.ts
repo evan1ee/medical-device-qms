@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { contentHash, ControlledContent, DomainError, ensure, found, isTestInstallation, nextKey, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type EvidenceService, type Json, type ItemService, type PackageService, type Releasing, type TraceService, type Tx } from '@qms/kernel';
 import { allowedPaths, hasOnePackage, minimumPath, questionsProblems, strictest, type Answers, type Path, type Questions } from '../domain/classification.ts';
 import { ChangeAssessments, type Catalogue } from './change-assessments.ts';
@@ -19,7 +19,10 @@ export type { RequestStatus };
 /** What a change did, does or will do to one record. `from` is null for a new record. `to` is null for a withdrawal, or while there is no draft yet. */
 export type VersionChange = { itemId: string; key: string; type: string; content: Json; from: string | null; to: string | null; state: 'released' | 'draft' | 'planned'; note: string };
 type Request = typeof changeRequests.$inferSelect;
-export type Decision = { basedOn: string; reason: string } & ({ decision: 'accepted'; path: Path } | { decision: 'rejected' } | { decision: 'merged'; intoId: string });
+/** A safety case number marks the change as urgent (CHG-18). */
+export type Decision = { basedOn: string; reason: string } & ({ decision: 'accepted'; path: Path; safetyCase?: string | undefined } | { decision: 'rejected' } | { decision: 'merged'; intoId: string; safetyCase?: string | undefined });
+/** Why a change is urgent: the mark on its request, or on one merged into it. */
+export type UrgentMark = { requestKey: string; safetyCase: string; reason: string; decidedBy: string; actingForName: string | null; decidedAt: Date };
 const nameOf: Record<Path, string> = { settings: 'settings', administrative: 'administrative', minor: 'minor', major: 'major' };
 
 /** What the submitter wrote. Its hash shows that a decision was made on exactly this content. */
@@ -191,7 +194,9 @@ export class ChangeRequests {
     if (r.submittedBy === userId(tx)) throw new DomainError('you submitted this request, so another Quality approver must decide on it', { kind: 'forbidden', rule: 'CHG-6' });
     ensure(r.status === 'submitted', `${r.key} is not waiting for a decision`);
     ensure(d.basedOn === hash, 'this request changed after you opened it; read it again', 'CHG-6');
-    const reason = d.reason.trim(), minimum = d.decision === 'rejected' ? null : await this.#minimum(tx.db, r);
+    const reason = d.reason.trim(), safetyCase = (d.decision !== 'rejected' && d.safetyCase?.trim()) || null;
+    ensure(!safetyCase || reason, 'say why this change is urgent', 'CHG-18');
+    const minimum = d.decision === 'rejected' ? null : await this.#minimum(tx.db, r);
     let result: Pick<Request, 'path' | 'mergedIntoId'> = { path: null, mergedIntoId: null };
     if (d.decision === 'accepted') {
       ensure(r.questionsRevisionId === (await this.questionsInForce(tx.db))?.revisionId, 'the classification questions were revised after it was submitted; its submitter must answer them again', 'CHG-2');
@@ -203,7 +208,7 @@ export class ChangeRequests {
       if (d.decision === 'merged') { await this.#checkMerge(tx.db, r, minimum!, d.intoId); result = { path: null, mergedIntoId: d.intoId }; }
     }
     await tx.db.update(changeRequests).set({ status: d.decision, ...result }).where(eq(changeRequests.id, id));
-    await this.#record(tx, r, { decision: d.decision, requestHash: hash, minimumPath: minimum, ...result, reason, actingForName: approver.actingFor?.name ?? null });
+    await this.#record(tx, r, { decision: d.decision, requestHash: hash, minimumPath: minimum, ...result, reason, safetyCase, actingForName: approver.actingFor?.name ?? null });
   }
   /** For a request that turned out to need another path. Its packages stop until it is accepted again. */
   async returnToTriage(tx: Tx, id: string, reason: string): Promise<void> {
@@ -217,7 +222,38 @@ export class ChangeRequests {
   }
   async #record(tx: Tx, r: Request, d: Omit<typeof triageDecisions.$inferInsert, 'changeRequestId' | 'decidedBy'>): Promise<void> {
     await tx.db.insert(triageDecisions).values({ ...d, changeRequestId: r.id, decidedBy: userId(tx) });
-    await tx.audit({ action: d.decision === 'returned' ? 'change request returned to triage' : `change request ${d.decision}`, objectType: 'change_request', objectId: r.id, before: { status: r.status, path: r.path }, after: { requestHash: d.requestHash, minimumPath: d.minimumPath ?? null, path: d.path ?? null, mergedIntoId: d.mergedIntoId ?? null, actingForName: d.actingForName ?? null }, reason: d.reason || undefined });
+    await tx.audit({ action: d.decision === 'returned' ? 'change request returned to triage' : `change request ${d.decision}`, objectType: 'change_request', objectId: r.id, before: { status: r.status, path: r.path }, after: { requestHash: d.requestHash, ...(d.safetyCase ? { safetyCase: d.safetyCase } : {}), minimumPath: d.minimumPath ?? null, path: d.path ?? null, mergedIntoId: d.mergedIntoId ?? null, actingForName: d.actingForName ?? null }, reason: d.reason || undefined });
+  }
+  /**
+   * The marks of the latest triage of a request and of everything merged into it (CHG-18).
+   * A return to triage keeps them until the request is decided again.
+   */
+  async #urgentMarks(db: Db, r: Request): Promise<UrgentMark[]> {
+    const marks: UrgentMark[] = [];
+    for (const x of await this.#together(db, r)) {
+      const [latest] = (await this.#latestDecisions(db, [x.id])).get(x.id)!;
+      if (latest?.safetyCase) marks.push({ requestKey: x.key, safetyCase: latest.safetyCase, reason: latest.reason, decidedBy: latest.decidedBy, actingForName: latest.actingForName, decidedAt: latest.decidedAt });
+    }
+    return marks;
+  }
+  /** Urgent only until the release. */
+  async #isUrgent(db: Db, r: Request): Promise<boolean> {
+    return ['submitted', 'accepted'].includes(r.status) && (await this.#urgentMarks(db, r)).length > 0 && !(await this.#isReleased(db, r.id));
+  }
+  /** The urgent changes, and the drafts they work on, so that everything that waits for them can be put first (CHG-18). */
+  async urgentWork(db: Db): Promise<{ changeIds: string[]; revisionIds: string[] }> {
+    const open = await db.select().from(changeRequests).where(inArray(changeRequests.status, ['submitted', 'accepted']));
+    await this.#preload(db, open.map((r) => r.id));
+    const changeIds: string[] = [], revisionIds: string[] = [];
+    for (const r of open) {
+      if (!(await this.#isUrgent(db, r))) continue;
+      changeIds.push(r.id);
+      for (const itemId of new Set([...(await this.#planned(db, r.id)), ...(await this.#draftsOf(db, r)).map((d) => d.itemId)])) {
+        const draft = await this.#items.open(db, itemId);
+        if (draft) revisionIds.push(draft.id);
+      }
+    }
+    return { changeIds, revisionIds };
   }
   async #checkMerge(db: Db, r: Request, minimum: Path, intoId: string): Promise<void> {
     ensure(intoId !== r.id, 'a request cannot be merged into itself');
@@ -401,7 +437,7 @@ export class ChangeRequests {
     await this.#preload(db, all.map((r) => r.id));
     for (const r of all) {
       const { id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn } = r, open = status === 'accepted';
-      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [] });
+      result.push({ id, key, title, status, path, minimumPath: minimum, submittedBy, submittedAt, replayOf, preparedByName, assignmentId, plannedOn, plan: open && !hasOnePackage(path!) ? await this.#progress(db, id) : null, released: open && (await this.#isReleased(db, id)), closed: (await this.closing.closure(db, id)) !== null, openActions: open ? (await this.closing.actions(db, id)).filter((a) => !a.finished) : [], urgent: await this.#isUrgent(db, r) });
     }
     return result;
   }
@@ -470,6 +506,7 @@ export class ChangeRequests {
     await this.#requestsById(db, ids);
     await this.#mergedInto(db, ids);
     await this.#acceptances(db, ids);
+    await this.#latestDecisions(db, ids);
     await this.plans.preload(db, ids);
     await this.releases.preload(db, ids);
     await this.closing.preload(db, ids);
@@ -490,6 +527,7 @@ export class ChangeRequests {
     return {
       ...r, ...(await this.closing.view(db, id)), hash: hashOf(r, await this.#affected(db, id)), affected: await this.#shownAffected(db, r), questions: await this.questions.load(db, r.questionsRevisionId), questionsCurrent: r.questionsRevisionId === (await this.questionsInForce(db))?.revisionId,
       allowedPaths: minimum ? allowedPaths(minimum) : [], mergedInto: into ? { id: into.id, key: into.key, title: into.title } : null, merged,
+      urgent: released || ['rejected', 'merged'].includes(r.status) ? [] : await this.#urgentMarks(db, r),
       decisions: (await db.select().from(triageDecisions).where(eq(triageDecisions.changeRequestId, id)).orderBy(desc(triageDecisions.id))),
       plan: plan && { itemId: plan.item.id, key: plan.item.key, approved: (await this.plans.approved(db, id)) !== null, open: plan.draft !== undefined }, needsPlan: r.path !== null && !hasOnePackage(r.path), released, mayReturn: r.status === 'accepted' && !released,
       drafts: await this.#draftsOf(db, r),
@@ -518,6 +556,11 @@ export class ChangeRequests {
   async #request(db: Db, id: string): Promise<Request> { return found((await this.#requestsById(db, [id])).get(id)![0], 'change request'); }
   #requestsById(db: Db, ids: string[]) { return rowsBy(db, 'change request', ids, (of) => db.select().from(changeRequests).where(inArray(changeRequests.id, of)), (r) => r.id); }
   #mergedInto(db: Db, ids: string[]) { return rowsBy(db, 'merged into', ids, (of) => db.select().from(changeRequests).where(inArray(changeRequests.mergedIntoId, of)), (r) => r.mergedIntoId!); }
+  /** Newest first. A return to triage is not a decision on the request. */
+  #latestDecisions(db: Db, ids: string[]) {
+    return rowsBy(db, 'triage', ids, (of) => db.select().from(triageDecisions)
+      .where(and(inArray(triageDecisions.changeRequestId, of), ne(triageDecisions.decision, 'returned'))).orderBy(desc(triageDecisions.id)), (d) => d.changeRequestId);
+  }
   #acceptances(db: Db, ids: string[]) {
     return rowsBy(db, 'acceptances', ids, (of) => db.select({ id: triageDecisions.id, request: triageDecisions.changeRequestId }).from(triageDecisions)
       .where(and(inArray(triageDecisions.changeRequestId, of), eq(triageDecisions.decision, 'accepted'))).orderBy(desc(triageDecisions.id)), (d) => d.request);

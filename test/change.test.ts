@@ -117,6 +117,33 @@ describe('triage', () => {
     await decide(id, { decision: 'accepted', path: 'major' });
     expect((await view(id)).decisions.map((d) => [d.decision, d.path])).toEqual([['accepted', 'major'], ['returned', null], ['accepted', 'minor']]);
   });
+  test('CHG-18: only triage marks a change urgent, with a reason and the number of the safety case', async () => {
+    const mark = async (id: string, safetyCase: string, reason: string, actor: Actor = w.who.qual) => { const { hash } = await view(id); return run((tx) => changes.decide(tx, id, { decision: 'accepted', path: 'minor', basedOn: hash, reason, safetyCase }), actor); };
+    const urgent = async (id: string) => (await w.uow.read((db) => changes.list(db))).find((r) => r.id === id)!.urgent;
+    const id = await submit(), rejected = await submit();
+    await expect(mark(id, 'SC-2026-004', ' ')).rejects.toMatchObject({ rule: 'CHG-18' });
+    await expect(mark(id, 'SC-2026-004', 'Clips break', w.who.eng)).rejects.toThrow(/only a Quality approver/);
+    await decide(rejected, { decision: 'rejected' });
+    await expect(w.db.owner.query(`insert into change.triage_decisions (change_request_id, decision, request_hash, reason, decided_by, safety_case) values ($1, 'rejected', 'x', 'x', $2, 'SC-1')`, [rejected, w.who.qual.id])).rejects.toThrow(/CHG-18/);
+    await mark(id, ' SC-2026-004 ', 'Clips break');
+    expect(await urgent(id)).toBe(true);
+    expect((await view(id)).urgent).toMatchObject([{ safetyCase: 'SC-2026-004', reason: 'Clips break', decidedBy: w.who.qual.id }]);
+    // The mark stays while the request waits for a new decision, and that decision decides it again.
+    await run((tx) => changes.returnToTriage(tx, id, 'Look again'));
+    expect(await urgent(id)).toBe(true);
+    await decide(id, { decision: 'accepted', path: 'minor' });
+    expect(await urgent(id)).toBe(false);
+    expect((await view(id)).urgent).toEqual([]);
+  });
+  test('CHG-18: an urgent request that is merged into another makes that one urgent', async () => {
+    const into = await submit(), other = await submit(), { hash } = await view(other);
+    await run((tx) => changes.decide(tx, other, { decision: 'merged', intoId: into, basedOn: hash, reason: 'Same clip', safetyCase: 'SC-2026-005' }), w.who.qual);
+    expect((await view(into)).urgent).toMatchObject([{ safetyCase: 'SC-2026-005' }]);
+    expect((await w.uow.read((db) => changes.urgentWork(db))).changeIds).toContain(into);
+    expect((await w.uow.read((db) => changes.urgentWork(db))).changeIds).not.toContain(other);
+    await decide(into, { decision: 'rejected' });
+    expect((await w.uow.read((db) => changes.urgentWork(db))).changeIds).not.toContain(into);
+  });
   test('CHG-2: a merged request makes the other one at least as strict', async () => {
     const [into, strict, settings, light] = [await submit(), await submit(input(answersFor.major)), await submit(input(answersFor.settings)), await accepted('minor')];
     await expect(decide(strict, { decision: 'merged', intoId: strict })).rejects.toThrow(/into itself/);
