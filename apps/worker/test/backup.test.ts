@@ -21,7 +21,7 @@ test('BKP-1: the backup account may read every table and sequence the QMS has, a
 // Needs Versity S3 Gateway and PostgreSQL 17's programs; CI always runs this. Set VERSITYGW and PG_TOOLS (see docs/development.md).
 describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env.CI)('backup and restore with real storage and the real pg_dump', () => {
   let db: Awaited<ReturnType<typeof testDatabase>>, storage: Awaited<ReturnType<typeof startObjectStore>>, endpoint: string;
-  const made: string[] = [], ada: Actor = { kind: 'user', id: crypto.randomUUID(), name: 'Ada' }, meta = { name: 'a.txt', description: 'Report', origin: 'Laboratory' };
+  const made: string[] = [], ada: Extract<Actor, { kind: 'user' }> = { kind: 'user', id: '', name: 'Ada' }, meta = { name: 'a.txt', description: 'Report', origin: 'Laboratory' };
   const address = (pool: pg.Pool) => (pool as unknown as { options: { connectionString: string } }).options.connectionString;
   const bucket = (name: string, lock = false) => storage.s3.send(new CreateBucketCommand({ Bucket: name, ObjectLockEnabledForBucket: lock }));
   beforeAll(async () => {
@@ -31,6 +31,7 @@ describe.skipIf(!(process.env.VERSITYGW && process.env.PG_TOOLS) && !process.env
     await firstSetup(new UnitOfWork(db.app), new Approvers(new ItemService(workPermissions)), { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [{ username: 'ada', fullName: 'Ada', temporaryPassword: 'temporary-password', systemAdministrator: true, workRoles: ['contributor' as const, 'tester' as const], functions: [] },
       { username: 'eva', fullName: 'Eva', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: (['engineering', 'risk'] as const).map((approvalFunction) => ({ approvalFunction, capacity: 'approver' as const })) },
       { username: 'quinn', fullName: 'Quinn', temporaryPassword: 'temporary-password', workRoles: ['contributor' as const, 'tester' as const], functions: [{ approvalFunction: 'quality', capacity: 'approver' }] }] });
+    ada.id = (await db.owner.query<{ id: string }>(`select id from access.users where username = 'ada'`)).rows[0]!.id; // Storing a file needs a role.
     await digest().seal(day(-1));
     await upload('first'); await upload('second');
   });
