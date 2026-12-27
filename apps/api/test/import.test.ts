@@ -28,14 +28,14 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`;
 });
 beforeEach(async () => {
-  product = (await run((tx) => s.product.products.create(tx, { name: 'Holder', description: '' }))).itemId;
+  product = (await run((tx) => s.product.products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }))).itemId;
   fmea = await newFmea();
 });
 afterAll(async () => { await app?.close(); await db?.close(); });
 
 const run = <T>(work: (tx: Tx) => Promise<T>, actor: Actor = who.ada) => s.uow.run(actor, work);
 const newFmea = async () => (await run((tx) => s.risk.fmeas.create(tx, { productItemId: product, name: 'Holder design', type: 'design', scope: 'All' }))).key;
-const newProduct = async () => { product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '' }))).itemId; };
+const newProduct = async () => { product = (await run((tx) => s.product.products.create(tx, { name: 'Other', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }))).itemId; };
 const input = (authorIds: string[] = []) => ({ fileName: 'old.xlsx', productItemId: product, authorIds });
 const preview = async (rows: Rows) => excel.preview(who.ada, input(), await importFile(rows));
 async function load(rows: Rows, authorIds: string[] = []) {

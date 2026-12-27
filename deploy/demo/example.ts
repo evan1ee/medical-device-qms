@@ -31,7 +31,7 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const signRecord = async (recordId: string, who: User) => { const { record } = await read((d) => s.records.history(d, recordId)), v = await read((d) => s.records.latest(d, recordId)), confirmation = await confirm(who, v.id, v.contentHash, s.records.handler(record.type).meaning, null); await run((tx) => s.records.sign(tx, { versionId: v.id, contentHash: v.contentHash, confirmation }), who); return record.key; };
   const link = (type: string, from: { revisionId: string }, to: { revisionId: string }, rationale: string) => run((tx) => s.trace.link(tx, { type, dependentRevisionId: from.revisionId, upstreamRevisionId: to.revisionId, rationale }));
 
-  const product = await run((tx) => s.product.products.create(tx, { name: 'Example tube holder', description: 'Holds an infusion tube at a bed rail. Invented for this demo.' })), productItemId = product.itemId;
+  const product = await run((tx) => s.product.products.create(tx, { name: 'Example tube holder', description: 'Holds an infusion tube at a bed rail. Invented for this demo.', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }, { market: 'US', deviceClass: 'II', route: '510k' }, { market: 'CN', deviceClass: 'II', route: 'registration' }] })), productItemId = product.itemId;
   const part = (partNumber: string, name: string) => run(async (tx) => { await s.product.numbers.addIfMissing(tx, { number: partNumber, type: 'part', description: name }); return s.product.parts.create(tx, { productItemId, partNumber, name }); }), partA = await part('A-100', 'Part A'), partB = await part('B-200', 'Part B');
   const need = (statement: string, source: string) => run((tx) => s.design.userNeeds.create(tx, { productItemId, statement, source })), staysIn = await need('The tube must not slip out while the patient moves.', 'Interview 3'), staysOn = await need('The holder must stay on the bed rail when someone pulls the tube.', 'Interview 5');
   const control = (description: string) => run((tx) => s.risk.controls.create(tx, { productItemId, description, type: 'design', newHazards: 'none', newHazardsAssessment: 'None found' })), holdsTube = await control('The slot of Part A holds the tube tight enough that it cannot slip out.'), holdsRail = await control('The clips of Part B are thick enough that the holder does not come off the bed rail.');
@@ -52,6 +52,17 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   const qsp = await run((tx) => s.procedures.create(tx, changeProcedure)), wi = await run((tx) => s.procedures.create(tx, workInstruction));
   const questions = await run((tx) => s.changes.createQuestions(tx, { settings: 'Does it change only settings of this system?', administrative: 'Does it change only wording, with no effect on the product?', major: ['Could it affect safety or performance?', 'Does it change the intended use?'] }));
   await pack('Procedures and classification questions', 'settings', qsp, wi, questions);
+
+  const company = await run((tx) => s.regulatory.createCompany(tx, { name: 'Example Medical Devices', address: 'Example Street 1, Example City' })), lists = [];
+  for (const market of ['EU', 'US', 'CN']) {
+    const list = await run((tx) => s.regulatory.createRequirements(tx, market)), draft = await read((d) => s.items.revision(d, list.revisionId)), { lines } = await read((d) => s.regulatory.requirements.load(d, list.revisionId));
+    await run((tx) => s.regulatory.editRequirements(tx, list.revisionId, { checkedAgainst: 'Only for this demo. Nobody compared this list with the law.', lines }, draft.contentHash)); lists.push(list);
+  }
+  await pack('Company and market requirements', 'settings', company, ...lists);
+  // The file for the EU is begun, so the one for the US starts with its evidence.
+  const file = await run((tx) => s.regulatory.startFile(tx, productItemId, 'EU')), opened = await read((d) => s.regulatory.view(d, file.itemId)), numberOf = (itemId: string) => read(async (d) => (await s.items.item(d, itemId)).key), productKey = await numberOf(productItemId), protocolKey = await numberOf(slotProtocol.itemId);
+  const answers: Record<string, [note: string, evidence: string[]]> = { description: ['The product record describes it.', [productKey]], classification: ['Class I, own declaration.', [productKey]], verification: ['', [protocolKey]], electrical: ['The holder has no electrical parts.', []], software: ['The holder has no software.', []], sterility: ['It is not sterile.', []] };
+  await run((tx) => s.regulatory.editFile(tx, file.revisionId, { lines: opened.rows.map(({ requirement: { code, topic } }) => { const a = answers[topic]; return { code, applies: !a ? '' : a[1].length ? 'yes' : 'no', note: a?.[0] ?? '', evidence: (a?.[1] ?? []).map((k) => ({ key: k, version: null })) }; }) }, opened.revision.contentHash));
 
   const why = 'Two clips broke in a trial with an invented prototype';
   const id = await run((tx) => s.changes.submit(tx, {
@@ -80,7 +91,7 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   await run((tx) => s.changes.assessments.answer(tx, id, [answer(questionIds.fit, 'no', 'The clip touches only the bed rail'), answer(questionIds.process, 'no', 'Same machine and settings'), answer(questionIds.use, 'no', 'The holder is used as before')]));
   const body = (await assessment()).activities.find((a) => a.id.endsWith(activityIds.regulatory))!; await run((tx) => s.changes.assessments.decide(tx, id, { activity: body.id, applies: true, reason: 'Every change of a control is looked at', seen: body.seen }), eva);
   const { hash: assessed } = await assessment(); await run((tx) => s.changes.assessments.confirm(tx, id, assessed));
-  const p = await plan(); await run((tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'The intended use and the principle of the clip stay the same' }, p.revision.contentHash), eva);
+  const p = await plan(); await run((tx) => s.changes.plans.giveFirstView(tx, p.revision.id, p.markets.map((m) => ({ market: m.code, view: 'not_needed' as const, reason: 'The intended use and the principle of the clip stay the same' })), p.revision.contentHash), eva);
   await approve(await run((tx) => s.changes.openGate1(tx, id)));
 
   const { recordId: test } = await run((tx) => s.verification.startTest(tx, { protocolItemId: clipProtocol.itemId, outputRevisionId: newDrawing.revisionId })), started = await read((d) => s.records.latest(d, test));
@@ -94,11 +105,11 @@ export async function loadExample(s: Services): Promise<{ change: string }> {
   await approve(await run((tx) => s.changes.openGate2(tx, id)));
   const none = (note: string) => ({ effect: 'none' as const, note });
   await run((tx) => s.changes.releases.saveEffectivity(tx, id, { start: { from: 'release', value: '' }, stock: none('No stock, invented product'), inWork: none('No parts in work'), inField: none('Never delivered') }, null));
-  const r = await release(); await run((tx) => s.changes.releases.decideOnBody(tx, id, { needed: false, reason: 'The intended use and the principle stay the same', answer: '', seenHash: r.seenHash }, r.decision!.revision.contentHash), eva);
+  const r = await release(); await run((tx) => s.changes.releases.decideOnMarkets(tx, id, { markets: r.markets.map((m) => ({ market: m.code, report: 'none' as const, reason: 'The intended use and the principle stay the same', answer: '', dueOn: '' })), seenHash: r.seenHash }, r.decision!.revision.contentHash), eva);
 
   const keyOf = async (itemId: string) => (await read((d) => s.items.item(d, itemId))).key, shown: Record<string, [string, string[]]> = {
     [activityIds.request]: ['Both changed records are named in the request.', [key]], [activityIds.verify]: ['Three samples were measured against the new limits.', [testKey]], [activityIds.risk]: ['The control was read again. It gets stronger.', [await keyOf(holdsRail.itemId)]],
-    [activityIds.review]: ['Held and signed.', [reviewKey]], [activityIds.transfer]: ['Prepared. It is released with this change.', [await keyOf(transfer.itemId)]], [activityIds.regulatory]: ['The Release Decision holds the answer: the notified body does not have to be told.', [key]],
+    [activityIds.review]: ['Held and signed.', [reviewKey]], [activityIds.transfer]: ['Prepared. It is released with this change.', [await keyOf(transfer.itemId)]], [activityIds.regulatory]: ['The Release Decision holds the answer for the EU, the US and China: no authority has to be told.', [key]],
   };
   for (const a of (await assessment()).confirmed!.activities.filter((x) => x.state === 'required')) { const [text, evidence] = shown[a.id.split('/')[1]!]!; await run((tx) => s.changes.assessments.recordOutcome(tx, id, a.id, { text, evidence })); }
   await s.packages.prepareAndSubmit(s.uow, ada, await run((tx) => s.changes.openRelease(tx, id)));

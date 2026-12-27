@@ -7,8 +7,8 @@ RUN npm ci && NEXT_TELEMETRY_DISABLED=1 npm run build && find apps packages -pat
   && npm ci --omit=dev -w @qms/api -w @qms/worker -w @qms/web
 
 FROM node:22-trixie-slim
-# Chromium makes the PDFs. pg_dump must not be older than the database, which is PostgreSQL 17.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium postgresql-client-17 && rm -rf /var/lib/apt/lists/*
+# Chromium makes the PDFs, and Chinese in them needs the Noto font. pg_dump must not be older than the database, which is PostgreSQL 17.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium fonts-noto-cjk postgresql-client-17 && rm -rf /var/lib/apt/lists/*
 WORKDIR /qms
 COPY --from=build /qms/package.json ./
 COPY --from=build /qms/node_modules ./node_modules

@@ -26,12 +26,12 @@ One "yes" or "not sure" makes the change **major**. If every answer is "no", it 
 | 7 | the intended use, the patients, the users or the place of use? |
 | 8 | a material, coating or process residue that touches the patient? |
 | 9 | sterility, the sterile packaging, the sterilization process or the shelf life? |
-| 10 | the certificate, the technical documentation the notified body approved, or a claim or warning on the label or in the instructions? |
+| 10 | a certificate, clearance, approval or registration in any market, the technical documentation behind it, or a claim or warning on the label or in the instructions? |
 | 11 | parts already made or devices in the field, so that they must be corrected or recalled? |
 
 ## Points to decide
 
 1. **Question 6 is strict.** Changing a tested limit makes the change major even if no risk is affected. Without that part, such a tolerance change could be minor.
-2. **Question 10 is broad.** The Regulatory Lead should name which certificate documents count.
+2. **Question 10 is broad.** The Regulatory Lead should name which documents count in each market.
 3. Should a new supplier or manufacturing process have a question of its own? Question 8 covers it only for patient-contact parts.
 4. A "yes" to question 11 may also mean an urgent safety change (OD-10).

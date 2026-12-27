@@ -13,6 +13,7 @@ The work that remains before the QMS can hold official records, ordered by what 
 | ☐ | A3 | Approve the [intended use statement](product.md). Validation can't begin without it | Quality lead | |
 | ☐ | A4 | [OD-9](open-decisions.md#regulatory-points-to-confirm): confirm the regulatory points against current texts (already overdue: needed by Step 2) | Regulatory lead | |
 | ☐ | A5 | [OD-6](open-decisions.md): retention periods (already overdue: needed by Step 5). Nothing is deleted until then | Quality and regulatory leads | |
+| ☐ | A6 | [OD-16](open-decisions.md): compare the proposed requirements of each market the company sells in with the law in force | Regulatory lead | |
 
 ## B. Cloud trial with invented data
 

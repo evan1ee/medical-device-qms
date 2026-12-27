@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
-import { answers, draftKinds, factAnswers, firstViews, oldPartEffects, paths, starts } from '@qms/change';
+import { answers, draftKinds, factAnswers, firstViews, oldPartEffects, paths, reports, starts } from '@qms/change';
 import { CurrentSession, type Session } from './http.ts';
 import { attachment, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
@@ -20,11 +20,11 @@ const based = z.string().max(100).nullable(), hash = z.string().max(100), note =
 const review = z.strictObject({ content: z.strictObject({ results: optional, controls: optional, residualRisk: optional, notes: z.array(z.strictObject({ recordId: id, note })).max(1000), stateHash: hash }), basedOn: based });
 const oldPart = z.strictObject({ effect: z.enum(oldPartEffects), note });
 const effectivity = z.strictObject({ content: z.strictObject({ start: z.strictObject({ from: z.enum(starts), value: z.string().trim().max(500) }), stock: oldPart, inWork: oldPart, inField: oldPart }), basedOn: based });
-const bodyDecision = z.strictObject({ needed: z.boolean(), reason: note, answer: note, seenHash: hash, basedOn: based });
+const market = z.string().max(50), marketDecisions = z.strictObject({ markets: z.array(z.strictObject({ market, report: z.enum(reports), reason: note, answer: note, dueOn: z.union([z.iso.date(), z.literal('')]) })).max(20), seenHash: hash, basedOn: based });
 const action = z.strictObject({ text: z.string().trim().min(1).max(1000), ownerId: id, dueOn: z.iso.date() }), outcome = z.strictObject({ outcome: main }), closure = z.strictObject({ note: z.string().trim().max(2000), basedOn: hash });
 const ruleAnswers = z.strictObject({ answers: z.array(z.strictObject({ procedureRevisionId: id, question: id, answer: z.enum(factAnswers), reason: optional })).min(1).max(100) });
 const activity = z.string().min(1).max(100), activityDecision = z.strictObject({ activity, applies: z.boolean(), reason: main, seen: hash }), confirmation = z.strictObject({ hash }), activityOutcome = z.strictObject({ activity, text: main, evidence: z.array(z.string().trim().max(50)).max(50) }), draftPdf = z.strictObject({ kind: z.enum(draftKinds) });
-const firstView = z.strictObject({ view: z.enum(firstViews), ...reason });
+const firstView = z.strictObject({ views: z.array(z.strictObject({ market, view: z.enum(firstViews), reason: note })).max(20), basedOn: hash });
 
 @ApiBearerAuth()
 @Controller()
@@ -80,7 +80,7 @@ export class ChangeController extends RecordRoutes {
   @Get('change-requests/:id/release') release(@Param('id', { schema: id }) r: string) { return this.s.uow.read((db) => this.s.changes.releases.view(db, r)); }
   @Put('change-requests/:id/review') @HttpCode(204) saveReview(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: review }) b: z.infer<typeof review>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.releases.saveReview(tx, r, b.content, b.basedOn)); }
   @Put('change-requests/:id/effectivity') @HttpCode(204) saveEffectivity(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: effectivity }) b: z.infer<typeof effectivity>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.releases.saveEffectivity(tx, r, b.content, b.basedOn)); }
-  @Post('change-requests/:id/notified-body-decision') @HttpCode(204) decideOnBody(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: bodyDecision }) { basedOn, ...b }: z.infer<typeof bodyDecision>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.releases.decideOnBody(tx, r, b, basedOn)); }
+  @Post('change-requests/:id/regulatory-decision') @HttpCode(204) decideOnMarkets(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: marketDecisions }) { basedOn, ...b }: z.infer<typeof marketDecisions>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.releases.decideOnMarkets(tx, r, b, basedOn)); }
   @Post('change-requests/:id/gate-2') async openGate2(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openGate2(tx, r)) }; }
   @Post('change-requests/:id/release-package') async openRelease(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string) { return { id: await this.s.uow.run(u.actor, (tx) => this.s.changes.openRelease(tx, r)) }; }
   /** A draft of a released record always belongs to a change (CHG-11). */
@@ -88,5 +88,5 @@ export class ChangeController extends RecordRoutes {
   @Get('items/:id/change') itemChange(@Param('id', { schema: id }) item: string) { return this.s.uow.read(async (db) => ({ holder: await this.s.changes.holderOf(db, item), effectivity: await this.s.changes.releases.effectivityOf(db, item) })); }
 
   @Put('change-plans/drafts/:id') @HttpCode(204) editPlan(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: planEdit }) b: z.infer<typeof planEdit>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.edit(tx, r, b.content, b.basedOn)); }
-  @Post('change-plans/drafts/:id/first-view') @HttpCode(204) giveFirstView(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: firstView }) { basedOn, ...b }: z.infer<typeof firstView>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.giveFirstView(tx, r, b, basedOn)); }
+  @Post('change-plans/drafts/:id/first-view') @HttpCode(204) giveFirstView(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: firstView }) b: z.infer<typeof firstView>) { return this.s.uow.run(u.actor, (tx) => this.s.changes.plans.giveFirstView(tx, r, b.views, b.basedOn)); }
 }

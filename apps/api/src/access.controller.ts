@@ -34,7 +34,7 @@ export class AccessController {
   signOut(@CurrentSession() session: Session) { return this.s.accounts.signOut(session.actor, session.token); }
   @Get('me')
   async me(@CurrentSession() session: Session) {
-    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
+    return this.s.uow.read(async (db) => ({ ...session.user, approvalFunctions: await this.s.approvers.functionsOf(db, session.user.id), regulatoryLead: (await this.s.approvers.eligibility(db, session.user.id, 'regulatory')) !== null, testInstallation: await isTestInstallation(db), company: (await this.s.regulatory.company(db))?.name ?? null, systemAdministrator: session.user.systemAdministrator, malwareScanning: this.s.malwareScanning, version: softwareVersion }));
   }
 
   /** What the signed-in person can sign or decide now. */

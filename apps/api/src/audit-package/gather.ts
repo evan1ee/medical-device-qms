@@ -1,5 +1,5 @@
 import { auditHistory, contentHash, DomainError, isTestInstallation, revisionLabel, type Db, type EvidenceFile, type Json } from '@qms/kernel';
-import type { Impact, ReleaseDecision, Review } from '@qms/change';
+import { decisionsOf, type Impact, type ReleaseDecision, type Review } from '@qms/change';
 import { outcome, type Test } from '@qms/verification';
 import type { Services } from '../services.ts';
 
@@ -122,7 +122,10 @@ async function facts(s: Services, db: Db, g: Omit<Gathered, 'facts' | 'names'>, 
     if (status !== 'released' && e.type.split('.')[0] !== 'change') found.push(`${e.key} ${e.label} is no longer in force; it was ${status} later.`);
   }
   for (const a of g.reviews.flatMap((r) => r.actions)) if (!a.closed) found.push(`Design review ${a.reviewKey} has an open action: ${a.text}.`);
-  if (g.decision?.bodyDecision?.needed && !g.decision.bodyDecision.answer) found.push('The notified body had to be told. No answer is recorded.');
+  for (const m of g.decision?.bodyDecision ? decisionsOf(g.decision.bodyDecision) : []) {
+    if (m.report === 'before' && !m.answer) found.push(`${m.market}: the authority had to be told. No answer is recorded.`);
+    if (m.later) found.push(`${m.market}: the authority must be told after the release, by ${m.later.dueOn}.`);
+  }
 
   const people = g.tasks.flatMap((t) => t.suggestions), undecided = people.filter((x) => !x.decision).length;
   for (const a of g.assignments) { const own = a.prepared.filter((p) => !p.replacedBy); found.push(`An agent worked on this change in ${a.key}: ${plural(a.calls.length, 'logged call')} and ${plural(own.length, 'prepared record')}, of which people rejected ${own.filter((p) => p.decision?.decision === 'rejected').length}.`); }

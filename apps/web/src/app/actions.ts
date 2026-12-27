@@ -78,7 +78,7 @@ const typedText = (source: string, pictures: PictureFile[]) => { try { return pa
 type TypedPart = { id: string | null; type: string; content?: string };
 async function contentFrom(kind: Kind, d: Data): Promise<Content> {
   const pictures = kind.fields.some((f) => f.input === 'texts') ? pictureFiles(await listFiles()) : [];
-  return Object.fromEntries(kind.fields.map((f) => {
+  return Object.fromEntries(kind.fields.filter((f) => f.input !== 'market').map((f) => { // The market of a list never changes.
     const value = text(d, f.name).trim();
     switch (f.input) {
       case 'number': return [f.name, value === '' ? null : value.replace(',', '.')];
@@ -90,6 +90,10 @@ async function contentFrom(kind: Kind, d: Data): Promise<Content> {
       case 'mapping': return [f.name, d.getAll(f.name).map(String).filter(Boolean).map((e) => JSON.parse(e))];
       case 'texts': { const bodies = d.getAll('textBody').map(String); return [f.name, d.getAll('textPlace').map((blockId, i) => ({ blockId: String(blockId), content: typedText(bodies[i]!, pictures) }))]; }
       case 'bom lines': return [f.name, rows(d, 'part', 'quantity', 'unit', 'lineNote').map(([partItemId, quantity, unit, note]) => ({ partItemId: partItemId!, quantity: quantity!.replace(',', '.'), unit: unit!, note: note! }))];
+      case 'markets': return [f.name, d.getAll('marketPath').map(String).filter(Boolean).map((v) => { const [market, deviceClass, route] = v.split('|'); return { market: market!, deviceClass: deviceClass!, route: route! }; })];
+      case 'requirements': { const at = (column: string) => d.getAll(column).map((v) => String(v).trim()), [title, citation, topic, shows] = ['reqTitle', 'reqCitation', 'reqTopic', 'reqShows'].map(at) as [string[], string[], string[], string[]];
+        // Only an empty one is dropped. One without a code stays, so the API can say what is missing.
+        return [f.name, at('reqCode').flatMap((code, i) => (code || title[i] || citation[i] || shows[i] ? [{ code, title: title[i]!, citation: citation[i]!, topic: topic[i]!, shows: shows[i]!, classes: at(`reqClasses-${i}`), routes: at(`reqRoutes-${i}`) }] : []))]; }
       case 'procedure': case 'with the procedure': return [f.name, JSON.parse(value || '[]') as Procedure['sections']]; // The API checks it.
       case 'template parts': return [f.name, (JSON.parse(value || '[]') as TypedPart[]).map((p) => (p.type === 'fixed' ? { ...p, content: typedText(p.content!, []) } : p))];
       case 'rating': return [f.name, value === '' ? null : Number(value)];
@@ -107,6 +111,14 @@ export async function createRecord(_: FormState, d: Data) {
 }
 export async function saveDraft(_: FormState, d: Data) {
   return attempt(async () => { const kind = kindOf(d); await api('PUT', `${kind.slug}/drafts/${text(d, 'revisionId')}`, { content: await contentFrom(kind, d), basedOn: text(d, 'basedOn') }); });
+}
+export async function startMarketFile(_: FormState, d: Data) { return attempt(async () => `/market-files/${(await api<{ itemId: string }>('POST', 'market-files', { productItemId: text(d, 'productItemId'), market: text(d, 'market') })).itemId}`); }
+export async function startRequirements(_: FormState, d: Data) { return attempt(async () => `/items/${(await api<{ itemId: string }>('POST', 'market-requirements', { market: text(d, 'market') })).itemId}`); }
+export async function saveMarketFile(_: FormState, d: Data) {
+  const lines = d.getAll('code').map(String).map((code) => ({ code, applies: text(d, `applies-${code}`), note: text(d, `note-${code}`), evidence: [
+    ...d.getAll(`evidence-${code}`).map(String).filter(Boolean).map((e) => ({ key: e.slice(0, e.indexOf('|')), version: e.slice(e.indexOf('|') + 1) as string | null })),
+    ...text(d, `add-${code}`).split(/[\s,;]+/).filter(Boolean).map((key) => ({ key: key.toUpperCase(), version: null }))] }));
+  return attempt(() => api('PUT', `market-files/drafts/${text(d, 'revisionId')}`, { content: { lines }, basedOn: text(d, 'basedOn') }));
 }
 export async function revise(_: FormState, d: Data) { return attempt(async () => { await api('POST', `items/${text(d, 'itemId')}/drafts`, { changeRequestId: text(d, 'changeRequestId') }); }); }
 export async function discard(_: FormState, d: Data) { return attempt(() => api('POST', `drafts/${text(d, 'revisionId')}/discard`, { reason: text(d, 'reason') })); }
@@ -162,7 +174,7 @@ export async function addFollowUp(_: FormState, d: Data) { return attempt(() => 
 export async function finishFollowUp(_: FormState, d: Data) { return attempt(() => api('POST', step(d, `actions/${text(d, 'actionId')}/outcome`), { outcome: text(d, 'outcome') })); }
 export async function closeChange(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'closure'), { note: text(d, 'note'), basedOn: text(d, 'basedOn') })); }
 export async function makeAuditPackage(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'audit-packages')); }); }
-export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { view: text(d, 'view'), reason: text(d, 'reason'), basedOn: text(d, 'basedOn') })); }
+export async function giveFirstView(_: FormState, d: Data) { return attempt(() => api('POST', `change-plans/drafts/${text(d, 'revisionId')}/first-view`, { views: d.getAll('market').map(String).map((m) => ({ market: m, view: text(d, `view-${m}`), reason: text(d, `reason-${m}`) })), basedOn: text(d, 'basedOn') })); }
 export async function openGate1(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-1'))).id}`); }
 const basedOn = (d: Data) => text(d, 'basedOn') || null;
 export async function saveEvidenceReview(_: FormState, d: Data) {
@@ -173,7 +185,10 @@ export async function saveEffectivity(_: FormState, d: Data) {
   const part = (name: string) => ({ effect: text(d, `${name}-effect`), note: text(d, `${name}-note`) }), from = text(d, 'from');
   return attempt(() => api('PUT', step(d, 'effectivity'), { content: { start: { from, value: from === 'release' ? '' : text(d, 'value') }, stock: part('stock'), inWork: part('inWork'), inField: part('inField') }, basedOn: basedOn(d) }));
 }
-export async function decideOnBody(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'notified-body-decision'), { needed: text(d, 'needed') === 'yes', reason: text(d, 'reason'), answer: text(d, 'answer'), seenHash: text(d, 'seenHash'), basedOn: basedOn(d) })); }
+export async function decideOnMarkets(_: FormState, d: Data) {
+  const markets = d.getAll('market').map(String).map((m) => ({ market: m, report: text(d, `report-${m}`), reason: text(d, `reason-${m}`), answer: text(d, `answer-${m}`), dueOn: text(d, `due-${m}`) }));
+  return attempt(() => api('POST', step(d, 'regulatory-decision'), { markets, seenHash: text(d, 'seenHash'), basedOn: basedOn(d) }));
+}
 export async function openGate2(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'gate-2'))).id}`); }
 export async function openRelease(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'release-package'))).id}`); }
 export async function openPackage(_: FormState, d: Data) { return attempt(async () => `/packages/${(await api<{ id: string }>('POST', step(d, 'packages'), { title: text(d, 'title') })).id}`); }

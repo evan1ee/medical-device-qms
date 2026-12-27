@@ -28,7 +28,7 @@ const sign = async (recordId: string, actor: Actor) => { const v = await latest(
 /** What the Change context answers. Its own rule is tested in change.test.ts. */
 let notYet: string | null = null;
 async function setup() {
-  const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '' })), productItemId = p.itemId;
+  const p = await run((tx) => product.products.create(tx, { name: 'Holder', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })), productItemId = p.itemId;
   const need: DesignInput = { productItemId, statement: 'Stays attached', otherSource: 'Standard', acceptanceCriterion: 'Holding force', lowerLimit: '25', upperLimit: null, unit: 'N' };
   const input = await run((tx) => design.inputs.create(tx, need));
   const output = await run((tx) => design.outputs.create(tx, { productItemId, partItemId: null, title: 'Clip', documentNumber: 'D-1', documentRevision: 'A', documentLocation: 'Folder' }));

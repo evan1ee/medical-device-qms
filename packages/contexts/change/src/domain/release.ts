@@ -1,3 +1,5 @@
+import { authorities, FIRST_MARKET, type MarketsNow } from './markets.ts';
+
 /** One record of the change, exactly as it is judged and later released or withdrawn. */
 export type Reviewed = { itemId: string; revisionId: string; key: string; label: string; hash: string; action: 'release' | 'withdraw' };
 export type ReviewedTest = { recordId: string; key: string; hash: string; /** Why the result still counts, if the tested content was edited afterwards. */ note: string };
@@ -34,8 +36,12 @@ export const oldPartEffects = ['', 'none', 'affected'] as const;
 /** What happens to parts made before the change. The note says why, or what to do with them. */
 export type OldPart = { effect: (typeof oldPartEffects)[number]; note: string };
 export type Effectivity = { start: Start } & Record<(typeof oldParts)[number], OldPart>;
-/** The final decision on telling the notified body. `seenHash` shows for which plan and records it was made. */
-export type BodyDecision = { needed: boolean; reason: string; answer: string; userId: string; name: string; actingForName: string | null; seenHash: string };
+export const reports = ['none', 'before', 'after'] as const;
+/** Whether the authority of one market must be told, and whether the release waits for its answer. A report after the release becomes a follow-up action of the person who decided (CHG-13). */
+export type MarketDecision = { market: string; report: (typeof reports)[number]; reason: string; answer: string; later: { actionId: string; dueOn: string } | null };
+/** The final decisions of the Regulatory Lead. `seenHash` shows for which plan and records they were made. A decision from before several markets is about the notified body only. */
+export type BodyDecision = { markets?: MarketDecision[]; needed?: boolean; reason?: string; answer?: string; userId: string; name: string; actingForName: string | null; seenHash: string };
+export const decisionsOf = (b: BodyDecision): MarketDecision[] => b.markets ?? [{ market: FIRST_MARKET, report: b.needed ? 'before' : 'none', reason: b.reason!, answer: b.answer!, later: null }];
 export type ReleaseDecision = Effectivity & { changeRequestId: string; bodyDecision: BodyDecision | null };
 
 /** Refuses days that do not exist, such as 31 February. */
@@ -43,18 +49,21 @@ export const isDate = (v: string) => { const t = Date.parse(`${v}T00:00:00Z`); r
 const names = { stock: 'parts in stock', inWork: 'work in progress', inField: 'devices in the field' };
 
 /** Readable reasons why nothing can be released under this decision yet (CHG-5). `seenHash` is the plan and records as they are now. */
-export function decisionProblems(d: ReleaseDecision, seenHash: string, today: string): string[] {
+export function decisionProblems(d: ReleaseDecision, seenHash: string, today: string, now: MarketsNow): string[] {
   const problems: string[] = [], { from, value } = d.start;
   if (!from) problems.push('it does not say from when the change applies (CHG-5)');
   else if (from !== 'release' && !value.trim()) problems.push(`the ${from} from which the change applies is missing (CHG-5)`);
   else if (from === 'date' && !isDate(value)) problems.push('the start is not a valid date (CHG-5)');
   else if (from === 'date' && value < today) problems.push('the start date is in the past, before the release (CHG-5)');
   for (const part of oldParts) if (!d[part].effect || !d[part].note.trim()) problems.push(`a decision with a reason for ${names[part]} is missing (CHG-5)`);
-  const b = d.bodyDecision;
-  if (!b) problems.push('the Regulatory Lead has not decided on the notified body (CHG-5)');
-  else {
-    if (b.seenHash !== seenHash) problems.push('the plan or a record changed after the decision on the notified body, so the Regulatory Lead must decide again (CHG-5)');
-    if (b.needed && !b.answer.trim()) problems.push('the notified body must be told, and its answer is not recorded yet (CHG-5)');
+  const b = d.bodyDecision, made = b ? decisionsOf(b) : [], without = now.markets.filter((m) => !made.some((x) => x.market === m.code)), concerned = now.markets.filter((m) => !without.includes(m));
+  problems.push(...now.problems);
+  if (without.length) problems.push(`the Regulatory Lead has not decided on ${authorities(without)} (CHG-5)`);
+  if (b && concerned.length && b.seenHash !== seenHash) problems.push(`the plan or a record changed after the decision on ${authorities(concerned)}, so the Regulatory Lead must decide again (CHG-5)`);
+  for (const m of concerned) {
+    const x = made.find((y) => y.market === m.code)!;
+    if (x.report === 'before' && !x.answer.trim()) problems.push(`${m.authority} must be told, and its answer is not recorded yet (CHG-5)`);
+    if (x.report === 'after' && !m.laterReport) problems.push(`${m.authority} must be told before the release, so the Regulatory Lead must decide again (CHG-5)`);
   }
   return problems;
 }

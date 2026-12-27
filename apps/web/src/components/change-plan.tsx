@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { get } from '../lib/api.ts';
-import type { Person, Plan } from '../lib/types.ts';
+import { viewsOf, type Market, type Person, type Plan } from '../lib/types.ts';
 
-export const firstViewNames: Record<string, string> = { needed: 'The notified body probably must be told', not_needed: 'The notified body probably need not be told', unclear: 'Not clear yet' };
+export const firstViewNames: Record<string, string> = { needed: 'Probably must be told', not_needed: 'Probably need not be told', unclear: 'Not clear yet' };
+export const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+export const marketTitle = (all: Market[], code: string) => { const m = all.find((x) => x.code === code); return m ? `${m.name}: ${m.authority}` : code; };
+export const personText = (p: { name: string; actingForName: string | null }) => `${p.name}${p.actingForName ? ` for ${p.actingForName}` : ''}`;
 export const planTexts = [['goal', 'What will change, and how'], ['risk', 'Effect on risk'], ['tests', 'How it will be tested']] as const;
 
 export async function PlanContent({ plan, previous }: { plan: Plan; previous?: Plan | undefined }) {
-  const people = await get<Person[]>('users'), actionsOf = (p: Plan) => p.actions.map((a) => `${a.text} (${people.find((x) => x.id === a.ownerId)?.name ?? 'no owner'}, due ${a.dueOn || 'not set'})`).join('\n'), actions = actionsOf(plan), actionsChanged = previous !== undefined && actionsOf(previous) !== actions;
+  const [people, markets] = await Promise.all([get<Person[]>('users'), get<Market[]>('markets')]), actionsOf = (p: Plan) => p.actions.map((a) => `${a.text} (${people.find((x) => x.id === a.ownerId)?.name ?? 'no owner'}, due ${a.dueOn || 'not set'})`).join('\n'), actions = actionsOf(plan), actionsChanged = previous !== undefined && actionsOf(previous) !== actions;
   const before = new Map(previous?.impacts.map((i) => [i.itemId, i])), gone = previous?.impacts.filter((i) => !plan.impacts.some((x) => x.itemId === i.itemId)) ?? [];
   const decision = (changes: boolean) => (changes ? 'Will change' : 'Not affected');
   const list = (changes: boolean) => (
@@ -26,7 +29,7 @@ export async function PlanContent({ plan, previous }: { plan: Plan; previous?: P
       {list(true)}{list(false)}
       {gone.length > 0 && <div><dt>No longer in the plan</dt><dd>{gone.map((i) => i.key).join(', ')}</dd></div>}
       <div className={actionsChanged ? 'changed' : ''}><dt>Follow-up actions{actionsChanged && ' (changed)'}</dt><dd>{actionsChanged && <><del>{actionsOf(previous!) || 'none'}</del>{' → '}</>}{actions || <em>none</em>}</dd></div>
-      <div className="fact"><dt>Notified body, first view</dt><dd>{plan.firstView ? `${firstViewNames[plan.firstView.view]}. ${plan.firstView.reason}\n${plan.firstView.name}${plan.firstView.actingForName ? ` for ${plan.firstView.actingForName}` : ''}` : <em>none yet</em>}</dd></div>
+      {plan.firstView ? viewsOf(plan.firstView).map((v) => <div key={v.market} className="fact"><dt>{marketTitle(markets, v.market)}, first view</dt><dd>{`${firstViewNames[v.view]}. ${v.reason}\n${personText(plan.firstView!)}`}</dd></div>) : <div className="fact"><dt>Authorities, first view</dt><dd><em>none yet</em></dd></div>}
     </dl>
   );
 }

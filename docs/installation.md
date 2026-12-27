@@ -88,6 +88,19 @@ IT also:
 
 10. Do the [restore test](#4-restore-test) before people start to work.
 
+### Another company
+
+Each company gets its own installation: its own server, database, buckets, keys and domain ([ADR-034](adr/ADR-034-several-markets.md)). Never point two companies at the same database or bucket. Choose the region of each one under OD-14. The program is the same for all.
+
+### First content of a company
+
+People enter this on the screens, and it is approved like every other setting:
+
+1. **Company:** its name and address. They appear on each PDF made from then on.
+2. **Market requirements:** under **Markets**, start the list of each market the company sells in. The Regulatory Lead compares it with the law in force, corrects it and writes down what they compared it with. Without that it can't be released.
+3. **Classification questions**, the **Risk Plan** and procedures, as for every company.
+4. **Products**, each with its markets, class and route. Then start a file for each market.
+
 ## 3. Every night
 
 At 02:15 UTC the server seals the audit trail, checks it, checks all stored files, and makes a backup. If a step fails, the others still run. The **Overview** tells everyone what failed, or that the jobs have not run for two days.

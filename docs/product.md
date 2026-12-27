@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Reduce the manual work of preparing design, risk and change records while keeping people responsible for quality decisions, and keep those records ready for audit.
+Reduce the manual work of preparing design, risk and change records while keeping people responsible for quality decisions, and keep those records ready for audit and for each market. Evidence is made once and used for every market that asks for it.
 
 **Working model:** a person provides intent and context → an agent prepares a proposal → a person verifies it → authorized people approve.
 
@@ -10,14 +10,14 @@ Reduce the manual work of preparing design, risk and change records while keepin
 
 | Topic | Decision |
 |---|---|
-| Users | One company, 11–50 users in the first year |
-| Product | Hardware device without software; sterile, contacts the patient, not implantable |
-| Market and class | EU first; MDR Class IIa or IIb |
+| Users | Any medical device company, each with its own installation; the first has 11–50 users ([ADR-034](adr/ADR-034-several-markets.md)) |
+| Markets | EU (MDR), United States (FDA) and China (NMPA), chosen for each product with class and route. No in vitro diagnostic devices |
+| Pilot product | Hardware device without software; sterile, contacts the patient, not implantable; EU, MDR Class IIa or IIb |
 | Manufacturing | Partly in-house, partly outsourced |
 | Current records | Word, Excel and folders |
 | Pilots | A marketed product first, then a product in development |
 
-There is no multi-tenancy, workflow designer or customer-specific configuration.
+Companies never share a database. What differs between them is content they approve, such as procedures, risk scales, templates and the requirements of each market. There is no workflow designer and no version for one customer.
 
 ## Draft intended use of the software
 
@@ -41,6 +41,7 @@ It must prove one scenario on one subsystem:
 | Change Requests; minor and major design changes | Other specialized change workflows |
 | Template-based documents and PDF | DOCX/XLSX export; free-form editor |
 | Three agent tasks through MCP, with file fallback | An AI provider integration owned by the QMS |
+| Requirements of each market, with a file of evidence for each product | Submission formats such as eSTAR, eRPS and EUDAMED |
 | Audit package for one change | Audit planning and findings management |
 
 Current company processes remain official for everything in the right-hand column. The QMS may store a reference to those records.
@@ -63,4 +64,4 @@ Candidates are Quality Improvement (nonconformance, CAPA, audits), Supply and Pr
 - A hash proves that a file has not changed since upload, not that its content is true.
 - A database administrator's changes made before that day's seal may go unnoticed.
 - Personal data is removed before upload where possible, because long retention conflicts with deletion rights.
-- [21 CFR Part 11](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11) is a benchmark for signatures, to keep US entry open. It is not a claim of compliance.
+- [21 CFR Part 11](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11) is a benchmark for signatures, also for companies that sell in the US. It is not a claim of compliance.

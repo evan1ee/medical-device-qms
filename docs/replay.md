@@ -30,7 +30,7 @@ Keep it as a signed record inside the company, not in the test installation and 
 | Effect on risk | | | | | |
 | Tests, results and deviations | | | | | |
 | Who approved what, and when in the process | | | | | |
-| Notified body decision | | | | | |
+| Decision on each authority, such as the notified body | | | | | |
 | From when it applied; stock, work in progress, devices in the field | | | | | |
 | Follow-up actions | | | | | |
 

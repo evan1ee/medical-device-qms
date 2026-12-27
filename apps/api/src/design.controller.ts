@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
+import { markets } from '@qms/product';
 import { CurrentSession, type Session } from './http.ts';
 import { decimal, edit, id, main, optional, RecordRoutes } from './records.ts';
 import { Services } from './services.ts';
 
-const product = z.strictObject({ name: main, description: optional });
+const code = z.string().trim().max(50), chosenMarkets = z.array(z.strictObject({ market: code, deviceClass: code, route: code })).max(20);
+const product = z.strictObject({ name: main, description: optional, markets: chosenMarkets }), newProduct = product.extend({ markets: chosenMarkets.default([]) });
 const part = z.strictObject({ productItemId: id, partNumber: main, name: optional });
 const need = z.strictObject({ productItemId: id, statement: main, source: optional });
 /** Also what an agent may suggest, apart from the product. */
@@ -21,8 +23,10 @@ const productEdit = edit(product), partEdit = edit(part), needEdit = edit(need),
 export class DesignController extends RecordRoutes {
   constructor(@Inject(Services) s: Services) { super(s); }
 
+  /** The markets that a product can be meant for, with their classes and routes. */
+  @Get('markets') markets() { return markets; }
   @Get('products') products() { return this.listOf(this.s.product.products); }
-  @Post('products') createProduct(@CurrentSession() u: Session, @Body({ schema: product }) b: z.infer<typeof product>) { return this.createOne(u, this.s.product.products, b); }
+  @Post('products') createProduct(@CurrentSession() u: Session, @Body({ schema: newProduct }) b: z.infer<typeof newProduct>) { return this.createOne(u, this.s.product.products, b); }
   @Put('products/drafts/:id') @HttpCode(204) editProduct(@CurrentSession() u: Session, @Param('id', { schema: id }) r: string, @Body({ schema: productEdit }) b: z.infer<typeof productEdit>) { return this.editDraft(u, this.s.product.products, r, b); }
 
   @Get('parts') parts() { return this.listOf(this.s.product.parts); }

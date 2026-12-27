@@ -50,7 +50,7 @@ describe('what an agent can reach', () => {
     await expect(ask({ firstAssessment: ' ' })).rejects.toThrow(/first write what you expect/); await expect(ask({ noPersonalData: false })).rejects.toThrow(/personal data/); await expect(ask({ productItemId: t.partA.itemId })).rejects.toThrow(/not a product/);
   });
   test('AIW-3, AIW-7: an agent reads only its product, never a marked record, and gets the same answer for both', async () => {
-    const w = await t.assigned(), foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other', description: '' })), secret = await t.run(async (tx) => { await s.product.numbers.addIfMissing(tx, { number: 'X-1', type: 'part', description: 'Hidden part' }); return s.product.parts.create(tx, { productItemId: foreign.itemId, partNumber: 'X-1', name: 'Hidden part' }); }), marked = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: t.productItemId, statement: 'Marked', source: '' }));
+    const w = await t.assigned(), foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] })), secret = await t.run(async (tx) => { await s.product.numbers.addIfMissing(tx, { number: 'X-1', type: 'part', description: 'Hidden part' }); return s.product.parts.create(tx, { productItemId: foreign.itemId, partNumber: 'X-1', name: 'Hidden part' }); }), marked = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: t.productItemId, statement: 'Marked', source: '' }));
     await t.run((tx) => s.personalData.mark(tx, marked.itemId));
     await agent(w.key, async (use) => {
       for (const key of [secret.key, marked.key, 'DI-999', foreign.key]) { const r = await use('get_record', { record: key }); expect(r.ok).toBe(false); expect(r.body.error).toBe(`there is no record "${key}" that this assignment can read`); }
@@ -89,7 +89,7 @@ describe('the assessment', () => {
   const evaluate = (ids: string[], answers: Parameters<typeof s.changes.assessments.evaluate>[2] = []) => t.read((d) => s.changes.assessments.evaluate(d, ids, answers));
   test('CHG-15: the same facts give the same result, and missing information is never "not applicable"', async () => {
     const one = await evaluate([t.drawingA.itemId, t.input.itemId]), two = await evaluate([t.input.itemId, t.drawingA.itemId]); expect(two.activities).toEqual(one.activities);
-    const state = Object.fromEntries(one.activities.map((a) => [a.title, a.state])); expect(state).toMatchObject({ 'Name the affected records': 'required', 'Assess and repeat verification': 'required', 'Assess validation': 'pending', 'Assess risk': 'required', 'Decide on the notified body': 'person', 'Transfer to manufacturing': 'required', 'Check the parts that fit together': 'pending' });
+    const state = Object.fromEntries(one.activities.map((a) => [a.title, a.state])); expect(state).toMatchObject({ 'Name the affected records': 'required', 'Assess and repeat verification': 'required', 'Assess validation': 'pending', 'Assess risk': 'required', 'Decide on the authorities': 'person', 'Transfer to manufacturing': 'required', 'Check the parts that fit together': 'pending' });
     expect(one.activities.every((a) => a.justification && a.source.revision === 'A' && a.source.section)).toBe(true); expect(one.questions).toHaveLength(3); expect((await evaluate([])).activities.filter((a) => a.state === 'not_applicable')).toEqual([]);
   });
   test('CHG-15: a no from an agent waits for a person, and several parts are assessed together', async () => {
@@ -186,7 +186,7 @@ test('CHG-16, CHG-17: the acceptance case, from one sentence to a released chang
   const bodyAgain = (await v()).activities.find((x) => x.id.endsWith(activity.regulatory))!; expect(bodyAgain.state).toBe('person'); await t.run((tx) => s.changes.assessments.decide(tx, id, { activity: bodyAgain.id, applies: true, reason: 'Always done here', seen: bodyAgain.seen }), t.eva); await t.run(async (tx) => s.changes.assessments.confirm(tx, id, (await s.changes.assessments.view(tx.db, id)).hash)); expect((await v()).confirmed).toMatchObject({ number: 2, current: true }); expect((await v()).earlier).toHaveLength(1);
 
   // Gate 1, the review, the tests and the release are the same workflow as for any other change.
-  const p = (await t.read((d) => s.changes.plans.view(d, id)))!; await t.run((tx) => s.changes.plans.giveFirstView(tx, p.revision.id, { view: 'not_needed', reason: 'No effect' }, p.revision.contentHash), t.eva); await approveAll(s, await t.run((tx) => s.changes.openGate1(tx, id)), t.people);
+  const p = (await t.read((d) => s.changes.plans.view(d, id)))!; await t.run((tx) => s.changes.plans.giveFirstView(tx, p.revision.id, p.markets.map((m) => ({ market: m.code, view: 'not_needed' as const, reason: 'No effect' })), p.revision.contentHash), t.eva); await approveAll(s, await t.run((tx) => s.changes.openGate1(tx, id)), t.people);
   await expect(releaseChange(s, id, t.ada, t.people)).rejects.toThrow(/the required activity "[^"]+" \(QSP-07, section [\d.]+\) has no outcome yet \(CHG-17\)/); for (const x of await t.read((d) => s.packages.list(d))) if (x.changeRequestId === id && !['released', 'cancelled'].includes(x.status)) await t.run((tx) => s.packages.cancel(tx, x.id, 'Outcomes first'));
   const required = (await v()).confirmed!.activities.filter((x) => x.state === 'required'); await expect(t.run((tx) => s.changes.assessments.recordOutcome(tx, id, required.find((x) => x.dependsOn.length)!.id, { text: 'Done', evidence: [gone] }))).rejects.toThrow(/first finish/); await expect(t.run((tx) => s.changes.assessments.recordOutcome(tx, id, required[0]!.id, { text: 'Done', evidence: ['DI-999'] }))).rejects.toThrow(/there is no record/);
   for (const x of required) await t.run((tx) => s.changes.assessments.recordOutcome(tx, id, x.id, { text: 'Done as asked', evidence: [gone] })); expect((await v()).confirmed!.unfinished).toEqual([]);
@@ -230,7 +230,7 @@ describe('controlled documents over MCP', () => {
     // Hazard and marked record: hazard must never leak through get_document's table placeholder.
     const hazard = await t.run((tx) => s.risk.hazards.create(tx, { productItemId: t.productItemId, name: 'Sharp edge', description: 'Hidden in table', applicability: 'applies', rationale: '' }));
     await t.run((tx) => s.personalData.mark(tx, hazard.itemId));
-    const foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other product', description: '' }));
+    const foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Other product', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const secretNeed = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: foreign.itemId, statement: 'Secret', source: '' }));
 
     const w1 = await t.assigned('Prepare a new Design summary document for the tube holder baseline.', 'Expect one new document using Design summary.');
@@ -406,17 +406,17 @@ describe('controlled documents over MCP', () => {
 
 describe('full record and trace-link preparation over MCP', () => {
   test('PNR-2, RSK-2, RSK-5, RSK-6, TRC-3, AIW-1, AIW-3, AIW-7: prepares records and trace links while keeping human decisions untouched', async () => {
-    // Verify table registration order: 6 risk tables first, then 9 new tables.
+    // Verify table registration order: 6 risk tables first, then the tables of the other areas and of each market.
     const tables = s.documents.tables().map((x) => x.id);
     expect(tables.slice(0, 6)).toEqual(['risk.criteria', 'risk.hazards', 'risk.lines', 'risk.controls', 'risk.conclusions', 'risk.evaluation']);
-    expect(tables.slice(6)).toEqual(['product.parts', 'product.boms', 'design.user_needs', 'design.inputs', 'design.outputs', 'design.transfers', 'verification.protocols', 'verification.tests', 'trace.matrix']);
+    expect(tables.slice(6)).toEqual(['product.parts', 'product.boms', 'design.user_needs', 'design.inputs', 'design.outputs', 'design.transfers', 'verification.protocols', 'verification.tests', 'trace.matrix', 'regulatory.eu', 'regulatory.us', 'regulatory.cn']);
 
-    const prod = await t.run((tx) => s.product.products.create(tx, { name: 'New valve', description: 'Baseline product' }));
+    const prod = await t.run((tx) => s.product.products.create(tx, { name: 'New valve', description: 'Baseline product', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const activeNum = await t.run((tx) => s.product.numbers.assign(tx, { type: 'part', description: 'Valve body' }));
     const withdrawnNum = await t.run((tx) => s.product.numbers.assign(tx, { type: 'part', description: 'Old valve cap' }));
     await t.run((tx) => s.product.numbers.withdraw(tx, withdrawnNum.id, 'Never used'));
 
-    const foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Secret product', description: '' }));
+    const foreign = await t.run((tx) => s.product.products.create(tx, { name: 'Secret product', description: '', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const secretNeed = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: foreign.itemId, statement: 'Hidden', source: '' }));
 
     const wId = await t.run((tx) => s.assignments.request(tx, {
@@ -603,7 +603,7 @@ describe('full record and trace-link preparation over MCP', () => {
 
 describe('bulk confirmation and baseline packaging', () => {
   test('AIW-1, AIW-4, AIW-6, AUD-1, CHG-1, REL-2: accepts sourced current items atomically, refuses unsourced or outdated, and creates a baseline package', async () => {
-    const prod = await t.run((tx) => s.product.products.create(tx, { name: 'Bulk clamp', description: 'Baseline bulk test' }));
+    const prod = await t.run((tx) => s.product.products.create(tx, { name: 'Bulk clamp', description: 'Baseline bulk test', markets: [{ market: 'EU', deviceClass: 'I', route: 'self_declaration' }] }));
     const existingNeed = await t.run((tx) => s.design.userNeeds.create(tx, { productItemId: prod.itemId, statement: 'Original need', source: 'Interview 1' }));
     const tpl = await t.run((tx) => s.documents.createTemplate(tx, {
       name: 'Bulk doc template',

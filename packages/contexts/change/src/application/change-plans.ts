@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { getTableName, inArray } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { contentHash, ControlledContent, DomainError, ensure, revisionLabel, rowsBy, userId, type ApprovalPolicy, type Db, type Item, type ItemService, type TraceService, type Tx } from '@qms/kernel';
-import { planProblems, sameBasis, type AssessmentRef, type Basis, type FirstView, type Impact, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
+import { planProblems, sameBasis, type AssessmentRef, type Basis, type Impact, type MarketView, type Neighbor, type Plan, type PlanText } from '../domain/plan.ts';
+import { onlyFirstMarket, sameMarkets, type MarketsNow } from '../domain/markets.ts';
 import type { FollowUpAction } from '../domain/closing.ts';
 import { plans } from '../infrastructure/schema.ts';
 
@@ -13,6 +14,8 @@ export type PlanInput = PlanText & { actions: (Omit<FollowUpAction, 'id'> & { id
 type BasisOf = (db: Db, changeRequestId: string) => Promise<Basis | null>;
 /** The confirmed assessment of activities, or why there is none (CHG-16). Null if no procedure has rules. */
 type AssessmentOf = (db: Db, changeRequestId: string) => Promise<AssessmentRef | string | null>;
+/** The markets that a change of these items concerns. */
+export type MarketsOf = (db: Db, itemIds: string[]) => Promise<MarketsNow>;
 const hashOf = ({ firstView: _, ...plan }: Plan): string => contentHash(plan);
 
 type OfRequest = PgTable & { revisionId: AnyPgColumn; changeRequestId: AnyPgColumn };
@@ -41,14 +44,18 @@ export class ChangePlans {
   readonly #policy: ApprovalPolicy;
   readonly #basisOf: BasisOf;
   readonly #assessmentOf: AssessmentOf;
+  readonly #marketsOf: MarketsOf;
 
-  constructor(items: ItemService, trace: TraceService, policy: ApprovalPolicy, basisOf: BasisOf, assessmentOf: AssessmentOf = async () => null) {
-    this.#items = items; this.#trace = trace; this.#policy = policy; this.#basisOf = basisOf; this.#assessmentOf = assessmentOf;
+  constructor(items: ItemService, trace: TraceService, policy: ApprovalPolicy, basisOf: BasisOf, assessmentOf: AssessmentOf = async () => null, marketsOf: MarketsOf = async () => onlyFirstMarket) {
+    this.#items = items; this.#trace = trace; this.#policy = policy; this.#basisOf = basisOf; this.#assessmentOf = assessmentOf; this.#marketsOf = marketsOf;
     this.content = new ControlledContent<Plan>(items, {
       type: PLAN, prefix: 'CP', approvalClass: 'standard', table: plans, addedLater: ['assessment'],
-      problems: async (plan, db) => planProblems(plan, { basis: await this.#basisOf(db, plan.changeRequestId), planHash: hashOf(plan), assessment: await this.#assessmentOf(db, plan.changeRequestId), ...(await this.#around(db, plan)) }),
+      problems: async (plan, db) => planProblems(plan, { basis: await this.#basisOf(db, plan.changeRequestId), planHash: hashOf(plan), assessment: await this.#assessmentOf(db, plan.changeRequestId), markets: await this.markets(db, plan), ...(await this.#around(db, plan)) }),
     });
   }
+
+  /** The markets of everything that the plan changes. */
+  markets(db: Db, plan: Plan | null): Promise<MarketsNow> { return this.#marketsOf(db, plan?.impacts.filter((i) => i.changes).map((i) => i.itemId) ?? []); }
 
   preload(db: Db, changeRequestIds: string[]) { return preloadRecords(db, this.#items, plans, changeRequestIds); }
   find(db: Db, changeRequestId: string) { return findRecord(db, this.#items, plans, changeRequestId); }
@@ -110,13 +117,14 @@ export class ChangePlans {
     await this.content.edit(tx, found.draft.id, { ...plan, goal: text.goal, risk: text.risk, tests: text.tests }, found.draft.contentHash, reason);
     return { itemId: found.item.id, revisionId: found.draft.id };
   }
-  /** CHG-10: only the Regulatory Lead or their delegate, and only for the plan they read. */
-  async giveFirstView(tx: Tx, revisionId: string, input: Pick<FirstView, 'view' | 'reason'>, basedOn: string): Promise<void> {
+  /** CHG-10: only the Regulatory Lead or their delegate, for every market of the change, and only for the plan they read. */
+  async giveFirstView(tx: Tx, revisionId: string, views: MarketView[], basedOn: string): Promise<void> {
     const lead = await this.#policy.eligibility(tx.db, userId(tx), 'regulatory');
-    if (!lead) throw new DomainError('only the Regulatory Lead records the view on the notified body', { kind: 'forbidden', rule: 'CHG-10' });
-    ensure(input.reason.trim(), 'a reason is required');
-    const plan = await this.#load(tx.db, revisionId);
-    await this.content.edit(tx, revisionId, { ...plan, firstView: { view: input.view, reason: input.reason.trim(), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, planHash: hashOf(plan) } }, basedOn);
+    if (!lead) throw new DomainError('only the Regulatory Lead records the view on the authorities', { kind: 'forbidden', rule: 'CHG-10' });
+    const plan = await this.#load(tx.db, revisionId), { markets } = await this.markets(tx.db, plan);
+    ensure(views.every((v) => v.reason.trim()), 'a reason is required');
+    ensure(sameMarkets(markets, views), 'a view is needed for exactly the markets that this plan concerns; reload the page', 'CHG-10');
+    await this.content.edit(tx, revisionId, { ...plan, firstView: { views: views.map(({ market, view, reason }) => ({ market, view, reason: reason.trim() })), userId: userId(tx), name: tx.actor.name, actingForName: lead.actingFor?.name ?? null, planHash: hashOf(plan) } }, basedOn);
   }
 
   /** What a change waits for before Gate 1 has approved its plan. */
@@ -143,7 +151,7 @@ export class ChangePlans {
     }
     return {
       item, revision: { id: shown.id, label: revisionLabel(shown.number), status: shown.status, contentHash: shown.contentHash }, content: plan, rows: rows.sort((a, b) => a.key.localeCompare(b.key)),
-      firstViewCurrent: plan.firstView?.planHash === hashOf(plan), approved: (await this.approved(db, changeRequestId)) !== null, problems: draft ? await this.content.releaseProblems(db, draft.id) : [],
+      firstViewCurrent: plan.firstView?.planHash === hashOf(plan), markets: (await this.markets(db, plan)).markets, approved: (await this.approved(db, changeRequestId)) !== null, problems: draft ? await this.content.releaseProblems(db, draft.id) : [],
     };
   }
 

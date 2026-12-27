@@ -33,7 +33,7 @@ async function areaOf(all: Area[], path: string): Promise<string> {
   const [, first, id] = path.split('/');
   if (first === 'items' && id) {
     const type = (await get<History>(`items/${id}`)).item.type, kind = kindByType(type);
-    return all.find((a) => a.sections.some((s) => s.lists === kind && kind))?.name ?? 'Work';
+    return (kind?.group === 'Markets' ? 'Markets' : all.find((a) => a.sections.some((s) => s.lists === kind && kind))?.name) ?? 'Work';
   }
   if (first === 'quality-records' && id) return (await get<RecordView>(`records/${id}`)).record.type === 'design.review' ? 'Design' : 'Testing';
   return areaOfPath(all, path);
@@ -79,7 +79,7 @@ export async function Panel({ path }: { path: string }) {
           })}
         </nav>
         <form action={signOut} className="user">
-          <div><span className="name">{me.name}</span><Link href="/change-password">Change password</Link></div>
+          <div><span className="name">{me.name}</span>{me.company && <span className="note">{me.company}</span>}<Link href="/change-password">Change password</Link></div>
           <button className="quiet">Sign out</button>
         </form>
       </div>
