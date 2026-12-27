@@ -27,7 +27,7 @@ export function areas(me: Me): Area[] {
 }
 
 /** Pages that belong to an area without standing below one of its sections. */
-const elsewhere: Record<string, string> = { numbers: 'Work', 'evidence-approvals': 'Testing', 'market-files': 'Markets' };
+const elsewhere: Record<string, string> = { numbers: 'Work', search: 'Work', 'evidence-approvals': 'Testing', 'market-files': 'Markets' };
 
 export function areaOfPath(all: Area[], path: string): string {
   const first = path.split('/')[1] ?? '';

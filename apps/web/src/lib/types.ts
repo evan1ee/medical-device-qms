@@ -195,3 +195,8 @@ export type Batch = {
   id: string; number: string; partNumberId: string; partNumber: string; description: string; producedOn: string; quantity: number;
   addedByName: string; addedAt: string; withdrawnReason: string | null;
 };
+export type Hit = { at: 'item' | 'record' | 'change' | 'package' | 'evidence' | 'file' | 'part_number' | 'batch'; id: string; key: string; kind: string; title: string; status: string; revision: string | null; place: { field: string; text: string } | null; exact: boolean };
+export type ChainRow = {
+  itemId: string; key: string; kind: string; title: string; status: string; revision: string; here: boolean; links: { relation: string; itemId: string; key: string; state: string | null }[];
+  tests: { recordId: string; key: string; outcome: string; signed: boolean; approved: boolean; usable: boolean; earlier: boolean }[]; evidence: { recordId: string; key: string; state: string }[]; missing: string[];
+};

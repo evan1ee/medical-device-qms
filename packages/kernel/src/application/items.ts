@@ -106,6 +106,23 @@ export class ItemService {
     const oldNumbers = await oldNumbersOf(db, [...byItem.keys()]);
     return [...byItem.values()].map((entry) => ({ ...entry, oldNumber: oldNumbers.get(entry.item.id) ?? null }));
   }
+  /** The draft and the released revision of each item with their content, newest first. An item that has neither is shown as it last was. */
+  async contents(db: Db, only: { itemIds?: string[]; type?: string } = {}): Promise<{ item: Item; revisions: (Revision & { label: string; content: Json })[] }[]> {
+    if (only.itemIds?.length === 0) return [];
+    const rows = await db.select({ item: items, revision: itemRevisions }).from(items).innerJoin(itemRevisions, eq(itemRevisions.itemId, items.id))
+      .where(and(only.itemIds && inArray(items.id, only.itemIds), only.type ? eq(items.type, only.type) : undefined)).orderBy(items.key, desc(itemRevisions.number));
+    const byItem = new Map<string, { item: Item; revisions: Revision[] }>();
+    for (const { item, revision } of rows) { const entry = byItem.get(item.id) ?? { item, revisions: [] }; entry.revisions.push(revision); byItem.set(item.id, entry); }
+    const shown = [...byItem.values()].map(({ item, revisions }) => { const current = revisions.filter((r) => ['draft', 'in_review', 'released'].includes(r.status)); return { item, revisions: current.length ? current : revisions.slice(0, 1) }; });
+    await this.preload(db, shown.flatMap(({ item, revisions }) => revisions.map((r) => ({ itemId: item.id, revisionId: r.id, type: item.type }))));
+    const result = [];
+    for (const { item, revisions } of shown) {
+      const full = [];
+      for (const r of revisions) full.push({ ...r, label: revisionLabel(r.number), content: await this.handler(item.type).loadContent(db, r.id) });
+      result.push({ item, revisions: full });
+    }
+    return result;
+  }
   async nextKey(tx: Tx, prefix: string): Promise<string> {
     return nextKey(tx, items, prefix);
   }

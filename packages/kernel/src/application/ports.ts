@@ -80,6 +80,8 @@ export interface RecordTypeHandler {
   /** Who writes this kind of record. One of these roles is enough. */
   readonly writtenBy: readonly WorkRole[];
   loadContent(db: Db, versionId: string): Promise<Json>;
+  /** Reads many contents at once, so that loadContent finds them without a query. */
+  preload(db: Db, versionIds: string[]): Promise<void>;
   copyContent(tx: Tx, fromVersionId: string, toVersionId: string): Promise<void>;
   /** Throws if this person may not write in the record. */
   mayWrite?(db: Db, versionId: string, userId: string): Promise<void>;

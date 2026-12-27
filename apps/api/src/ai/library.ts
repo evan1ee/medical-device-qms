@@ -19,6 +19,8 @@ export const traceLinkAllowed = (fromType: string, relation: TraceRelation, toTy
   const [from, to] = allowedTracePairs[relation];
   return from.includes(fromType) && to.includes(toType);
 };
+/** What a record is called where only its number would say too little. */
+export const titleIn = (content: Fields): string => (content.partNumber ? `${content.partNumber} ${content.name}` : content.name ?? content.title ?? content.statement ?? content.description ?? content.functionOrStep ?? content.scope ?? '').slice(0, 200);
 const PART = 'product.part', BOM = 'product.bom', OUTPUT = 'design.output', PROCEDURE = 'documents.procedure', DOCUMENT = 'documents.document';
 const plain = (text: string) => text.trim().toLowerCase();
 /** One line per part, so that a person can read and correct it. */
@@ -115,7 +117,7 @@ export class AgentLibrary {
     for (const type of kinds ?? Object.keys(this.#kinds)) for (const { item } of await this.#s.items.list(this.#db, type)) {
       if (!(await this.#mayRead(item))) continue;
       const revision = (await currentFor(this.#s, this.#db, item.id, this.#changeRequestId))!, { content } = await this.#kinds[type]!.read(this.#db, revision.id);
-      result.push({ record: item.key, kind: typeName(type), revision: revisionLabel(revision.number), status: revision.status, title: (content.partNumber ? `${content.partNumber} ${content.name}` : content.name ?? content.title ?? content.statement ?? content.description ?? content.functionOrStep ?? content.scope ?? '').slice(0, 200), type, itemId: item.id });
+      result.push({ record: item.key, kind: typeName(type), revision: revisionLabel(revision.number), status: revision.status, title: titleIn(content), type, itemId: item.id });
     }
     return result;
   }

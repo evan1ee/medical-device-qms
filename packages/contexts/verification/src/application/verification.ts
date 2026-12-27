@@ -35,7 +35,7 @@ export class Verification {
     });
     services.records.register({
       type: TEST, meaning: 'performed', writtenBy: ['tester'],
-      loadContent: (db, id) => this.#tests.load(db, id), copyContent: (tx, from, to) => this.#tests.copy(tx, from, to), files: async (db, id) => (await this.#tests.load(db, id)).fileIds,
+      loadContent: (db, id) => this.#tests.load(db, id), preload: (db, ids) => this.#tests.preload(db, ids), copyContent: (tx, from, to) => this.#tests.copy(tx, from, to), files: async (db, id) => (await this.#tests.load(db, id)).fileIds,
       mayWrite: async (db, id, user) => { if ((await this.#tests.load(db, id)).testerId !== user) throw new DomainError('only the tester records and corrects this test', { kind: 'forbidden' }); },
       mayCancel: async (db, id) => { const t = await this.#tests.load(db, id); ensure(outcome(t) !== 'failed' && t.changedFailures.length === 0, 'this test has a recorded failure, so it must be finished', 'TST-3'); },
       completionProblems: async (db, id) => { const t = await this.#tests.load(db, id); return [...testProblems(t, new Date().toISOString().slice(0, 10)), ...(await this.#correctionProblems(db, id, t))]; },
@@ -59,7 +59,7 @@ export class Verification {
     });
     services.records.register({
       type: DEVIATION, meaning: 'closed', writtenBy: ['contributor', 'tester'],
-      loadContent: (db, id) => this.#deviations.load(db, id), copyContent: (tx, from, to) => this.#deviations.copy(tx, from, to), files: async (db, id) => (await this.#deviations.load(db, id)).fileIds,
+      loadContent: (db, id) => this.#deviations.load(db, id), preload: (db, ids) => this.#deviations.preload(db, ids), copyContent: (tx, from, to) => this.#deviations.copy(tx, from, to), files: async (db, id) => (await this.#deviations.load(db, id)).fileIds,
       completionProblems: async (db, id) => {
         const d = await this.#deviations.load(db, id), t = await this.#test(db, d.testId), problems = deviationProblems(d);
         if (!t.complete) problems.push(`${t.record.key} must be signed by its tester first`);
@@ -134,10 +134,10 @@ export class Verification {
     await this.#records.edit(tx, versionId, basedOn, async () => this.#deviations.update(tx, versionId, { ...entries, covers: needs((await this.#test(tx.db, testId)).content) }));
   }
 
-  async coverage(db: Db) {
+  async coverage(db: Db, itemIds?: Set<string>) {
     const result: { itemId: string; testId: string; key: string; outcome: Outcome; signed: boolean; approved: boolean; usable: boolean; testedHash: string }[] = [];
     for (const t of await this.#known(db)) {
-      if (t.record.cancelledAt) continue;
+      if (t.record.cancelledAt || (itemIds && !t.content.checks.some((c) => itemIds.has(c.itemId)))) continue;
       const approved = await this.#evidence.approved(db, t.record.id), usable = approved && (await this.#limits(db, t.record.id)).length === 0;
       for (const c of t.content.checks) result.push({ itemId: c.itemId, testId: t.record.id, key: t.record.key, outcome: outcome(t.content), signed: t.complete, approved, usable, testedHash: c.hash });
     }
@@ -178,11 +178,11 @@ export class Verification {
     ensure(record.type === TEST, `${record.key} is not a test`);
     return { record, content: await this.#tests.load(db, version.id), complete: version.status === 'complete' };
   }
-  async #known(db: Db): Promise<Known[]> { const all: Known[] = []; for (const r of await this.#records.all(db, TEST)) all.push(await this.#test(db, r.id)); return all; }
+  async #known(db: Db): Promise<Known[]> { return (await this.#records.contents(db, TEST)).map((t) => ({ record: t.record, content: t.content as unknown as Test, complete: t.version.status === 'complete' })); }
   async #deviationsOf(db: Db, testId: string) {
     const all: { record: QualityRecord; content: Deviation; complete: boolean }[] = [];
-    for (const record of await this.#records.all(db, DEVIATION)) {
-      const version = await this.#records.latest(db, record.id), content = await this.#deviations.load(db, version.id);
+    for (const { record, version, content: stored } of await this.#records.contents(db, DEVIATION)) {
+      const content = stored as unknown as Deviation;
       if (content.testId === testId && !record.cancelledAt) all.push({ record, content, complete: version.status === 'complete' });
     }
     return all;

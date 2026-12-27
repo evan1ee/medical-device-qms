@@ -3,6 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { DomainError, ensure, found } from '../domain/errors.ts';
 import { contentHash, type Json } from '../domain/hash.ts';
 import { auditEntries, records, recordVersions, signatures } from '../infrastructure/schema.ts';
+import { remembers, rowsBy } from '../infrastructure/read-cache.ts';
 import { userId, type Db, type Tx } from '../infrastructure/unit-of-work.ts';
 import { blockedFiles } from './file-blocks.ts';
 import { nextKey } from './items.ts';
@@ -33,15 +34,27 @@ export class RecordService {
     return handler;
   }
 
-  async record(db: Db, recordId: string): Promise<QualityRecord> { return found((await db.select().from(records).where(eq(records.id, recordId)))[0], 'record'); }
+  async record(db: Db, recordId: string): Promise<QualityRecord> { return found((await this.#records(db, [recordId])).get(recordId)![0], 'record'); }
   async version(db: Db, versionId: string): Promise<RecordVersion> { return found((await db.select().from(recordVersions).where(eq(recordVersions.id, versionId)))[0], 'record version'); }
   async latest(db: Db, recordId: string): Promise<RecordVersion> {
-    return found((await db.select().from(recordVersions).where(eq(recordVersions.recordId, recordId)).orderBy(desc(recordVersions.number)).limit(1))[0], 'record version');
+    return found((await this.#versions(db, [recordId])).get(recordId)![0], 'record version');
   }
+  #records(db: Db, ids: string[]) { return rowsBy(db, 'record', ids, (missing) => db.select().from(records).where(inArray(records.id, missing)), (r) => r.id); }
+  #versions(db: Db, recordIds: string[]) { return rowsBy(db, 'record versions', recordIds, (missing) => db.select().from(recordVersions).where(inArray(recordVersions.recordId, missing)).orderBy(desc(recordVersions.number)), (v) => v.recordId); }
   async lastComplete(db: Db, recordId: string): Promise<RecordVersion | undefined> {
     return (await db.select().from(recordVersions).where(and(eq(recordVersions.recordId, recordId), eq(recordVersions.status, 'complete'))).orderBy(desc(recordVersions.number)).limit(1))[0];
   }
   async all(db: Db, type: string): Promise<QualityRecord[]> { return db.select().from(records).where(eq(records.type, type)).orderBy(records.key); }
+  /** Every record of a type with the content of its latest version. */
+  async contents(db: Db, type: string): Promise<{ record: QualityRecord; version: RecordVersion; content: Json }[]> {
+    const all = await this.all(db, type), handler = this.handler(type), result = [];
+    if (remembers(db)) {
+      await this.#records(db, all.map((r) => r.id));
+      await handler.preload(db, [...(await this.#versions(db, all.map((r) => r.id))).values()].map(([latest]) => latest!.id));
+    }
+    for (const record of all) { const version = await this.latest(db, record.id); result.push({ record, version, content: await handler.loadContent(db, version.id) }); }
+    return result;
+  }
 
   /** ACC-6, ACC-7. Without a type, for whoever writes any kind of quality record. */
   ensureWriter(by: Pick<Tx, 'db' | 'actor'>, type?: string): Promise<void> { return this.#permissions.ensure(by, ...(type ? this.handler(type).writtenBy : (['contributor', 'tester'] as const))); }

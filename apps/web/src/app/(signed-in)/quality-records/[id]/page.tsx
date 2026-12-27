@@ -7,6 +7,7 @@ import { kinds, recordName, time } from '../../../../lib/kinds.ts';
 import { lookups } from '../../../../lib/lookup.ts';
 import type { AuditEntry, Deviation, Listed, Me, Person, RecordView, Review, ReviewAction, ReviewedRecord, Test } from '../../../../lib/types.ts';
 import { cancelRecord, closeAction, confirmChange, correctRecord, openDeviation, saveDeviation, saveReview, saveTest, signRecord } from '../../../actions.ts';
+import { TraceChain } from '../../../../components/chain.tsx';
 import { AuditTrail, Crumbs } from '../../../../components/page.tsx';
 
 const statements: Record<string, string> = { performed: 'I performed this test, and this record is complete and correct.', closed: 'I have assessed this deviation and close it.', participated: 'I took part in this review, and this record is correct.' };
@@ -86,6 +87,7 @@ export default async function QualityRecordPage({ params, searchParams }: { para
           {evidence.usedBy.length > 0 && <p>Used by {evidence.usedBy.map((l) => <span key={l.id}><Link href={`/items/${l.dependentItemId}`}>{l.dependentKey}</Link> <Badge code={l.state} /> </span>)}</p>}
         </section>
       )}
+      {!isReview && !record.cancelledAt && !signing && <TraceChain of={`records/${id}`} />}
       {isTest && !record.cancelledAt && !signing && (
         <section><details><summary>Open a deviation</summary><p className="soft">For a failure, a missing result, equipment out of calibration or any other departure from the protocol.</p><ActionForm action={openDeviation} submit="Open deviation" hidden={{ testId: id }}><DeviationFields names={names} /></ActionForm></details></section>
       )}

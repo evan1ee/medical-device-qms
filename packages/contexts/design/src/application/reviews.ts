@@ -19,7 +19,7 @@ export class DesignReviews {
     this.#items = items; this.#records = records; this.#policy = policy;
     records.register({
       type: REVIEW, meaning: 'participated', writtenBy: ['contributor'],
-      loadContent: (db, id) => this.#content.load(db, id), copyContent: (tx, from, to) => this.#content.copy(tx, from, to),
+      loadContent: (db, id) => this.#content.load(db, id), preload: (db, ids) => this.#content.preload(db, ids), copyContent: (tx, from, to) => this.#content.copy(tx, from, to),
       completionProblems: async (db, id) => { const r = await this.#content.load(db, id); return reviewProblems(r, await this.#authors(db, r), new Date().toISOString().slice(0, 10)); },
       signer: async (db, id, user) => { if (!(await this.#content.load(db, id)).participants.some((p) => p.userId === user)) throw new DomainError('only a participant signs this review', { kind: 'forbidden' }); return { actingFor: null }; },
       files: async (db, id) => (await this.#content.load(db, id)).fileIds,

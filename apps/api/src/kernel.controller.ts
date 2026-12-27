@@ -1,13 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { z } from 'zod';
 import { auditHistory } from '@qms/kernel';
+import { chainOfItem, chainOfRecord } from './chain.ts';
 import { CurrentSession, type Session } from './http.ts';
+import { search } from './search.ts';
 import { Services } from './services.ts';
 
 const id = z.uuid();
 const text = z.string().min(1).max(2000);
 const hash = z.string().max(100);
+const words = z.string().trim().min(2).max(200);
 const reason = z.strictObject({ reason: text });
 const newPackage = z.strictObject({ kind: z.enum(['baseline', 'settings']), title: z.string().min(1).max(300) }); // First releases. Changes start from their Change Request.
 const entry = z.discriminatedUnion('action', [z.strictObject({ action: z.literal('release'), revisionId: id }), z.strictObject({ action: z.literal('withdraw'), itemId: id, reason: text })]);
@@ -24,6 +27,12 @@ export class KernelController {
   item(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.items.history(db, itemId)); }
   @Get('items/:id/links')
   itemLinks(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => this.s.trace.around(db, itemId)); }
+  @Get('items/:id/chain')
+  itemChain(@Param('id', { schema: id }) itemId: string) { return this.s.uow.read((db) => chainOfItem(this.s, db, itemId)); }
+  @Get('records/:id/chain')
+  recordChain(@Param('id', { schema: id }) recordId: string) { return this.s.uow.read((db) => chainOfRecord(this.s, db, recordId)); }
+  @Get('search')
+  search(@Query('find', { schema: words }) find: string) { return this.s.uow.read((db) => search(this.s, db, find)); }
   @Post('drafts/:id/discard') @HttpCode(204)
   discard(@CurrentSession() { actor }: Session, @Param('id', { schema: id }) revisionId: string, @Body({ schema: reason }) b: z.infer<typeof reason>) { return this.s.uow.run(actor, (tx) => this.s.items.discard(tx, revisionId, b.reason)); }
 
