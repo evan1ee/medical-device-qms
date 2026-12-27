@@ -3,7 +3,7 @@ import type { Path } from '@qms/change';
 import type { Services } from '../src/index.ts';
 
 type User = Extract<Actor, { kind: 'user' }>;
-export async function acceptedRequest(s: Services, author: User, quality: User, path: Path): Promise<string> {
+export async function acceptedRequest(s: Services, author: User, quality: User, path: Path, safetyCase = ''): Promise<string> {
   let now = await s.uow.read((db) => s.changes.questionsInForce(db));
   if (!now) {
     const id = await s.uow.run(author, async (tx) => {
@@ -16,12 +16,13 @@ export async function acceptedRequest(s: Services, author: User, quality: User, 
   const yes = (p: Path) => (path === p ? 'yes' : 'no') as 'yes' | 'no', questionsRevisionId = now.revisionId;
   const id = await s.uow.run(author, (tx) => s.changes.submit(tx, { title: 'Change', description: 'What', reason: 'Why', origin: '', questionsRevisionId, answers: { settings: yes('settings'), administrative: yes('administrative'), major: [yes('major')] } }));
   const { hash } = await s.uow.read((db) => s.changes.view(db, id));
-  await s.uow.run(quality, (tx) => s.changes.decide(tx, id, { decision: 'accepted', path, basedOn: hash, reason: '' }));
+  await s.uow.run(quality, (tx) => s.changes.decide(tx, id, { decision: 'accepted', path, basedOn: hash, reason: safetyCase && 'Parts in the field can break', safetyCase }));
   return id;
 }
 
-export async function approveAll(s: Services, id: string, people: Record<string, User>) {
+export async function approveAll(s: Services, id: string, people: Record<string, User>, inReview = async () => {}) {
   await s.packages.prepareAndSubmit(s.uow, people.quality!, id);
+  await inReview();
   const { requiredApprovals, manifestHash } = await s.uow.read((db) => s.packages.view(db, id)), original = s.accounts.consume;
   s.accounts.consume = async () => {};
   try { for (const f of requiredApprovals) await s.uow.run(people[f]!, (tx) => s.packages.sign(tx, { packageId: id, manifestHash, meaning: 'approved', approvalFunction: f, confirmation: 'x' })); } finally { s.accounts.consume = original; }
@@ -36,10 +37,10 @@ export async function passGate1(s: Services, request: string, itemIds: string[],
   const p = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.plans.giveFirstView(tx, p.revision.id, p.markets.map((m) => ({ market: m.code, view: 'not_needed' as const, reason: 'No effect' })), p.revision.contentHash));
   await approveAll(s, await s.uow.run(author, (tx) => s.changes.openGate1(tx, request)), people);
 }
-export async function releaseChange(s: Services, request: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }) {
+export async function releaseChange(s: Services, request: string, author: User, people: { engineering: User; quality: User; risk: User; regulatory: User }, inReview = async () => {}) {
   const view = () => s.uow.read((db) => s.changes.releases.view(db, request)), none = { effect: 'none' as const, note: 'None' };
   let v = await view(); await s.uow.run(author, (tx) => s.changes.releases.saveReview(tx, request, { results: 'Enough', controls: 'Unchanged', residualRisk: 'Acceptable', notes: [], stateHash: v.stateHash }, null));
   await s.uow.run(author, (tx) => s.changes.releases.saveEffectivity(tx, request, { start: { from: 'release', value: '' }, stock: none, inWork: none, inField: none }, null));
   v = await view(); await s.uow.run(people.regulatory, (tx) => s.changes.releases.decideOnMarkets(tx, request, { markets: v.markets.map((m) => ({ market: m.code, report: 'none' as const, reason: 'No effect', answer: '', dueOn: '' })), seenHash: v.seenHash }, v.decision!.revision.contentHash));
-  await approveAll(s, await s.uow.run(author, (tx) => s.changes.openRelease(tx, request)), people);
+  await approveAll(s, await s.uow.run(author, (tx) => s.changes.openRelease(tx, request)), people, inReview);
 }

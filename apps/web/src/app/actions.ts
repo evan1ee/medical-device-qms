@@ -175,7 +175,9 @@ export async function makeDraftPdf(_: FormState, d: Data) { return attempt(async
 export async function decideRequest(_: FormState, d: Data) {
   const [decision, path] = text(d, 'decision').split(':'), intoId = text(d, 'intoId');
   if (decision === 'merged' && !intoId) return { error: 'Choose the request it is merged into.' };
-  return attempt(() => api('POST', step(d, 'decisions'), { decision, basedOn: text(d, 'basedOn'), reason: text(d, 'reason'), ...(path ? { path } : {}), ...(decision === 'merged' ? { intoId } : {}) }));
+  const safetyCase = text(d, 'safetyCase').trim();
+  if (safetyCase && decision === 'rejected') return { error: 'A rejected request cannot be marked urgent. Empty the safety case number.' };
+  return attempt(() => api('POST', step(d, 'decisions'), { decision, basedOn: text(d, 'basedOn'), reason: text(d, 'reason'), ...(path ? { path } : {}), ...(decision === 'merged' ? { intoId } : {}), ...(safetyCase ? { safetyCase } : {}) }));
 }
 export async function returnRequest(_: FormState, d: Data) { return attempt(() => api('POST', step(d, 'return'), { reason: text(d, 'reason') })); }
 export async function startPlan(_: FormState, d: Data) { return attempt(async () => { await api('POST', step(d, 'plan')); return `/changes/${text(d, 'requestId')}/plan`; }); }

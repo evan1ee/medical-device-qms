@@ -92,7 +92,7 @@ function request(r: Request, g: Gathered): string {
   return `<h3>${escaped(r.key)}: ${escaped(r.title)}</h3>${details([['What should change', text(r.description)], ['Why', text(r.reason)], ['NCR, CAPA or complaint', text(r.origin)], ...(r.replayOf ? [['Replay of', text(r.replayOf)] as const] : []), ...(r.preparedByName ? [['Prepared by', escaped(r.preparedByName)] as const] : []), ...(r.responsibleId ? [['Responsible', escaped(g.names.get(r.responsibleId) ?? 'Unknown')] as const] : []), ...(r.plannedOn ? [['Planned completion', escaped(r.plannedOn)] as const] : []), ['Submitted by', `${escaped(g.names.get(r.submittedBy!) ?? 'Unknown')}, ${time(r.submittedAt)}`], ...(r.mergedInto ? [['Merged into', escaped(r.mergedInto.key)] as const] : [])])}
     ${r.affected.length ? `<h4>Affected records it named</h4>${table(['Record', 'Revision', 'Expected', 'What changes'], r.affected.map((a) => [escaped(a.key), escaped(a.label), a.changes ? 'Will change' : 'May be affected', text(a.note)]))}` : ''}
     <h4>Classification</h4>${table(['Question', 'Answer'], answers.map(([q, a]) => [text(q), escaped(words(a))]))}<p>Lowest path from these answers: ${escaped(pathNames[r.minimumPath]!)}</p>
-    <h4>Decisions at triage</h4>${table(['Time', 'Person', 'Decision', 'Reason'], [...r.decisions].reverse().map((d) => [time(d.decidedAt), by(g.names.get(d.decidedBy) ?? 'Unknown', d.actingForName), escaped(words(d.decision) + (d.path ? `, ${pathNames[d.path]!.toLowerCase()} path` : '')), text(d.reason)]))}`;
+    <h4>Decisions at triage</h4>${table(['Time', 'Person', 'Decision', 'Reason'], [...r.decisions].reverse().map((d) => [time(d.decidedAt), by(g.names.get(d.decidedBy) ?? 'Unknown', d.actingForName), escaped(words(d.decision) + (d.path ? `, ${pathNames[d.path]!.toLowerCase()} path` : '') + (d.safetyCase ? `, urgent: safety case ${d.safetyCase}` : '')), text(d.reason)]))}`;
 }
 
 const contentOf = (v: Json | null) => (v as { content?: { [field: string]: Json } } | null)?.content;
@@ -100,7 +100,7 @@ function people(g: Gathered): string {
   const [main] = g.requests, rows: { at: Date; who: string; what: string }[] = [], add = (at: Date, who: string, what: string) => rows.push({ at, who, what: escaped(what) });
   for (const r of g.requests) {
     add(r.submittedAt, escaped(g.names.get(r.submittedBy!) ?? 'Unknown'), `Submitted ${r.key}`);
-    for (const d of r.decisions) add(d.decidedAt, by(g.names.get(d.decidedBy) ?? 'Unknown', d.actingForName), `Triage of ${r.key}: ${words(d.decision).toLowerCase()}${d.path ? `, ${pathNames[d.path]!.toLowerCase()} path` : ''}`);
+    for (const d of r.decisions) add(d.decidedAt, by(g.names.get(d.decidedBy) ?? 'Unknown', d.actingForName), `Triage of ${r.key}: ${words(d.decision).toLowerCase()}${d.path ? `, ${pathNames[d.path]!.toLowerCase()} path` : ''}${d.safetyCase ? `, urgent: safety case ${d.safetyCase}` : ''}`);
   }
   const meaning = (x: { meaning: string; approvalFunction: string | null }) => words(x.meaning) + (x.approvalFunction ? ` for ${words(x.approvalFunction)}` : '');
   for (const p of g.released) for (const x of p.signatures) if (x.counts) add(x.signedAt, by(x.signerName, x.actingForName), `${meaning(x)}: package ${p.number}, ${p.title}`);

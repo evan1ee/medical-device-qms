@@ -58,4 +58,4 @@ To choose between the two ways of getting Claude, checked on 2026-12-23:
 
 ## Retention
 
-**OPEN (OD-6).** Nothing is deleted until this is decided. The [retention proposal](retention-proposal.md) covers accepted suggestions. How long rejected suggestions and abandoned tasks are kept is decided with OD-7; a shorter period for their full text was suggested, with the decision and reason staying in the record.
+**OPEN (OD-6).** Nothing is deleted. [ADR-038](../adr/ADR-038-retention-periods.md) covers accepted suggestions. How long rejected suggestions and abandoned tasks are kept is decided with OD-7; a shorter period for their full text was suggested, with the decision and reason staying in the record.

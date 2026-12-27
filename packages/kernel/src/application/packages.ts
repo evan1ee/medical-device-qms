@@ -214,7 +214,7 @@ export class PackageService {
         const full = await this.package(db, pkg.id), { hash } = await this.manifest(db, pkg.id);
         approvals = await openApprovals(this.#policy, db, await this.#facts(db, full), await this.#countingApprovals(db, pkg.id, hash), userId);
       }
-      if (release || approvals.length) result.push({ id: pkg.id, number: pkg.number, title: pkg.title, approvals, release });
+      if (release || approvals.length) result.push({ id: pkg.id, number: pkg.number, title: pkg.title, approvals, release, changeRequestId: pkg.changeRequestId });
     }
     return result;
   }

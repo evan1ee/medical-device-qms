@@ -12,7 +12,7 @@ The work that remains before the QMS can hold official records, ordered by what 
 | ☐ | A2 | [OD-4](open-decisions.md): confirm the [approval matrix, independence, delegation and permissions](domain/roles-and-permissions.md); name approvers, delegates, contributors and testers | Quality lead | |
 | ☐ | A3 | Approve the [intended use statement](product.md). Validation can't begin without it | Quality lead | |
 | ☐ | A4 | [OD-9](open-decisions.md#regulatory-points-to-confirm): confirm the regulatory points against current texts (already overdue: needed by Step 2) | Regulatory lead | |
-| ☐ | A5 | [OD-6](open-decisions.md): retention periods (already overdue: needed by Step 5). Nothing is deleted until then ([proposal](domain/retention-proposal.md)) | Quality and regulatory leads | |
+| ☐ | A5 | [OD-6](open-decisions.md): the quality and regulatory leads confirm the [retention periods](adr/ADR-038-retention-periods.md) (already overdue: needed by Step 5), and the company writes them into its record procedure | Quality and regulatory leads | |
 | ☐ | A6 | [OD-16](open-decisions.md): compare the proposed requirements of each market the company sells in with the law in force | Regulatory lead | |
 
 ## B. Cloud trial with invented data
@@ -62,7 +62,7 @@ Criteria are the [pilot acceptance criteria](validation.md#pilot-acceptance-crit
 | ☐ | E1 | [OD-5](open-decisions.md): hosting company, whether the trial setup is used for real records, supplier assessments | Project owner | |
 | ☐ | E2 | [OD-14](open-decisions.md): confirm data residency | Project owner and regulatory lead | |
 | ☐ | E3 | [OD-13](open-decisions.md): the quality lead confirms the [sign-in rules](adr/ADR-035-sign-in-with-an-app-code.md), which are built. Send the letter to the FDA if records for the US are signed, and ask about China. A change to the software means repeating D1 and the affected parts of D3 | Project owner and quality lead | Best settled before D1 |
-| ☐ | E4 | [OD-10](open-decisions.md): urgent safety changes ([proposal](domain/urgent-changes-proposal.md)). If it changes the software, the same applies as for E3 | Quality lead | Best settled before D1 |
+| ☐ | E4 | [OD-10](open-decisions.md): the quality lead confirms the [rules for urgent safety changes](adr/ADR-037-urgent-safety-changes.md), which are built, and the change procedure says how delegates are reached. A change to the software means the same as for E3 | Quality lead | Best settled before D1 |
 | ☐ | E5 | Install the official installation (`"testInstallation": false`, which can't be changed later) with the validated version, reachable [only from the company network](installation.md#an-installation-for-official-records), then restore test and installation check | Developer and company IT | A5, D5, E1 to E4 |
 | ☐ | E6 | First official record. Run the first real change on the marketed product | Team | E5 |
 

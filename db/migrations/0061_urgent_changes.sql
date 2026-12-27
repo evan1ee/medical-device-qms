@@ -1,0 +1,1 @@
+ALTER TABLE "change"."triage_decisions" ADD COLUMN "safety_case" text;

@@ -786,15 +786,22 @@ test('a request is raised above its answers, returned, and a correction with a c
   await quinn.getByLabel('Decision', { exact: true }).selectOption('accepted:minor');
   await quinn.getByRole('button', { name: 'Record decision' }).click();
   await quinn.locator('p[role=alert]', { hasText: 'reason is required for a stricter path' }).waitFor();
-  await quinn.getByLabel('Reason').fill('Looks like more'); await quinn.getByRole('button', { name: 'Record decision' }).click();
-  await quinn.getByRole('cell', { name: 'Accepted, minor path' }).waitFor();
+  await quinn.getByLabel('Reason').fill('Looks like more'); await quinn.getByLabel('Safety case number, if urgent').fill('SC-2026-004'); await quinn.getByRole('button', { name: 'Record decision' }).click();
+  await quinn.getByRole('cell', { name: 'Accepted, minor path, urgent: safety case SC-2026-004' }).waitFor();
+  await quinn.locator('h1 .badge.urgent').waitFor(); await shot(quinn, 'urgent-change');
+  await nav(quinn, 'Overview'); await quinn.getByRole('heading', { name: 'Urgent safety changes' }).waitFor(); await shot(quinn, 'urgent-overview');
   await ada.goto(url);
   await ada.getByText('Return to triage', { exact: true }).first().click();
   await ada.getByLabel('Reason *').fill('It is only a typo'); await ada.getByRole('button', { name: 'Return to triage' }).click();
   await ada.locator('h1 .badge.submitted').waitFor();
   await ada.getByText('Change this request').click();
   await ada.getByLabel('Why *').fill('Spelling'); await save(ada);
-  await accept(url, 'administrative');
+  // The mark stays until triage decides again, and can be taken off there.
+  await quinn.goto(url); const safetyCase = quinn.getByLabel('Safety case number, if urgent');
+  expect(await safetyCase.inputValue()).toBe('SC-2026-004'); await safetyCase.fill('');
+  await quinn.getByLabel('Decision', { exact: true }).selectOption('accepted:administrative'); await quinn.getByRole('button', { name: 'Record decision' }).click();
+  await quinn.getByRole('cell', { name: 'Accepted, administrative path' }).waitFor();
+  expect(await quinn.locator('h1 .badge.urgent').count()).toBe(0);
 
   await startRevision('Design inputs', 'DI-001', 'Correct a typo');
   await ada.getByLabel('Lower limit').fill('26'); await save(ada);

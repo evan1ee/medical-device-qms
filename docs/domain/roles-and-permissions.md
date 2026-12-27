@@ -64,7 +64,7 @@ Accepted by the project owner; the quality lead confirms them under OD-4. **Cont
 |---|---|
 | Submit a Change Request | Anyone with an account |
 | Return an accepted Change Request to triage | Its submitter or any approver |
-| Decide on a Change Request at triage, and close a finished change | A Quality approver or their delegate; at triage not the submitter |
+| Decide on a Change Request at triage, mark it as an urgent safety change, and close a finished change | A Quality approver or their delegate; at triage not the submitter |
 | Record the first view and final decision on the authorities of each market | The Regulatory Lead |
 | Release an approved package | A Quality approver or their delegate |
 | Return or cancel a package, with a reason | Its creator or any approver |

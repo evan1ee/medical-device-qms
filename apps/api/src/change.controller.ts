@@ -12,8 +12,9 @@ const request = z.strictObject({ title, description: main, reason: main, origin:
   answersReason: optional.default(''), plannedOn: z.iso.date().nullable().default(null), responsibleId: id.nullable().default(null), affected: z.array(z.strictObject({ itemId: id, revisionId: id, changes: z.boolean(), note: z.string().trim().max(5000) })).max(200).default([]) });
 const requestEdit = z.strictObject({ content: request, basedOn: z.string().max(100) });
 const reason = { basedOn: z.string().max(100), reason: z.string().trim().max(2000) };
+const safetyCase = z.string().trim().max(100).optional();
 const decision = z.discriminatedUnion('decision', [
-  z.strictObject({ decision: z.literal('accepted'), path: z.enum(paths), ...reason }), z.strictObject({ decision: z.literal('rejected'), ...reason }), z.strictObject({ decision: z.literal('merged'), intoId: id, ...reason })]);
+  z.strictObject({ decision: z.literal('accepted'), path: z.enum(paths), safetyCase, ...reason }), z.strictObject({ decision: z.literal('rejected'), ...reason }), z.strictObject({ decision: z.literal('merged'), intoId: id, safetyCase, ...reason })]);
 const returning = z.strictObject({ reason: main }), newPackage = z.strictObject({ title }), newDraft = z.strictObject({ changeRequestId: id });
 const plan = z.strictObject({ goal: optional, risk: optional, tests: optional, impacts: z.array(z.strictObject({ itemId: id, revisionId: id, changes: z.boolean(), note: z.string().trim().max(2000) })).max(1000), actions: z.array(z.strictObject({ id: id.nullable(), text: z.string().trim().max(1000), ownerId: z.union([id, z.literal('')]), dueOn: z.union([z.iso.date(), z.literal('')]) })).max(100).default([]) }), planEdit = edit(plan);
 const based = z.string().max(100).nullable(), hash = z.string().max(100), note = z.string().trim().max(2000);

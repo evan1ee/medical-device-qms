@@ -132,6 +132,7 @@ CHG-1 is checked when a draft is opened and again at release: changed content ne
 | **CHG-15** | The activities of a change follow from the rules of released procedures. Missing information never makes one "not applicable", and nobody can remove one that a rule requires. |
 | **CHG-16** | When a procedure with rules is in force, Gate 1 needs an assessment that a person confirmed and that is still current. It is signed with the plan. |
 | **CHG-17** | A change is released only when every required activity of the signed assessment has an outcome that names its evidence. |
+| **CHG-18** | Only a Quality approver or their delegate marks a change urgent, at triage, with a reason and the number of the safety case. The mark skips no gate, test or signature; what waits for that change comes first until it is released. |
 
 ## Markets
 

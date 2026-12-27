@@ -163,6 +163,13 @@ export class EvidenceService {
     return result.sort((a, b) => a.key.localeCompare(b.key));
   }
 
+  /** Each test made with one of these revisions, and the records judged with it, such as a deviation. */
+  async recordsWith(db: Db, revisionIds: string[]): Promise<string[]> {
+    const ids: string[] = [];
+    for (const { recordId } of await this.madeWith(db, revisionIds)) ids.push(recordId, ...(await this.#rules(db, recordId)).related);
+    return ids;
+  }
+
   /** Everyone who tested with one of these revisions, or wrote in such a test or in a record judged with it, such as a deviation (IND-9). */
   async workersOn(db: Db, revisionIds: string[]): Promise<string[]> {
     const workers = new Set<string>();

@@ -22,6 +22,7 @@ export default async function Overview() {
   const failed = nightly.lastRun?.jobs.filter((j) => !j.ok) ?? [];
   const waitingRequests = requests.filter((r) => r.status === 'submitted'), forLead = requests.filter((r) => ['first_view', 'authorities'].includes(r.plan ?? ''));
   const followUps = requests.flatMap((r) => r.openActions.map((a) => ({ ...a, request: r }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn)), toClose = requests.filter((r) => r.released && !r.closed && r.openActions.length === 0);
+  const urgent = requests.filter((r) => r.urgent);
   const proposed = tasks.filter((t) => t.status === 'proposed');
   const forPeople = assignments.flatMap((a) => { const steps = [a.openQuestions > 0 && 'the agent asks something', a.change?.status === 'prepared' && `${a.change.key} waits to be checked and submitted`, a.status === 'ready_for_review' && 'ready for review'].filter(Boolean); return steps.length && !['rejected', 'completed'].includes(a.status) ? [{ ...a, steps }] : []; });
   const openGaps = gaps.filter((g) => !g.solution);
@@ -41,6 +42,12 @@ export default async function Overview() {
       <h1>Overview</h1>
       {me.workRoles.length === 0 && <p role="note">You can read everything, submit a Change Request and finish an action that was given to you. If you prepare records or test, ask a Quality approver to give you that role.</p>}
       <ul className="attention" aria-label="What needs attention">{figures.map(([href, name, count, tone]) => <li key={href} className={count ? `tone-${tone}` : 'zero'}><a href={href}><b>{count > 0 && <Icon name={tone === 'critical' ? 'cross' : tone === 'warning' ? 'alert' : 'clock'} />}{count}</b>{name}</a></li>)}</ul>
+      {urgent.length > 0 && (
+        <section className="problems severe">
+          <h2>Urgent safety changes</h2>
+          <ul>{urgent.map((r) => <li key={r.id}><Link href={`/changes/${r.id}`}>{r.key} {r.title}</Link> <Badge code={r.status} /></li>)}</ul>
+        </section>
+      )}
       {(nightly.overdue || failed.length > 0) && (
         <section className="problems severe">
           <h2>Nightly backup and checks</h2>
@@ -65,7 +72,7 @@ export default async function Overview() {
       </div>
       <p className="group">For you</p>
       <Section id="mine" title="Waiting for me" empty={mine.length === 0}>
-        <ul>{mine.map((w, i) => <li key={i}><Link href={hrefOf(w)}>{w.key}</Link> {w.title.slice(0, 120)} <StatusBadge code="submitted" tone="pending">{w.todo}</StatusBadge></li>)}</ul>
+        <ul>{mine.map((w, i) => <li key={i}><Link href={hrefOf(w)}>{w.key}</Link> {w.title.slice(0, 120)} <StatusBadge code="submitted" tone="pending">{w.todo}</StatusBadge>{w.urgent && <> <Badge code="urgent" /></>}</li>)}</ul>
       </Section>
       <p className="group">Actions</p>
       <Section id="actions" title="Open follow-up actions of changes" empty={followUps.length === 0}>

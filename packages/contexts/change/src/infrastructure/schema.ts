@@ -114,6 +114,8 @@ export const triageDecisions = change.table('triage_decisions', {
   path: text().$type<Path>(),
   mergedIntoId: uuid('merged_into_id').references(() => changeRequests.id),
   reason: text().notNull(),
+  /** Set only for an urgent safety change: the number of its case in the company's vigilance or recall process (CHG-18). */
+  safetyCase: text('safety_case'),
   decidedBy: uuid('decided_by').notNull(),
   actingForName: text('acting_for_name'),
   decidedAt: at('decided_at').notNull().defaultNow(),
