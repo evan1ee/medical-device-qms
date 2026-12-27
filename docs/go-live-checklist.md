@@ -61,12 +61,12 @@ Criteria are the [pilot acceptance criteria](validation.md#pilot-acceptance-crit
 |---|---|---|---|---|
 | ☐ | E1 | [OD-5](open-decisions.md): hosting company, whether the trial setup is used for real records, supplier assessments | Project owner | |
 | ☐ | E2 | [OD-14](open-decisions.md): confirm data residency | Project owner and regulatory lead | |
-| ☐ | E3 | [OD-13](open-decisions.md): password only or a second barrier, network access, lockout rules ([proposal](domain/sign-in-proposal.md)). A change to the software means repeating D1 and the affected parts of D3 | Project owner and quality lead | Best settled before D1 |
+| ☐ | E3 | [OD-13](open-decisions.md): the quality lead confirms the [sign-in rules](adr/ADR-035-sign-in-with-an-app-code.md), which are built. Send the letter to the FDA if records for the US are signed, and ask about China. A change to the software means repeating D1 and the affected parts of D3 | Project owner and quality lead | Best settled before D1 |
 | ☐ | E4 | [OD-10](open-decisions.md): urgent safety changes ([proposal](domain/urgent-changes-proposal.md)). If it changes the software, the same applies as for E3 | Quality lead | Best settled before D1 |
-| ☐ | E5 | Install the official installation (`"testInstallation": false`, which can't be changed later) with the validated version, then restore test and installation check | Developer and company IT | A5, D5, E1 to E4 |
+| ☐ | E5 | Install the official installation (`"testInstallation": false`, which can't be changed later) with the validated version, reachable [only from the company network](installation.md#an-installation-for-official-records), then restore test and installation check | Developer and company IT | A5, D5, E1 to E4 |
 | ☐ | E6 | First official record. Run the first real change on the marketed product | Team | E5 |
 
-[`installation.md`](installation.md) describes the trial only. If E1 chooses another setup, E5 needs its own instructions and the validation must cover it.
+[`installation.md`](installation.md) describes the trial, and what differs in sign-in for official records. If E1 chooses another setup, E5 needs its own instructions and the validation must cover it.
 
 ## Separate track: agents on real data
 

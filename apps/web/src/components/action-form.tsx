@@ -46,6 +46,12 @@ export function ActionForm({ action, submit, hidden = {}, quiet, danger, keep, w
       {children}
       {state.error && <p role="alert" className="error">{state.error}</p>}
       <Problems problems={state.problems ?? []} />
+      {state.key && (
+        <div className="notice" role="status">
+          <p><strong>This key is shown only once.</strong> Give it to {state.key.name} in person or by phone:</p><pre>{state.key.value}</pre>
+          <p>They use it once, within seven days, under <em>Set up the app for sign-in codes</em> on the sign-in page.</p>
+        </div>
+      )}
       {state.password && (
         <div className="notice" role="status">
           <p><strong>This password is shown only once.</strong> Give it to {state.password.name} in person or by phone:</p><pre>{state.password.value}</pre>

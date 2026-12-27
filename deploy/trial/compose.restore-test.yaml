@@ -25,6 +25,7 @@ services:
     <<: *program
     profiles: [look]
     command: [node, apps/api/dist/main.js]
+    env_file: [{ path: settings/app.env, format: raw }] # Only for APP_CODE_KEY, without which nobody can sign in. Everything else is replaced below.
     environment: { <<: *files, HOST: 0.0.0.0, DATABASE_URL: 'postgresql://qms_app_login:restore-test-only@database/postgres', MALWARE_SCANNING: 'off' }
   web:
     <<: *program

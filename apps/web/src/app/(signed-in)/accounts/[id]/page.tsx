@@ -21,6 +21,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <dl>
           <div><dt>Username</dt><dd>{a.username}</dd></div>
           <div><dt>State</dt><dd>{accountState(a)}</dd></div>
+          <div><dt>App for codes</dt><dd>{a.appSet ? 'Set up' : 'Not set up'}</dd></div>
           <div><dt>IT Admin</dt><dd>{a.systemAdministrator ? 'Yes' : 'No'}</dd></div>
           <div><dt>Approves for</dt><dd>{functionsOf(a)}</dd></div>
         </dl>
@@ -29,7 +30,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <>
           <section>
             <h2>{a.active ? 'Reset the password' : 'Reactivate'}</h2>
-            <p>First make sure that you are talking to {a.name}, for example in person or by calling a number you already know. Whoever has the new password can sign as {a.name}.</p>
+            <p>First make sure that you are talking to {a.name}, for example in person or by calling a number you already know. {a.appSet ? `They also need the app that makes their sign-in codes. If the phone is lost, someone in the approver list for Quality gives them a new key.` : `Whoever has the new password can ${me.testInstallation ? `sign as ${a.name}` : 'still not sign in without an app, for which Quality gives the key'}.`}</p>
             <p className="soft">{a.active ? 'It ends their sessions and unlocks the account.' : 'They get their old account back with a new temporary password. Their place in the approver list, if any, counts again.'}</p>
             <ActionForm action={resetOrReactivate} submit={a.active ? 'Reset password' : 'Reactivate account'} hidden={hidden}><Reason id="password-reason" /></ActionForm>
           </section>
@@ -50,4 +51,4 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     </>
   );
 }
-const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password reset on the server': 'Emergency unlock on the server', 'password changed': 'Own password set', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated' };
+const steps: Record<string, string> = { 'user created': 'Account created', 'password reset by administrator': 'Password reset', 'password reset on the server': 'Emergency unlock on the server', 'password changed': 'Own password set', 'app key given': 'Key for the app given', 'app key given on the server': 'Emergency key on the server', 'app key given at the first setup': 'Key for the app given at the first setup', 'app set up': 'App for codes set up', 'user deactivated': 'Deactivated', 'user reactivated': 'Reactivated' };

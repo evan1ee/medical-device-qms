@@ -19,7 +19,7 @@ async function call(method: string, path: string, as?: string, body?: unknown) {
 beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   services = new Services(db.app);
-  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [
+  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [
     { username: 'admin', fullName: 'Ada Admin', temporaryPassword: 'temporary-password', systemAdministrator: true, functions: [] },
     { username: 'eng', fullName: 'Eva Engineer', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'engineering', capacity: 'approver' }, { approvalFunction: 'risk', capacity: 'approver' }] },
     { username: 'qual', fullName: 'Quinn Quality', temporaryPassword: 'temporary-password', functions: [{ approvalFunction: 'quality', capacity: 'approver' }] },
@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await app?.close(); await db?.close(); });
 
-test('every route except sign-in and password change needs a session', async () => {
+test('every route except signing in, the password change and setting up an app needs a session', async () => {
   const { body } = await call('GET', 'openapi.json');
   const open: string[] = [];
   for (const [path, methods] of Object.entries(body.paths as Record<string, object>)) for (const method of Object.keys(methods)) {
@@ -43,7 +43,7 @@ test('every route except sign-in and password change needs a session', async () 
     if (r.status !== 401) open.push(path);
   }
   expect(Object.keys(body.paths).length).toBeGreaterThan(20);
-  expect(open.sort()).toEqual(['/change-password', '/sign-in']);
+  expect(open.sort()).toEqual(['/app-setup', '/app-setup/confirmation', '/change-password', '/sign-in']);
 });
 
 test('the API description includes request formats', async () => {

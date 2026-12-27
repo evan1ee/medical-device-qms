@@ -37,7 +37,7 @@ IT also:
 ## 2. Install
 
 1. Get the code into `/opt/qms` and go to `/opt/qms/deploy/trial`.
-2. Create the settings. Save Supabase's certificate as `settings/database-ca.crt`, then fill in `app.env`, `nightly.env` and `owner.env`.
+2. Create the settings. Save Supabase's certificate as `settings/database-ca.crt`, then fill in `app.env`, `nightly.env` and `owner.env`. Make `APP_CODE_KEY` with `openssl rand -base64 32`. Keep a copy with the owner's password, but never beside the backups: together they reveal everyone's sign-in codes.
 
    ```bash
    cp -r settings.example settings && chmod 700 settings && echo "QMS_DOMAIN=qms.example.com" > .env
@@ -64,7 +64,7 @@ IT also:
    ```
 
 6. Delete `settings/owner.env`. Keep the owner's password outside the server.
-7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords lock an account. Choose usernames that strangers can't guess, such as `ada-7k2`. If all IT Admins are locked out, see [below](#7-all-it-admins-are-locked-out). The program prints the temporary passwords once.
+7. Write `setup.json` as shown in [Development](development.md#running-the-api), with `"testInstallation": true` and two IT Admins. The sign-in page is open to the internet, and five wrong passwords pause an account. Choose usernames that strangers can't guess, such as `ada-7k2`. If all IT Admins are locked out, see [below](#7-all-it-admins-are-locked-out). The program prints the temporary passwords once.
 
    ```bash
    docker compose run --rm -v ./setup.json:/setup.json:ro api node apps/api/dist/setup.js /setup.json
@@ -87,6 +87,17 @@ IT also:
    ```
 
 10. Do the [restore test](#4-restore-test) before people start to work.
+
+### An installation for official records
+
+Go-live needs the [checklist](go-live-checklist.md) first. Sign-in then differs from the trial ([ADR-035](adr/ADR-035-sign-in-with-an-app-code.md)):
+
+1. In the hosting provider's firewall, let only the company's network or VPN reach port 443. Leave port 80 open to everyone: Caddy needs it to get its certificate, and otherwise it only redirects to port 443. A company may decide to stay open to the internet, and writes that down.
+2. In `setup.json`, set `"testInstallation": false`. Name at least two people for Quality who are not IT Admins, so that one can help the other.
+3. The program prints a temporary password and a key for the app for each person. Give each person only their own, in person.
+4. Each person changes the password, then chooses **Set up the app for sign-in codes** on the sign-in page. The key works for seven days.
+
+Later, a new colleague gets the password from IT and the key from someone for Quality, on the **People** page.
 
 ### Another company
 
@@ -138,7 +149,7 @@ It restores the newest backup into a temporary installation on the server and co
    ssh -L 3100:localhost:3100 SERVER
    ```
 
-4. Open `http://localhost:3100`, sign in as usual, and open a record and a file. Write down the date, the backup's name, the result and who did it.
+4. Open `http://localhost:3100`, sign in as usual, with a code if you use an app, and open a record and a file. Write down the date, the backup's name, the result and who did it.
 5. Remove the copy, and delete `settings/restore.env`.
 
    ```bash
@@ -170,7 +181,7 @@ docker compose run --rm jobs check-installation
    ```
 
 5. If the program names lost days, ask IT for a **new** bucket for sealed digests and keep the old one. New entries can't be sealed to the old one, because its seals cover entries that no longer exist.
-6. Create the three accounts again (step 5 of the installation), change the addresses in the settings, and start the QMS.
+6. Create the three accounts again (step 5 of the installation), change the addresses in the settings, and start the QMS. Keep the same `APP_CODE_KEY`. If it is lost, [everyone needs a new app](#8-nobody-from-quality-can-give-a-key).
 7. Tell people the time of the backup. They repeat what they did after it, including signatures.
 
 The restore is recorded in the audit trail.
@@ -187,11 +198,26 @@ One IT Admin can normally unlock the other on the **Accounts** page. Only if all
    docker compose run --rm api node apps/api/dist/unlock.js USERNAME "Your name: why"
    ```
 
-4. The IT Admin changes the password, signs in, and unlocks the others on the **Accounts** page.
+4. The IT Admin changes the password, with the code of their app if they have one, signs in, and unlocks the others on the **Accounts** page.
 
 The audit trail and the history of the account show the unlock.
 
-## 8. Update
+## 8. Nobody from Quality can give a key
+
+Someone who lost their phone gets a new key from someone for Quality, on the **People** page. Only if nobody else from Quality has a working app, someone with access to the server runs this command. It gives a key to one person for Quality, who then helps the others.
+
+1. Make sure outside the QMS that you are dealing with the right person.
+2. Run it with the username, your name and the reason. It prints the key once, and no password.
+
+   ```bash
+   docker compose run --rm api node apps/api/dist/app-key.js USERNAME "Your name: why"
+   ```
+
+3. The person sets up the app and signs in.
+
+The same command helps if `APP_CODE_KEY` was lost: put a new one into `settings/app.env`, restart the QMS, and run it for one person for Quality. That person then gives everyone a new key.
+
+## 9. Update
 
 ```bash
 docker compose run --rm jobs backup

@@ -8,7 +8,7 @@ import { listFiles } from '../lib/lookup.ts';
 import { parseText, pictureFiles, TextError, type PictureFile } from '../lib/text.ts';
 import { numberTypeNames, type AgentTask, type Assignment, type Content, type Preview, type Problem, type Procedure } from '../lib/types.ts';
 
-export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number; password?: { name: string; value: string } };
+export type FormState = { error?: string; problems?: Problem[]; preview?: Preview; done?: number; password?: { name: string; value: string }; key?: { name: string; value: string }; app?: { token: string; secret: string; picture: { size: number; path: string } } };
 type Data = FormData;
 const text = (d: Data, name: string) => String(d.get(name) ?? '');
 
@@ -25,7 +25,7 @@ async function attempt(work: () => Promise<string | void>): Promise<FormState> {
 
 export async function signIn(_: FormState, d: Data) {
   return attempt(async () => {
-    const { token } = await api<{ token: string }>('POST', 'sign-in', { username: text(d, 'username'), password: text(d, 'password') });
+    const { token } = await api<{ token: string }>('POST', 'sign-in', { username: text(d, 'username'), password: text(d, 'password'), code: text(d, 'code') });
     (await cookies()).set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' });
     return '/';
   });
@@ -33,9 +33,19 @@ export async function signIn(_: FormState, d: Data) {
 export async function changePassword(_: FormState, d: Data) {
   if (text(d, 'newPassword') !== text(d, 'repeated')) return { error: 'The new passwords are not the same.' };
   return attempt(async () => {
-    await api('POST', 'change-password', { username: text(d, 'username'), currentPassword: text(d, 'currentPassword'), newPassword: text(d, 'newPassword') });
+    await api('POST', 'change-password', { username: text(d, 'username'), currentPassword: text(d, 'currentPassword'), newPassword: text(d, 'newPassword'), code: text(d, 'code') });
     return '/sign-in?changed=1';
   });
+}
+export async function beginApp(_: FormState, d: Data): Promise<FormState> {
+  let app: FormState['app'];
+  const state = await attempt(async () => {
+    app = await api<NonNullable<FormState['app']>>('POST', 'app-setup', { username: text(d, 'username'), password: text(d, 'password'), key: text(d, 'key') });
+  });
+  return app ? { app } : state;
+}
+export async function confirmApp(_: FormState, d: Data) {
+  return attempt(async () => { await api('POST', 'app-setup/confirmation', { token: text(d, 'token'), code: text(d, 'code') }); return '/sign-in?app=1'; });
 }
 export async function signOut() {
   await api('POST', 'sign-out');
@@ -48,6 +58,12 @@ async function givePassword(name: string, path: string, body: object): Promise<F
   const state = await attempt(async () => { value = (await api<{ temporaryPassword: string }>('POST', path, body)).temporaryPassword; });
   return state.error ? state : { ...state, password: { name, value } };
 }
+export async function giveAppKey(_: FormState, d: Data): Promise<FormState> {
+  let value = '';
+  const [userId = '', name = ''] = text(d, 'person').split('|'), state = await attempt(async () => { value = (await api<{ key: string }>('POST', `users/${userId}/app-key`, { reason: text(d, 'reason') })).key; });
+  return state.error ? state : { ...state, key: { name, value } };
+}
+export async function checkAccounts(_: FormState, d: Data) { return attempt(() => api('POST', 'account-checks', { hash: text(d, 'hash'), note: text(d, 'note') })); }
 const described = (d: Data) => ({ type: text(d, 'type'), description: text(d, 'description') });
 export async function assignNumber(_: FormState, d: Data) { return attempt(async () => `/part-numbers/${(await api<{ id: string }>('POST', 'part-numbers', described(d))).id}`); }
 /** Rows as they are copied from a spreadsheet: number, type, description. */

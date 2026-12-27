@@ -10,8 +10,8 @@ import type { AgentTaskSummary, AssignmentSummary, Gap, EvidenceLink, EvidenceSe
 
 const jobNames: Record<string, string> = { seal: 'Sealing the audit trail', verify: 'Checking the sealed audit trail', 'check-files': 'Checking the stored files', backup: 'Backup' };
 
-const pages: Record<Waiting['about'], string> = { package: 'packages', evidence: 'evidence-approvals', record: 'quality-records', change: 'changes', assignment: 'assignments', 'ai-task': 'ai-tasks' };
-const hrefOf = (w: Waiting) => `/${pages[w.about]}/${w.id}${w.page ? `/${w.page}` : ''}`;
+const pages: Record<Waiting['about'], string> = { package: 'packages', evidence: 'evidence-approvals', record: 'quality-records', change: 'changes', assignment: 'assignments', 'ai-task': 'ai-tasks', people: 'people' };
+const hrefOf = (w: Waiting) => w.about === 'people' ? '/people' : `/${pages[w.about]}/${w.id}${w.page ? `/${w.page}` : ''}`;
 
 export default async function Overview() {
   const [mine, packages, suspect, evidence, sets, tests, deviations, reviews, actions, people, files, outdated, expired, requests, tasks, gaps, nightly, assignments, riskLines] = await Promise.all([

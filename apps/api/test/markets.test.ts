@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
@@ -5,7 +6,7 @@ import { firstSetup } from '@qms/access';
 import type { Actor, Tx } from '@qms/kernel';
 import { markets, type ProductMarket } from '@qms/product';
 import { applicable, MARKET_FILE, proposals, topics, type AnswerInput } from '@qms/regulatory';
-import { testDatabase } from '@qms/testing';
+import { appCode, testDatabase } from '@qms/testing';
 import { acceptedRequest, approveAll, passGate1, releaseChange } from './accepted-request.ts';
 import { createApp, Services } from '../src/index.ts';
 import { marketsFor, nearby } from '../src/markets.ts';
@@ -29,7 +30,7 @@ const save = async (id: string, change: (a: AnswerInput, i: number) => AnswerInp
 const keyOf = async (id: string) => (await read((d) => s.items.item(d, id))).key;
 
 beforeAll(async () => {
-  db = await testDatabase(inject('postgresUrl')); s = new Services(db.app);
+  db = await testDatabase(inject('postgresUrl')); s = new Services(db.app, undefined, undefined, undefined, undefined, randomBytes(32));
   const person = (username: string, ...f: ['engineering' | 'quality' | 'risk' | 'regulatory', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
   await firstSetup(s.uow, s.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: false, users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver'], ['regulatory', 'approver']), person('quinn', ['quality', 'approver'])] });
   const { rows } = await db.owner.query<{ id: string; full_name: string }>('select id, full_name from access.users order by username');
@@ -156,7 +157,8 @@ test('one installation belongs to one company, whose name is approved like any s
 test('the API serves the overview and the files to signed-in people only', async () => {
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
   for (const path of ['market-readiness', 'market-files', 'market-requirements', 'companies']) expect((await fetch(`${url}/${path}`)).status).toBe(401);
-  await s.accounts.changePassword('ada', 'temporary-password', 'a much longer password'); const { token } = await s.accounts.signIn('ada', 'a much longer password'), headers = { authorization: `Bearer ${token}` };
+  await s.accounts.changePassword('ada', 'temporary-password', 'a much longer password'); const phone = await s.accounts.beginApp('ada', 'a much longer password', await s.appCodes.giveKey(quinn, ada.id, 'first set-up')); await s.appCodes.confirm(phone.token, appCode(phone.secret));
+  const { token } = await s.accounts.signIn('ada', 'a much longer password', appCode(phone.secret)), headers = { authorization: `Bearer ${token}` };
   const get = async (path: string) => (await fetch(`${url}/${path}`, { headers })).json() as Promise<any>; // eslint-disable-line -- the shape of every answer differs
   const [mine] = await get('market-readiness'); expect(mine).toMatchObject({ itemId: productId, markets: [{ market: 'EU' }, { market: 'US' }, { market: 'CN', file: null }] }); expect((await get('me')).company).toBe('Example Devices');
   expect(await get(`market-files/${mine.markets[1].file.itemId}`)).toMatchObject({ market: { code: 'US' }, nearby: { description: [{ key: 'PRD-001' }] } });

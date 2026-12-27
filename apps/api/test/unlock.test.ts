@@ -2,11 +2,11 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
 import { Accounts, signInRules } from '@qms/access';
-import { UnitOfWork, type Actor } from '@qms/kernel';
+import { setInstallation, UnitOfWork, type Actor } from '@qms/kernel';
 import { testDatabase } from '@qms/testing';
 
 let db: Awaited<ReturnType<typeof testDatabase>>, accounts: Accounts;
-beforeAll(async () => { db = await testDatabase(inject('postgresUrl')); accounts = new Accounts(new UnitOfWork(db.app)); });
+beforeAll(async () => { db = await testDatabase(inject('postgresUrl')); const uow = new UnitOfWork(db.app); accounts = new Accounts(uow); await uow.run({ kind: 'system', name: 'test setup' }, (tx) => setInstallation(tx, true)); });
 afterAll(() => db?.close());
 
 const unlock = (...args: string[]) => new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, ['--conditions=qms-source', '--no-warnings', join(import.meta.dirname, '../src/unlock.ts'), ...args],
@@ -18,7 +18,7 @@ test('ACC-1: the command on the server unlocks one IT Admin, only when all are l
   await Promise.all(['ada', 'ben', 'eva', 'gone'].map((name) => accounts.changePassword(name, 'temporary-password', `${name}-own-password`)));
   await accounts.deactivate({ kind: 'user', id: ada, name: 'Full ada' }, gone, 'left'); // An account that is gone cannot help, so it doesn't count.
   const { token } = await accounts.signIn('ada', 'ada-own-password');
-  const lock = async (name: string) => { for (let i = 0; i < signInRules.maxFailedAttempts; i++) await accounts.signIn(name, 'wrong').catch(() => {}); };
+  const lock = (name: string) => db.owner.query(`update access.users set failed_attempts = $2, paused_until = now() + interval '15 minutes' where username = $1`, [name, signInRules.maxFailedAttempts]); // As many wrong passwords take hours, because of the pauses.
   const reason = 'Run by IT, all IT Admins locked out';
 
   await Promise.all([lock('ada'), lock('eva')]);

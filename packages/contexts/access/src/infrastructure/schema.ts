@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { RosterFunction } from '../domain/roster.ts';
 
 export const access = pgSchema('access');
@@ -13,7 +13,30 @@ export const users = access.table('users', {
   passwordHash: text('password_hash').notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   failedAttempts: integer('failed_attempts').notNull().default(0),
+  pausedUntil: at('paused_until'),
   createdAt: at('created_at').notNull().defaultNow(),
+});
+
+/** The app on someone's phone that makes their sign-in codes. Without `confirmedAt` it is not in use yet. */
+export const appCodes = access.table('app_codes', {
+  userId: uuid('user_id').primaryKey().references(() => users.id),
+  setUpKeyHash: text('set_up_key_hash'),
+  setUpKeyExpiresAt: at('set_up_key_expires_at'),
+  setUpTokenHash: text('set_up_token_hash'),
+  /** Encrypted, because backups are kept by other people. */
+  secret: text(),
+  confirmedAt: at('confirmed_at'),
+  /** The 30 seconds of the last code used, so that no code works twice. */
+  lastStep: bigint('last_step', { mode: 'number' }),
+});
+
+/** Quality's yearly confirmation of who has an account, with what they saw. */
+export const accountChecks = access.table('account_checks', {
+  id: uuid().primaryKey(),
+  checkedBy: uuid('checked_by').notNull().references(() => users.id),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+  accounts: jsonb().notNull(),
+  note: text().notNull(),
 });
 
 export const sessions = access.table('sessions', {

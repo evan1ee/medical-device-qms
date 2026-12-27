@@ -41,6 +41,7 @@ export async function testDatabase(serverUrl: string) {
   return { owner: pool('owner'), app: pool('qms_app_login'), sealer: pool('qms_sealer_login'), backup: pool('qms_backup_login'), close: async () => { await Promise.all(pools.map((p) => p.end())); } };
 }
 export * from './free-port.ts';
+export * from './app-code.ts';
 export * from './object-store.ts';
 export * from './scanner.ts';
 export { samplePng } from './picture.ts';

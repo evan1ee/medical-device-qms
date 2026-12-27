@@ -51,4 +51,4 @@ Releasing a change market by market would solve the last point, but it means two
 1. Is option A enough, or does the Quality Lead want option B?
 2. May a Quality approver mark a change as urgent alone, or together with the Regulatory Lead?
 3. Is it acceptable that the slowest market delays the correction for all?
-4. Who reaches the delegates outside working hours, and can they sign from home (OD-13)?
+4. Who reaches the delegates outside working hours, and can they sign from home? By default an official installation is reachable only from the company network or VPN ([ADR-035](../adr/ADR-035-sign-in-with-an-app-code.md)).

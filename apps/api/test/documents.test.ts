@@ -20,7 +20,7 @@ beforeAll(async () => {
   db = await testDatabase(inject('postgresUrl'));
   services = new Services(db.app, store, scanner);
   const person = (username: string, ...f: ['engineering' | 'quality' | 'risk', 'approver'][]) => ({ username, fullName: `Full ${username}`, temporaryPassword: 'temporary-password', systemAdministrator: username === 'ada', functions: f.map(([approvalFunction, capacity]) => ({ approvalFunction, capacity })) });
-  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver']), person('quinn', ['quality', 'approver'])] });
+  await firstSetup(services.uow, services.approvers, { appointmentRecord: 'APPOINTMENT-1', testInstallation: true, users: [person('ada'), person('eva', ['engineering', 'approver'], ['risk', 'approver']), person('quinn', ['quality', 'approver'])] });
   app = await createApp(services, false);
   await app.listen(0, '127.0.0.1');
   base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/`;

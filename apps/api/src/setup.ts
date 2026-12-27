@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { z } from 'zod';
-import { rosterFunctions, firstSetup } from '@qms/access';
+import { rosterFunctions, firstSetup, temporaryPassword } from '@qms/access';
 import { Services } from './services.ts';
 
 // Usage: npm run db:setup -- setup.json   (see docs/development.md)
@@ -19,8 +19,8 @@ const input = z.strictObject({
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
 try {
   const services = new Services(pool);
-  const users = input.users.map((u) => ({ ...u, temporaryPassword: randomBytes(12).toString('base64url') }));
+  const users = input.users.map((u) => ({ ...u, temporaryPassword: randomBytes(12).toString('base64url'), ...(input.testInstallation ? {} : { setUpKey: temporaryPassword() }) }));
   await firstSetup(services.uow, services.approvers, { ...input, users });
   console.log('Setup complete. Give each person their temporary password. It is not shown again.');
-  for (const u of users) console.log(`${u.username}  ${u.temporaryPassword}`);
+  for (const u of users) console.log(`${u.username}  ${u.temporaryPassword}${'setUpKey' in u ? `   key for the app: ${u.setUpKey}` : ''}`);
 } finally { await pool.end(); }
