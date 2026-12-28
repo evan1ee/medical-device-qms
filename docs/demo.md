@@ -27,7 +27,7 @@ Use a separate browser profile for each person, so that all three stay signed in
 
    As the first assessment, write:
    > The drawing of Part A and its requirement change. The tube may be harder to insert, so risk has to be checked.
-2. Press **Make key** and follow the steps on the page, in an empty folder. Start Claude Code with the command shown there. Without it, Claude Code asks again for each of about twenty tools.
+2. Press **Make key** and follow the steps on the page, in a new, empty folder. Start Claude Code with the command shown there. Without it, Claude Code asks again for each of about twenty tools.
 3. The agent works for one to two minutes. Show **Procedures** and QP-001 meanwhile: a person wrote these rules, and the agent follows them.
 4. Reload the assignment. The agent asks for what no record states. Answer on the page, then write "I answered your questions. Go on." in Claude Code. It needs up to another minute. These answers fit what it asked in rehearsals:
 
@@ -49,16 +49,16 @@ What to point out: the agent asks instead of inventing, every value names its so
 CR-001, a thicker clip on Part B, was prepared by people up to its last signatures.
 
 1. **Eva** opens **CR-001** from the overview. Show the plan, the evidence and the links between requirement, drawing and risk control.
-2. **Eva** opens the package **Release of CR-001** on the overview. It shows each value before and after. She signs for Engineering, then for Risk, with her password each time.
+2. **Eva** opens the package **Release of CR-001** on the overview. It shows each value before and after. She signs for Engineering, then for Risk, with her username and password each time.
 3. **Quinn** signs for Quality and presses **Release**. Before the last signature, the page says what is missing and offers no release.
 4. **Quinn** opens CR-001, presses **Make audit package** and downloads it. Unpack it and open `index.html`: it reads without this system.
 
 ## Part 3: one product, three markets
 
 1. **Ada** opens **Markets** in the bar on the left. The tube holder is meant for the EU, the United States and China, and the page shows how far each is.
-2. She opens the file of the EU. Some requirements are answered, each with the exact revision that shows it.
-3. She goes back and presses **Start the file** for the United States. The evidence of the EU is already offered for the same topics, but she still has to decide on each.
-4. Open the Release Decision of CR-001: the Regulatory Lead answered for each authority.
+2. She opens the file of the EU. Some requirements are marked **Shown**. Open one to see the exact revision that shows it.
+3. She goes back and presses **Start the file** for the United States. Every topic is still **Not decided**. Open the first one: the evidence of the EU for the same topic is already offered, but she has to decide.
+4. Open CR-001 and press **Released. See from when it applies**. In the Release Decision, the Regulatory Lead answered for each authority.
 
 If the agent or the network fails, show Parts 2 and 3 first. They need neither.
 
@@ -72,7 +72,7 @@ If the agent or the network fails, show Parts 2 and 3 first. They need neither.
 
 ## Start again
 
-This removes everything in the demo, and the next start loads it fresh. Do it after each rehearsal.
+This removes everything in the demo, and the next start loads it fresh. Do it after each rehearsal. Numbers start again too, so take a new, empty folder for Claude Code: an old one may still hold the connection of the same name.
 
 ```bash
 docker compose -f deploy/demo/compose.yaml down --volumes
